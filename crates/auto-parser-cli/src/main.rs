@@ -1,0 +1,548 @@
+use std::env;
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::process;
+
+use auto_parser_core::{
+    check_grammar_file, compile_grammar, compile_grammar_file, init_project, render_parse_output,
+    ApgArtifact, CoreError, GrammarProgram, OutputFormat, ParserSession, RenderOptions, Result,
+    TextEditSpec,
+};
+use serde::Serialize;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let json_requested = args.iter().any(|a| a == "--json");
+
+    match run(&args) {
+        Ok(()) => {}
+        Err(err) => {
+            if json_requested {
+                let payload = JsonErrorEnvelope {
+                    ok: false,
+                    error: err.to_string(),
+                    diagnostics: err.diagnostics(),
+                };
+                match serde_json::to_string_pretty(&payload) {
+                    Ok(s) => eprintln!("{s}"),
+                    Err(_) => eprintln!("error: {err}"),
+                }
+            } else {
+                eprintln!("error: {err}");
+            }
+            process::exit(1);
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct JsonErrorEnvelope {
+    ok: bool,
+    error: String,
+    diagnostics: Vec<auto_parser_core::Diagnostic>,
+}
+
+#[derive(Serialize)]
+struct JsonOutlineEnvelope {
+    grammar: String,
+    grammar_id: String,
+    items: Vec<auto_parser_core::OutlineEntry>,
+}
+
+fn run(args: &[String]) -> Result<()> {
+    let Some(first) = args.first() else {
+        print_help();
+        return Ok(());
+    };
+
+    match first.as_str() {
+        "-h" | "--help" | "help" => {
+            print_help();
+            Ok(())
+        }
+        "-V" | "--version" | "version" => {
+            println!("auto-parser {VERSION}");
+            Ok(())
+        }
+        "init" => cmd_init(&args[1..]),
+        "check" => cmd_check(&args[1..]),
+        "compile" => cmd_compile(&args[1..]),
+        "parse" => cmd_parse(&args[1..]),
+        "outline" => cmd_outline(&args[1..]),
+        other => Err(CoreError::InvalidInput(format!(
+            "unknown subcommand `{other}` (run `auto-parser --help`)"
+        ))),
+    }
+}
+
+fn cmd_init(args: &[String]) -> Result<()> {
+    let mut positional: Option<String> = None;
+    let mut dir: Option<PathBuf> = None;
+    let mut name: Option<String> = None;
+    let mut force = false;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser init [<name_or_dir>] [--dir <path>] [--name <grammar-name>] [--force] [--json]"
+                );
+                return Ok(());
+            }
+            "--dir" => {
+                i += 1;
+                dir = Some(PathBuf::from(require_value(args, i, "--dir")?));
+            }
+            "--name" => {
+                i += 1;
+                name = Some(require_value(args, i, "--name")?);
+            }
+            "--force" => force = true,
+            "--json" => json = true,
+            flag if flag.starts_with('-') => {
+                return Err(CoreError::InvalidInput(format!("unknown flag `{flag}` for `init`")));
+            }
+            pos => {
+                if positional.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `init`"
+                    )));
+                }
+                positional = Some(pos.to_string());
+            }
+        }
+        i += 1;
+    }
+
+    let (target_dir, resolved_name) = match (dir, positional, name) {
+        (Some(d), Some(pos), None) => (d, Some(pos)),
+        (Some(d), None, explicit) => (d, explicit),
+        (Some(d), Some(_pos), Some(explicit)) => (d, Some(explicit)),
+        (None, Some(pos), explicit) => (PathBuf::from(pos), explicit),
+        (None, None, explicit) => (PathBuf::from("."), explicit),
+    };
+    let report = init_project(&target_dir, resolved_name.as_deref(), force)?;
+    if json {
+        print_json(&report)?;
+    } else {
+        println!(
+            "Initialized grammar `{}` in `{}`:",
+            report.grammar_name,
+            report.directory.display()
+        );
+        println!("  {}", report.grammar_file.display());
+        println!("  {}", report.sample_file.display());
+        println!("  {}", report.corpus_file.display());
+        println!("  {}", report.readme_file.display());
+    }
+    Ok(())
+}
+
+fn cmd_check(args: &[String]) -> Result<()> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!("Usage: auto-parser check <grammar.at> [--profile <name>] [--json]");
+                return Ok(());
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--json" => json = true,
+            flag if flag.starts_with('-') => {
+                return Err(CoreError::InvalidInput(format!("unknown flag `{flag}` for `check`")));
+            }
+            pos => {
+                if grammar_path.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `check`"
+                    )));
+                }
+                grammar_path = Some(PathBuf::from(pos));
+            }
+        }
+        i += 1;
+    }
+
+    let path = grammar_path.ok_or_else(|| {
+        CoreError::InvalidInput("missing required `<grammar.at>` argument for `check`".into())
+    })?;
+    let summary = check_grammar_file(&path, profile.as_deref())?;
+    if json {
+        print_json(&summary)?;
+    } else {
+        println!(
+            "ok: grammar `{}` (id: {}, tokens: {}, rules: {}, pratt: {})",
+            summary.grammar_name,
+            summary.grammar_id,
+            summary.token_count,
+            summary.rule_count,
+            summary.pratt_count
+        );
+    }
+    Ok(())
+}
+
+fn cmd_compile(args: &[String]) -> Result<()> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut out_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser compile <grammar.at> [-o <out.apg>] [--profile <name>] [--json]"
+                );
+                return Ok(());
+            }
+            "-o" | "--out" => {
+                i += 1;
+                out_path = Some(PathBuf::from(require_value(args, i, "-o/--out")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--json" => json = true,
+            flag if flag.starts_with('-') => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `compile`"
+                )));
+            }
+            pos => {
+                if grammar_path.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `compile`"
+                    )));
+                }
+                grammar_path = Some(PathBuf::from(pos));
+            }
+        }
+        i += 1;
+    }
+
+    let gpath = grammar_path.ok_or_else(|| {
+        CoreError::InvalidInput("missing required `<grammar.at>` argument for `compile`".into())
+    })?;
+    let resolved_out = out_path.unwrap_or_else(|| default_apg_output(&gpath, profile.as_deref()));
+    let summary = compile_grammar_file(&gpath, &resolved_out, profile.as_deref())?;
+    if json {
+        print_json(&summary)?;
+    } else {
+        println!(
+            "compiled `{}` -> `{}` ({} bytes, grammar_id={}, blake3={})",
+            summary.grammar_name,
+            summary.output_path,
+            summary.output_bytes,
+            summary.grammar_id,
+            &summary.blake3[..16]
+        );
+    }
+    Ok(())
+}
+
+fn cmd_parse(args: &[String]) -> Result<()> {
+    let mut apg_path: Option<PathBuf> = None;
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut source_path: Option<String> = None;
+    let mut format_explicit: Option<OutputFormat> = None;
+    let mut json = false;
+    let mut include_trivia = false;
+    let mut verify_lossless = false;
+    let mut edits = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser parse (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--profile <name>] [--format sexpr|json|tree] [--trivia] [--verify-lossless] [--edit <start:end=text>]... [--json]"
+                );
+                return Ok(());
+            }
+            "--apg" => {
+                i += 1;
+                apg_path = Some(PathBuf::from(require_value(args, i, "--apg")?));
+            }
+            "--grammar" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(require_value(args, i, "--grammar")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--format" => {
+                i += 1;
+                format_explicit = Some(OutputFormat::parse(&require_value(args, i, "--format")?)?);
+            }
+            "--json" => json = true,
+            "--trivia" => include_trivia = true,
+            "--verify-lossless" => verify_lossless = true,
+            "--edit" => {
+                i += 1;
+                let spec = TextEditSpec::parse(&require_value(args, i, "--edit")?)?;
+                edits.push(spec);
+            }
+            flag if flag.starts_with('-') && flag != "-" => {
+                return Err(CoreError::InvalidInput(format!("unknown flag `{flag}` for `parse`")));
+            }
+            pos => {
+                if source_path.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `parse`"
+                    )));
+                }
+                source_path = Some(pos.to_string());
+            }
+        }
+        i += 1;
+    }
+
+    let program = load_program(apg_path.as_deref(), grammar_path.as_deref(), profile.as_deref())?;
+    let source = read_source_input(source_path.as_deref())?;
+    let mut session = ParserSession::new(program, &source)?;
+    let inc_stats = if edits.is_empty() {
+        None
+    } else {
+        let mut applied_all = Vec::with_capacity(edits.len());
+        let mut last = None;
+        for edit in edits {
+            let stats = session.apply_edits_verified(&[edit])?;
+            applied_all.extend(stats.applied_edits.clone());
+            last = Some(stats);
+        }
+        last.map(|mut s| {
+            s.applied_edits = applied_all;
+            s
+        })
+    };
+
+    if verify_lossless {
+        session.verify_lossless()?;
+    }
+
+    let format = format_explicit.unwrap_or(if json {
+        OutputFormat::Json
+    } else {
+        OutputFormat::Sexpr
+    });
+    let rendered = render_parse_output(
+        &session,
+        RenderOptions {
+            format,
+            include_trivia,
+            lossless_verified: verify_lossless,
+        },
+        inc_stats.clone(),
+    )?;
+    println!("{rendered}");
+
+    if format != OutputFormat::Json {
+        if let Some(stats) = inc_stats {
+            let offsets: Vec<String> = stats
+                .applied_edits
+                .iter()
+                .map(|e| format!("{}..{}(+{}B)", e.start, e.end, e.inserted_bytes))
+                .collect();
+            eprintln!(
+                "incremental: edits=[{}], reused_decls={}, reparsed_decls={}, rescan_bytes={}, eq_fresh={}",
+                offsets.join(","),
+                stats.reused_decls,
+                stats.reparsed_decls,
+                stats.rescan_bytes,
+                stats.verified_eq_fresh
+            );
+        }
+        for d in session.diagnostics() {
+            let loc = match (d.line, d.col) {
+                (Some(l), Some(c)) => format!("{l}:{c}"),
+                _ => "?:?".to_string(),
+            };
+            eprintln!("{} [{loc}]: {}", d.severity, d.message);
+        }
+    }
+    Ok(())
+}
+
+fn cmd_outline(args: &[String]) -> Result<()> {
+    let mut apg_path: Option<PathBuf> = None;
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut source_path: Option<String> = None;
+    let mut json = false;
+    let mut edits = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser outline (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--profile <name>] [--edit <start:end=text>]... [--json]"
+                );
+                return Ok(());
+            }
+            "--apg" => {
+                i += 1;
+                apg_path = Some(PathBuf::from(require_value(args, i, "--apg")?));
+            }
+            "--grammar" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(require_value(args, i, "--grammar")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--json" => json = true,
+            "--edit" => {
+                i += 1;
+                edits.push(TextEditSpec::parse(&require_value(args, i, "--edit")?)?);
+            }
+            flag if flag.starts_with('-') && flag != "-" => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `outline`"
+                )));
+            }
+            pos => {
+                if source_path.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `outline`"
+                    )));
+                }
+                source_path = Some(pos.to_string());
+            }
+        }
+        i += 1;
+    }
+
+    let program = load_program(apg_path.as_deref(), grammar_path.as_deref(), profile.as_deref())?;
+    let source = read_source_input(source_path.as_deref())?;
+    let mut session = ParserSession::new(program, &source)?;
+    for edit in edits {
+        session.apply_edits(&[edit])?;
+    }
+
+    let items = session.outline()?;
+    if json {
+        let envelope = JsonOutlineEnvelope {
+            grammar: session.program().name.clone(),
+            grammar_id: session.program().grammar_id().as_str().to_string(),
+            items,
+        };
+        print_json(&envelope)?;
+    } else {
+        for item in items {
+            let params = item.params_text.unwrap_or_default();
+            let status = if item.syntax_ok { "ok" } else { "err" };
+            println!(
+                "{}:{} {}({}) [{}..{}] [{}]",
+                item.line, item.col, item.name, params, item.start, item.end, status
+            );
+        }
+    }
+    Ok(())
+}
+
+fn load_program(
+    apg_path: Option<&Path>,
+    grammar_path: Option<&Path>,
+    profile: Option<&str>,
+) -> Result<GrammarProgram> {
+    match (apg_path, grammar_path) {
+        (Some(_), Some(_)) => Err(CoreError::InvalidInput(
+            "pass either `--apg` or `--grammar`, not both".into(),
+        )),
+        (None, None) => Err(CoreError::InvalidInput(
+            "missing grammar input: pass `--apg <file.apg>` or `--grammar <grammar.at>`".into(),
+        )),
+        (Some(apg), None) => {
+            if profile.is_some() {
+                return Err(CoreError::InvalidInput(
+                    "`--profile` cannot be combined with `--apg` (profile is already baked into the .apg artifact)".into(),
+                ));
+            }
+            Ok(ApgArtifact::read_from_file(apg)?.program)
+        }
+        (None, Some(gpath)) => {
+            let src = fs::read_to_string(gpath)
+                .map_err(|e| CoreError::io(gpath.display().to_string(), e))?;
+            compile_grammar(&src, profile)
+        }
+    }
+}
+
+fn read_source_input(source_path: Option<&str>) -> Result<String> {
+    match source_path {
+        None | Some("-") => {
+            let mut buf = String::new();
+            io::stdin()
+                .read_to_string(&mut buf)
+                .map_err(|e| CoreError::io("<stdin>".to_string(), e))?;
+            Ok(buf)
+        }
+        Some(path) => {
+            fs::read_to_string(path).map_err(|e| CoreError::io(path.to_string(), e))
+        }
+    }
+}
+
+fn default_apg_output(grammar_path: &Path, profile: Option<&str>) -> PathBuf {
+    let stem = grammar_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("grammar");
+    let filename = match profile {
+        Some(p) => format!("{stem}.{p}.apg"),
+        None => format!("{stem}.apg"),
+    };
+    match grammar_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(filename),
+        _ => PathBuf::from(filename),
+    }
+}
+
+fn require_value(args: &[String], idx: usize, flag: &str) -> Result<String> {
+    args.get(idx).cloned().ok_or_else(|| {
+        CoreError::InvalidInput(format!("flag `{flag}` requires a value"))
+    })
+}
+
+fn print_json<T: Serialize>(value: &T) -> Result<()> {
+    let serialized = serde_json::to_string_pretty(value)
+        .map_err(|e| CoreError::Runtime(format!("JSON serialization failed: {e}")))?;
+    println!("{serialized}");
+    Ok(())
+}
+
+fn print_help() {
+    println!(
+        "auto-parser {VERSION} - standalone grammar toolchain and incremental lossless parser CLI\n\n\
+        USAGE:\n    \
+            auto-parser <SUBCOMMAND> [OPTIONS]\n\n\
+        SUBCOMMANDS:\n    \
+            init       Scaffold a minimal grammar project (`grammar.at` + sample)\n    \
+            check      Validate an Atom grammar source without emitting `.apg`\n    \
+            compile    Compile a `.at` grammar into a BLAKE3-verified `.apg` artifact\n    \
+            parse      Parse a source file or stdin using a `.apg` or `.at` grammar\n    \
+            outline    Extract structural outline entries defined by the grammar\n\n\
+        OPTIONS:\n    \
+            -h, --help       Print help information\n    \
+            -V, --version    Print version information"
+    );
+}

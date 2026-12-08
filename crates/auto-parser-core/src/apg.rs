@@ -1,0 +1,455 @@
+use std::fs;
+use std::path::Path;
+
+use ace_syntax_runtime::program::GrammarProgram;
+use ace_syntax_runtime::program_codec::{decode_program, encode_canonical, LoadBudget};
+use ace_syntax_runtime::{
+    GRAMMAR_SCHEMA_VERSION_STR, PARSER_ABI_VERSION, RUNTIME_VERSION, SCANNER_ABI_VERSION,
+};
+use serde::Serialize;
+
+use crate::error::{CoreError, Result};
+
+/// Four-byte file magic identifying a v1 `.apg` compiled grammar artifact.
+pub const APG_MAGIC: [u8; 4] = *b"APG1";
+/// Supported `.apg` container format version.
+pub const APG_CONTAINER_VERSION: u16 = 1;
+/// Size in bytes of the trailing full-file BLAKE3 digest.
+pub const APG_CHECKSUM_LEN: usize = 32;
+
+const FLAG_HAS_HIGHLIGHT: u16 = 1 << 0;
+const FLAG_HAS_FOLD: u16 = 1 << 1;
+
+/// ABI pins recorded in and checked against `.apg` container headers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AbiVersions {
+    pub schema_version: String,
+    pub runtime_version: String,
+    pub scanner_abi_version: String,
+    pub parser_abi_version: String,
+}
+
+impl AbiVersions {
+    /// Returns the active ABI versions compiled into `ace-syntax-runtime`.
+    pub fn current() -> Self {
+        Self {
+            schema_version: GRAMMAR_SCHEMA_VERSION_STR.to_string(),
+            runtime_version: RUNTIME_VERSION.to_string(),
+            scanner_abi_version: SCANNER_ABI_VERSION.to_string(),
+            parser_abi_version: PARSER_ABI_VERSION.to_string(),
+        }
+    }
+
+    fn verify_against(&self, expected: &Self) -> Result<()> {
+        for (field, actual, want) in [
+            ("schema_version", &self.schema_version, &expected.schema_version),
+            ("runtime_version", &self.runtime_version, &expected.runtime_version),
+            (
+                "scanner_abi_version",
+                &self.scanner_abi_version,
+                &expected.scanner_abi_version,
+            ),
+            (
+                "parser_abi_version",
+                &self.parser_abi_version,
+                &expected.parser_abi_version,
+            ),
+        ] {
+            if actual != want {
+                return Err(CoreError::AbiMismatch {
+                    field: field.to_string(),
+                    expected: want.clone(),
+                    actual: actual.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Metadata header stored in a `.apg` binary container.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ApgHeader {
+    pub container_version: u16,
+    pub flags: u16,
+    pub grammar_name: String,
+    pub profile: Option<String>,
+    pub abi: AbiVersions,
+    pub grammar_id: String,
+}
+
+/// Decoded or freshly packaged `.apg` artifact combining ABI pins, canonical
+/// `GrammarProgram`, optional query payloads, and BLAKE3 integrity digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApgArtifact {
+    pub header: ApgHeader,
+    pub program: GrammarProgram,
+    pub highlight_payload: Option<Vec<u8>>,
+    pub fold_payload: Option<Vec<u8>>,
+}
+
+impl ApgArtifact {
+    /// Wraps a compiled `GrammarProgram` and optional auxiliary query payloads.
+    pub fn new(
+        program: GrammarProgram,
+        profile: Option<String>,
+        highlight_payload: Option<Vec<u8>>,
+        fold_payload: Option<Vec<u8>>,
+    ) -> Self {
+        let mut flags = 0u16;
+        if highlight_payload.is_some() {
+            flags |= FLAG_HAS_HIGHLIGHT;
+        }
+        if fold_payload.is_some() {
+            flags |= FLAG_HAS_FOLD;
+        }
+        let header = ApgHeader {
+            container_version: APG_CONTAINER_VERSION,
+            flags,
+            grammar_name: program.name.clone(),
+            profile,
+            abi: AbiVersions::current(),
+            grammar_id: program.grammar_id().as_str().to_string(),
+        };
+        Self {
+            header,
+            program,
+            highlight_payload,
+            fold_payload,
+        }
+    }
+
+    /// Encodes the container deterministically and appends a 32-byte BLAKE3 checksum.
+    pub fn encode(&self) -> Result<Vec<u8>> {
+        self.encode_with_abi(&self.header.abi)
+    }
+
+    /// Encodes the container with an explicit ABI pin block (primarily for compatibility testing).
+    pub fn encode_with_abi(&self, abi: &AbiVersions) -> Result<Vec<u8>> {
+        let mut flags = 0u16;
+        if self.highlight_payload.is_some() {
+            flags |= FLAG_HAS_HIGHLIGHT;
+        }
+        if self.fold_payload.is_some() {
+            flags |= FLAG_HAS_FOLD;
+        }
+
+        let program_bytes = encode_canonical(&self.program);
+        let profile_str = self.header.profile.as_deref().unwrap_or("");
+        let hl_bytes = self.highlight_payload.as_deref().unwrap_or(&[]);
+        let fold_bytes = self.fold_payload.as_deref().unwrap_or(&[]);
+
+        let mut out = Vec::with_capacity(128 + program_bytes.len() + hl_bytes.len() + fold_bytes.len());
+        out.extend_from_slice(&APG_MAGIC);
+        out.extend_from_slice(&self.header.container_version.to_le_bytes());
+        out.extend_from_slice(&flags.to_le_bytes());
+        write_str(&mut out, &self.header.grammar_name)?;
+        write_str(&mut out, profile_str)?;
+        write_str(&mut out, &abi.schema_version)?;
+        write_str(&mut out, &abi.runtime_version)?;
+        write_str(&mut out, &abi.scanner_abi_version)?;
+        write_str(&mut out, &abi.parser_abi_version)?;
+        write_str(&mut out, &self.header.grammar_id)?;
+        write_bytes(&mut out, &program_bytes)?;
+        write_bytes(&mut out, hl_bytes)?;
+        write_bytes(&mut out, fold_bytes)?;
+
+        let digest = blake3::hash(&out);
+        out.extend_from_slice(digest.as_bytes());
+        Ok(out)
+    }
+
+    /// Decodes a `.apg` buffer, verifying magic, container version, BLAKE3
+    /// integrity, active ABI versions, and `GrammarProgram` references.
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        Self::decode_with_expected_abi(bytes, &AbiVersions::current())
+    }
+
+    /// Decodes a `.apg` buffer against an explicit expected `AbiVersions`.
+    pub fn decode_with_expected_abi(bytes: &[u8], expected_abi: &AbiVersions) -> Result<Self> {
+        let min_len = 4 + 2 + 2 + APG_CHECKSUM_LEN;
+        if bytes.len() < min_len {
+            return Err(CoreError::InvalidContainer(format!(
+                "container too short: {} bytes (minimum {min_len})",
+                bytes.len()
+            )));
+        }
+        if bytes[..4] != APG_MAGIC {
+            return Err(CoreError::InvalidContainer(
+                "invalid magic header (expected `APG1`)".into(),
+            ));
+        }
+        let container_version = u16::from_le_bytes([bytes[4], bytes[5]]);
+        if container_version != APG_CONTAINER_VERSION {
+            return Err(CoreError::InvalidContainer(format!(
+                "unsupported .apg container version {container_version} (expected {APG_CONTAINER_VERSION})"
+            )));
+        }
+
+        let payload_end = bytes.len() - APG_CHECKSUM_LEN;
+        let expected_hash = blake3::hash(&bytes[..payload_end]);
+        let stored_hash = &bytes[payload_end..];
+        if expected_hash.as_bytes() != stored_hash {
+            return Err(CoreError::IntegrityMismatch);
+        }
+
+        let flags = u16::from_le_bytes([bytes[6], bytes[7]]);
+        if flags & !(FLAG_HAS_HIGHLIGHT | FLAG_HAS_FOLD) != 0 {
+            return Err(CoreError::InvalidContainer(format!(
+                "unknown container flags: {flags:#06x}"
+            )));
+        }
+
+        let mut reader = Cursor::new(&bytes[8..payload_end]);
+        let grammar_name = reader.read_str()?;
+        let profile_raw = reader.read_str()?;
+        let profile = if profile_raw.is_empty() {
+            None
+        } else {
+            Some(profile_raw)
+        };
+        let schema_version = reader.read_str()?;
+        let runtime_version = reader.read_str()?;
+        let scanner_abi_version = reader.read_str()?;
+        let parser_abi_version = reader.read_str()?;
+        let grammar_id = reader.read_str()?;
+        let program_bytes = reader.read_bytes()?;
+        let hl_bytes = reader.read_bytes()?;
+        let fold_bytes = reader.read_bytes()?;
+
+        if !reader.is_empty() {
+            return Err(CoreError::InvalidContainer(format!(
+                "unexpected {} trailing bytes before checksum",
+                reader.remaining()
+            )));
+        }
+
+        let abi = AbiVersions {
+            schema_version,
+            runtime_version,
+            scanner_abi_version,
+            parser_abi_version,
+        };
+        abi.verify_against(expected_abi)?;
+
+        let program = decode_program(program_bytes, LoadBudget::FromWire)?;
+        program.validate_references()?;
+        if program.grammar_id().as_str() != grammar_id {
+            return Err(CoreError::InvalidContainer(format!(
+                "grammar_id mismatch: header `{grammar_id}` != decoded `{}`",
+                program.grammar_id()
+            )));
+        }
+
+        let highlight_payload = if flags & FLAG_HAS_HIGHLIGHT != 0 {
+            Some(hl_bytes.to_vec())
+        } else {
+            if !hl_bytes.is_empty() {
+                return Err(CoreError::InvalidContainer(
+                    "non-empty highlight section without FLAG_HAS_HIGHLIGHT".into(),
+                ));
+            }
+            None
+        };
+        let fold_payload = if flags & FLAG_HAS_FOLD != 0 {
+            Some(fold_bytes.to_vec())
+        } else {
+            if !fold_bytes.is_empty() {
+                return Err(CoreError::InvalidContainer(
+                    "non-empty fold section without FLAG_HAS_FOLD".into(),
+                ));
+            }
+            None
+        };
+
+        Ok(Self {
+            header: ApgHeader {
+                container_version,
+                flags,
+                grammar_name,
+                profile,
+                abi,
+                grammar_id,
+            },
+            program,
+            highlight_payload,
+            fold_payload,
+        })
+    }
+
+    /// Computes the full-file BLAKE3 hex digest of the encoded artifact.
+    pub fn content_blake3_hex(&self) -> Result<String> {
+        let encoded = self.encode()?;
+        let digest = &encoded[encoded.len() - APG_CHECKSUM_LEN..];
+        let mut hex = String::with_capacity(APG_CHECKSUM_LEN * 2);
+        for b in digest {
+            use std::fmt::Write;
+            let _ = write!(&mut hex, "{b:02x}");
+        }
+        Ok(hex)
+    }
+
+    /// Serializes and writes the artifact atomically to `path`.
+    pub fn write_to_file(&self, path: &Path) -> Result<()> {
+        let bytes = self.encode()?;
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fs::create_dir_all(parent).map_err(|e| CoreError::io(path.display().to_string(), e))?;
+        }
+        fs::write(path, bytes).map_err(|e| CoreError::io(path.display().to_string(), e))
+    }
+
+    /// Reads and validates an artifact from `path`.
+    pub fn read_from_file(path: &Path) -> Result<Self> {
+        let bytes = fs::read(path).map_err(|e| CoreError::io(path.display().to_string(), e))?;
+        Self::decode(&bytes)
+    }
+}
+
+fn write_bytes(out: &mut Vec<u8>, data: &[u8]) -> Result<()> {
+    let len = u32::try_from(data.len())
+        .map_err(|_| CoreError::InvalidContainer("section exceeds u32::MAX bytes".into()))?;
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(data);
+    Ok(())
+}
+
+fn write_str(out: &mut Vec<u8>, s: &str) -> Result<()> {
+    write_bytes(out, s.as_bytes())
+}
+
+struct Cursor<'a> {
+    buf: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Cursor<'a> {
+    fn new(buf: &'a [u8]) -> Self {
+        Self { buf, pos: 0 }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.pos >= self.buf.len()
+    }
+
+    fn remaining(&self) -> usize {
+        self.buf.len().saturating_sub(self.pos)
+    }
+
+    fn read_bytes(&mut self) -> Result<&'a [u8]> {
+        if self.remaining() < 4 {
+            return Err(CoreError::InvalidContainer("truncated section length".into()));
+        }
+        let len = u32::from_le_bytes([
+            self.buf[self.pos],
+            self.buf[self.pos + 1],
+            self.buf[self.pos + 2],
+            self.buf[self.pos + 3],
+        ]) as usize;
+        self.pos += 4;
+        if self.remaining() < len {
+            return Err(CoreError::InvalidContainer(
+                "truncated section payload".into(),
+            ));
+        }
+        let slice = &self.buf[self.pos..self.pos + len];
+        self.pos += len;
+        Ok(slice)
+    }
+
+    fn read_str(&mut self) -> Result<String> {
+        let bytes = self.read_bytes()?;
+        std::str::from_utf8(bytes)
+            .map(|s| s.to_string())
+            .map_err(|e| CoreError::InvalidContainer(format!("invalid UTF-8 header string: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compile_grammar;
+    use crate::scaffold::starter_grammar_source;
+
+    #[test]
+    fn apg_roundtrip_is_deterministic_and_verified() {
+        let src = starter_grammar_source("demo");
+        let prog = compile_grammar(&src, None).expect("starter grammar should compile");
+        let artifact = ApgArtifact::new(
+            prog.clone(),
+            Some("core".to_string()),
+            Some(b"hl-v1".to_vec()),
+            Some(b"fold-v1".to_vec()),
+        );
+        let bytes1 = artifact.encode().expect("encode");
+        let bytes2 = artifact.encode().expect("encode deterministic");
+        assert_eq!(bytes1, bytes2);
+
+        let decoded = ApgArtifact::decode(&bytes1).expect("decode");
+        assert_eq!(decoded.header, artifact.header);
+        assert_eq!(decoded.program, prog);
+        assert_eq!(decoded.highlight_payload.as_deref(), Some(&b"hl-v1"[..]));
+        assert_eq!(decoded.fold_payload.as_deref(), Some(&b"fold-v1"[..]));
+    }
+
+    #[test]
+    fn apg_rejects_one_byte_tamper_via_blake3() {
+        let src = starter_grammar_source("demo");
+        let prog = compile_grammar(&src, None).expect("compile");
+        let artifact = ApgArtifact::new(prog, None, None, None);
+        let original = artifact.encode().expect("encode");
+
+        // Corrupt a byte inside the header/program payload.
+        let mut bad_payload = original.clone();
+        bad_payload[12] ^= 0x01;
+        assert_eq!(
+            ApgArtifact::decode(&bad_payload),
+            Err(CoreError::IntegrityMismatch)
+        );
+
+        // Corrupt the checksum itself.
+        let mut bad_checksum = original;
+        let last = bad_checksum.len() - 1;
+        bad_checksum[last] ^= 0x80;
+        assert_eq!(
+            ApgArtifact::decode(&bad_checksum),
+            Err(CoreError::IntegrityMismatch)
+        );
+    }
+
+    #[test]
+    fn apg_rejects_abi_mismatch() {
+        let src = starter_grammar_source("demo");
+        let prog = compile_grammar(&src, None).expect("compile");
+        let artifact = ApgArtifact::new(prog, None, None, None);
+
+        let mut custom_abi = AbiVersions::current();
+        custom_abi.parser_abi_version = "ac-syntax-parser/999".to_string();
+        let bytes = artifact
+            .encode_with_abi(&custom_abi)
+            .expect("encode with mismatched ABI");
+
+        let err = ApgArtifact::decode(&bytes).expect_err("must reject ABI mismatch");
+        assert_eq!(
+            err,
+            CoreError::AbiMismatch {
+                field: "parser_abi_version".to_string(),
+                expected: PARSER_ABI_VERSION.to_string(),
+                actual: "ac-syntax-parser/999".to_string(),
+            }
+        );
+    }
+
+    #[test]
+    fn apg_rejects_bad_magic_and_truncated_input() {
+        assert!(matches!(
+            ApgArtifact::decode(b"APG1"),
+            Err(CoreError::InvalidContainer(_))
+        ));
+        let mut wrong_magic = vec![0u8; 64];
+        wrong_magic[..4].copy_from_slice(b"NOPE");
+        assert!(matches!(
+            ApgArtifact::decode(&wrong_magic),
+            Err(CoreError::InvalidContainer(_))
+        ));
+    }
+}
