@@ -10,7 +10,7 @@ use auto_ape::trust::KeyPairFile;
 use auto_ape::{OutlineRules, FOLDING_POINT, OUTLINE_POINT, SYNTAX_V2_POINT};
 use auto_atom::{Atom as AtomDoc, AtomParser};
 use auto_val::{Node as AtomNode, Value};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 
 use crate::apg::{AbiVersions, ApgArtifact};
@@ -18,6 +18,7 @@ use crate::error::{CoreError, Diagnostic, Result};
 use crate::fold::{compile_folds, FoldKind, FoldMatcher, FoldProgram};
 use crate::highlight::{compile_highlights, HighlightKind, HighlightMatcher, HighlightProgram};
 use crate::injection::{compile_injections, InjectionProgram};
+use crate::outline::{compile_outline, LevelSpec, NameSelector, OutlineProgram};
 use crate::compile_grammar;
 
 const MAX_APE_SYNTAX_WORDS: usize = 64;
@@ -84,6 +85,7 @@ pub struct PackSummary {
     pub grammar_blake3: String,
     pub embedded_apg: bool,
     pub has_injections: bool,
+    pub has_outline: bool,
     pub signed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publisher: Option<String>,
@@ -102,6 +104,7 @@ pub struct ApgEmbeddedInfo {
     pub has_highlights: bool,
     pub has_folds: bool,
     pub has_injections: bool,
+    pub has_outline: bool,
     pub abi: AbiVersions,
 }
 
@@ -124,9 +127,77 @@ pub struct PkgInspectReport {
     pub entries: Vec<String>,
     pub has_embedded_apg: bool,
     pub has_injections: bool,
+    pub has_outline: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apg_info: Option<ApgEmbeddedInfo>,
     pub contributions: Vec<PackContributionSummary>,
+}
+
+/// Options controlling `auto-parser pack-all`.
+#[derive(Debug, Clone)]
+pub struct PackAllOptions<'a> {
+    pub grammars_dir: &'a Path,
+    pub out_dir: &'a Path,
+    pub host: Option<&'a str>,
+    pub host_api: Option<&'a str>,
+    pub publisher: Option<&'a str>,
+    pub sign_key: Option<&'a Path>,
+    pub embed_apg: bool,
+    pub profile: Option<&'a str>,
+}
+
+/// Single grammar artifact entry written into `manifest.json` by `pack_all_grammars`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackDistEntry {
+    pub file: String,
+    pub id: String,
+    pub version: String,
+    pub language: String,
+    pub suffixes: Vec<String>,
+    pub host: String,
+    pub host_api: String,
+    pub bytes: u64,
+    pub digest: String,
+    pub file_blake3: String,
+    pub grammar_id: String,
+    pub has_highlights: bool,
+    pub has_folds: bool,
+    pub has_injections: bool,
+    pub has_outline: bool,
+    pub signed: bool,
+    pub abi: AbiVersions,
+}
+
+/// Summary and `manifest.json` schema emitted by `pack_all_grammars`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackAllReport {
+    pub schema: String,
+    pub out_dir: String,
+    pub manifest_path: String,
+    pub package_count: usize,
+    pub packages: Vec<PackDistEntry>,
+}
+
+/// Single verified package status returned by `verify_pack_dist`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DistVerifyEntry {
+    pub file: String,
+    pub id: String,
+    pub version: String,
+    pub language: String,
+    pub ok: bool,
+    pub signed: bool,
+    pub digest: String,
+}
+
+/// Aggregate verification report returned by `verify_pack_dist`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DistVerifyReport {
+    pub schema: String,
+    pub manifest_path: String,
+    pub package_count: usize,
+    pub verified: usize,
+    pub entries: Vec<DistVerifyEntry>,
 }
 
 #[derive(Debug, Default)]
@@ -211,6 +282,15 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
         None
     };
 
+    let outline_path = opts.grammar_dir.join("outline.at");
+    let outline_prog = if outline_path.exists() {
+        let osrc = fs::read_to_string(&outline_path)
+            .map_err(|e| CoreError::io(outline_path.display().to_string(), e))?;
+        Some(compile_outline(&osrc, &program)?)
+    } else {
+        None
+    };
+
     let pack_at_path = opts.grammar_dir.join("pack.at");
     let pack_override = if pack_at_path.exists() {
         let psrc = fs::read_to_string(&pack_at_path)
@@ -225,7 +305,7 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
 
     let syntax_json = project_syntax_v2_json(&program, highlights_prog.as_ref())?;
     let folding_json = project_folding_v1_json(&program, folds_prog.as_ref())?;
-    let outline_json = project_outline_v1_json(&program)?;
+    let outline_json = project_outline_v1_json(&program, outline_prog.as_ref())?;
 
     let hl_payload = highlights_prog
         .as_ref()
@@ -239,6 +319,11 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
         .as_ref()
         .map(|(_, ip)| ip.encode_canonical())
         .transpose()?;
+    let has_outline = outline_prog.is_some();
+    let out_payload = outline_prog
+        .as_ref()
+        .map(|op| op.encode_canonical())
+        .transpose()?;
 
     let artifact = ApgArtifact::new(
         program.clone(),
@@ -246,7 +331,8 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
         hl_payload,
         fold_payload,
     )
-    .with_injection_payload(inj_payload);
+    .with_injection_payload(inj_payload)
+    .with_outline_payload(out_payload);
     let encoded_apg = artifact.encode()?;
     let grammar_blake3 = blake3::hash(&encoded_apg).to_hex().to_string();
     let apg_bytes = opts.embed_apg.then_some(encoded_apg);
@@ -335,6 +421,7 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
         grammar_blake3,
         embedded_apg: entries.contains_key(EMBEDDED_APG_ENTRY),
         has_injections: entries.contains_key(EMBEDDED_INJECTIONS_ENTRY),
+        has_outline,
         signed: pkg.signature().is_some(),
         publisher: pkg.publisher().map(str::to_string),
         key_id: pkg.key_id().map(str::to_string),
@@ -382,6 +469,7 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
             has_highlights: artifact.highlight_payload.is_some(),
             has_folds: artifact.fold_payload.is_some(),
             has_injections: artifact.injection_payload.is_some(),
+            has_outline: artifact.outline_payload.is_some(),
             abi: artifact.header.abi,
         })
     } else {
@@ -390,6 +478,7 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
 
     let has_injections = entries.contains_key(EMBEDDED_INJECTIONS_ENTRY)
         || apg_info.as_ref().is_some_and(|i| i.has_injections);
+    let has_outline = apg_info.as_ref().is_some_and(|i| i.has_outline);
 
     Ok(PkgInspectReport {
         schema: pkg.schema().to_string(),
@@ -406,6 +495,7 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
         entries: entry_names,
         has_embedded_apg: apg_info.is_some(),
         has_injections,
+        has_outline,
         apg_info,
         contributions,
     })
@@ -974,22 +1064,10 @@ fn push_delim_rule(
     }
 }
 
-fn project_outline_v1_json(program: &GrammarProgram) -> Result<Option<Vec<u8>>> {
-    let Some(spec) = &program.outline else {
-        return Ok(None);
-    };
-    let Some(decl_rule_id) = program
-        .rules
-        .iter()
-        .position(|r| r.name == spec.decl_rule)
-        .map(|i| i as RuleId)
-    else {
-        return Ok(None);
-    };
-    let Some(name_field_id) = program.field_id(&spec.name_field) else {
-        return Ok(None);
-    };
-
+fn project_outline_v1_json(
+    program: &GrammarProgram,
+    outline: Option<&OutlineProgram>,
+) -> Result<Option<Vec<u8>>> {
     let literal_of_token: HashMap<u32, String> = program
         .scanner
         .rules
@@ -1001,17 +1079,56 @@ fn project_outline_v1_json(program: &GrammarProgram) -> Result<Option<Vec<u8>>> 
         .collect();
 
     let mut prefixes: Vec<(String, u8)> = Vec::new();
-    let mut visited = HashSet::new();
-    collect_outline_prefixes(
-        program,
-        &literal_of_token,
-        decl_rule_id,
-        name_field_id,
-        &[],
-        0,
-        &mut visited,
-        &mut prefixes,
-    );
+    if let Some(op) = outline {
+        for r in &op.rules {
+            let mut sub_prefixes = Vec::new();
+            let mut visited = HashSet::new();
+            if let NameSelector::Field(fid) = r.name {
+                collect_outline_prefixes(
+                    program,
+                    &literal_of_token,
+                    r.rule_id,
+                    fid,
+                    &[],
+                    0,
+                    &mut visited,
+                    &mut sub_prefixes,
+                );
+            }
+            for (pref, auto_lvl) in sub_prefixes {
+                let lvl = match r.level {
+                    LevelSpec::Fixed(n) => n,
+                    _ => auto_lvl,
+                };
+                prefixes.push((pref, lvl));
+            }
+        }
+    }
+
+    if prefixes.is_empty() {
+        if let Some(spec) = &program.outline {
+            if let (Some(decl_rule_id), Some(name_field_id)) = (
+                program
+                    .rules
+                    .iter()
+                    .position(|r| r.name == spec.decl_rule)
+                    .map(|i| i as RuleId),
+                program.field_id(&spec.name_field),
+            ) {
+                let mut visited = HashSet::new();
+                collect_outline_prefixes(
+                    program,
+                    &literal_of_token,
+                    decl_rule_id,
+                    name_field_id,
+                    &[],
+                    0,
+                    &mut visited,
+                    &mut prefixes,
+                );
+            }
+        }
+    }
 
     if prefixes.is_empty() {
         return Ok(None);
@@ -1200,6 +1317,174 @@ fn map_ape_error(err: auto_ape::Error) -> CoreError {
         auto_ape::Error::Trust(msg) => CoreError::InvalidContainer(format!("ape trust error: {msg}")),
         other => CoreError::InvalidInput(other.to_string()),
     }
+}
+
+const DIST_MANIFEST_SCHEMA: &str = "auto-parser.dist/v1";
+
+/// Batch-packages every grammar directory containing `grammar.at` under `opts.grammars_dir`,
+/// emitting `<language>.apepkg` files plus a deterministic `manifest.json` in `opts.out_dir`.
+pub fn pack_all_grammars(opts: &PackAllOptions<'_>) -> Result<PackAllReport> {
+    if !opts.grammars_dir.is_dir() {
+        return Err(CoreError::InvalidInput(format!(
+            "`{}` is not a grammar root directory",
+            opts.grammars_dir.display()
+        )));
+    }
+    let mut subdirs: Vec<std::path::PathBuf> = fs::read_dir(opts.grammars_dir)
+        .map_err(|e| CoreError::io(opts.grammars_dir.display().to_string(), e))?
+        .filter_map(|e| e.ok().map(|ent| ent.path()))
+        .filter(|p| p.is_dir() && p.join("grammar.at").is_file())
+        .collect();
+    subdirs.sort();
+    if subdirs.is_empty() {
+        return Err(CoreError::InvalidInput(format!(
+            "no grammar subdirectories containing `grammar.at` found under `{}`",
+            opts.grammars_dir.display()
+        )));
+    }
+
+    fs::create_dir_all(opts.out_dir)
+        .map_err(|e| CoreError::io(opts.out_dir.display().to_string(), e))?;
+
+    let mut packages = Vec::with_capacity(subdirs.len());
+    for gdir in subdirs {
+        let dir_slug = gdir
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("lang");
+        let tmp_out = opts.out_dir.join(format!("{dir_slug}.apepkg"));
+        let summary = pack_grammar_dir(&PackOptions {
+            grammar_dir: &gdir,
+            out_path: Some(&tmp_out),
+            id: None,
+            version: None,
+            language: None,
+            suffixes: None,
+            host: opts.host,
+            host_api: opts.host_api,
+            publisher: opts.publisher,
+            sign_key: opts.sign_key,
+            embed_apg: opts.embed_apg,
+            profile: opts.profile,
+        })?;
+        let final_name = format!("{}.apepkg", summary.language);
+        let final_path = opts.out_dir.join(&final_name);
+        if final_path != tmp_out {
+            fs::rename(&tmp_out, &final_path)
+                .map_err(|e| CoreError::io(final_path.display().to_string(), e))?;
+        }
+        let raw_bytes = fs::read(&final_path)
+            .map_err(|e| CoreError::io(final_path.display().to_string(), e))?;
+        let file_blake3 = blake3::hash(&raw_bytes).to_hex().to_string();
+        let inspected = inspect_apepkg_file(&final_path)?;
+        let abi = inspected
+            .apg_info
+            .as_ref()
+            .map(|a| a.abi.clone())
+            .unwrap_or_else(AbiVersions::v1);
+        let has_hl = inspected.apg_info.as_ref().is_some_and(|a| a.has_highlights);
+        let has_fld = inspected.apg_info.as_ref().is_some_and(|a| a.has_folds);
+
+        packages.push(PackDistEntry {
+            file: final_name,
+            id: summary.id,
+            version: summary.version,
+            language: summary.language,
+            suffixes: summary.suffixes,
+            host: summary.host,
+            host_api: summary.host_api,
+            bytes: raw_bytes.len() as u64,
+            digest: summary.digest,
+            file_blake3,
+            grammar_id: summary.grammar_id,
+            has_highlights: has_hl,
+            has_folds: has_fld,
+            has_injections: summary.has_injections,
+            has_outline: summary.has_outline,
+            signed: summary.signed,
+            abi,
+        });
+    }
+
+    let manifest_path = opts.out_dir.join("manifest.json");
+    let report = PackAllReport {
+        schema: DIST_MANIFEST_SCHEMA.to_string(),
+        out_dir: opts.out_dir.display().to_string(),
+        manifest_path: manifest_path.display().to_string(),
+        package_count: packages.len(),
+        packages,
+    };
+    let manifest_json = serde_json::to_string_pretty(&report)
+        .map_err(|e| CoreError::Runtime(format!("failed to serialize dist manifest: {e}")))?;
+    fs::write(&manifest_path, manifest_json)
+        .map_err(|e| CoreError::io(manifest_path.display().to_string(), e))?;
+    Ok(report)
+}
+
+/// Validates a distribution directory (containing `manifest.json`) or manifest file directly,
+/// verifying file lengths, BLAKE3 hashes, and `inspect_apepkg_file` integrity on every `.apepkg`.
+pub fn verify_pack_dist(manifest_or_dir: &Path) -> Result<DistVerifyReport> {
+    let manifest_path = if manifest_or_dir.is_dir() {
+        manifest_or_dir.join("manifest.json")
+    } else {
+        manifest_or_dir.to_path_buf()
+    };
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|e| CoreError::io(manifest_path.display().to_string(), e))?;
+    let report: PackAllReport = serde_json::from_str(&raw).map_err(|e| {
+        CoreError::InvalidContainer(format!("invalid dist manifest `{}`: {e}", manifest_path.display()))
+    })?;
+    if report.schema != DIST_MANIFEST_SCHEMA {
+        return Err(CoreError::InvalidContainer(format!(
+            "unsupported dist manifest schema `{}` (expected `{DIST_MANIFEST_SCHEMA}`)",
+            report.schema
+        )));
+    }
+    let base_dir = manifest_path.parent().unwrap_or_else(|| Path::new("."));
+    let mut entries = Vec::with_capacity(report.packages.len());
+    for pkg_entry in &report.packages {
+        let pkg_path = base_dir.join(&pkg_entry.file);
+        if !pkg_path.is_file() {
+            return Err(CoreError::InvalidInput(format!(
+                "missing distribution package `{}` referenced by manifest",
+                pkg_path.display()
+            )));
+        }
+        let raw_bytes = fs::read(&pkg_path)
+            .map_err(|e| CoreError::io(pkg_path.display().to_string(), e))?;
+        if raw_bytes.len() as u64 != pkg_entry.bytes {
+            return Err(CoreError::IntegrityMismatch);
+        }
+        let actual_blake3 = blake3::hash(&raw_bytes).to_hex().to_string();
+        if actual_blake3 != pkg_entry.file_blake3 {
+            return Err(CoreError::IntegrityMismatch);
+        }
+        let inspected = inspect_apepkg_file(&pkg_path)?;
+        if inspected.digest != pkg_entry.digest
+            || inspected.id != pkg_entry.id
+            || inspected.version != pkg_entry.version
+            || inspected.signed != pkg_entry.signed
+        {
+            return Err(CoreError::IntegrityMismatch);
+        }
+        entries.push(DistVerifyEntry {
+            file: pkg_entry.file.clone(),
+            id: pkg_entry.id.clone(),
+            version: pkg_entry.version.clone(),
+            language: pkg_entry.language.clone(),
+            ok: true,
+            signed: inspected.signed,
+            digest: inspected.digest,
+        });
+    }
+
+    Ok(DistVerifyReport {
+        schema: report.schema,
+        manifest_path: manifest_path.display().to_string(),
+        package_count: report.packages.len(),
+        verified: entries.len(),
+        entries,
+    })
 }
 
 #[cfg(test)]

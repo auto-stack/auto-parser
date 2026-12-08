@@ -1,0 +1,17 @@
+/* Theme stylesheet */
+body {
+  background: #ffffff;
+  color: #1f2937;
+  padding: 16px;
+}
+
+.card {
+  border-radius: 8px;
+  font-size: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .card:hover {
+    color: #2563eb;
+  }
+}

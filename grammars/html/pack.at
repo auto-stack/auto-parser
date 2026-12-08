@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.html",
+    version: "0.1.0",
+    language: "html",
+    suffixes: [".html", ".htm"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

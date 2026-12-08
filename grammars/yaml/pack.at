@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.yaml",
+    version: "0.1.0",
+    language: "yaml",
+    suffixes: [".yaml", ".yml"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

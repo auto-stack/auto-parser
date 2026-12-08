@@ -12,6 +12,7 @@ use crate::error::{CoreError, Result};
 use crate::fold::{compile_folds, fold_session, FoldProgram};
 use crate::format::{format_sexpr_diff, normalize_sexpr, render_structural_sexpr};
 use crate::highlight::{compile_highlights, highlight_session, HighlightProgram};
+use crate::outline::{compile_outline, outline_tree_session, render_outline_tree_text, OutlineProgram};
 use crate::session::{ParserSession, TextEditSpec};
 
 /// Header format remembered so `--update` preserves original file style cleanly.
@@ -32,6 +33,7 @@ pub struct CorpusCase {
     pub expected_sexpr: String,
     pub expect_error: bool,
     pub expected_outline: Option<Vec<String>>,
+    pub expected_outline_tree: Option<Vec<String>>,
     pub expected_highlights: Option<Vec<(String, String)>>,
     pub expected_folds: Option<Vec<(u64, u64, String)>>,
     pub edits: Vec<TextEditSpec>,
@@ -178,6 +180,7 @@ pub fn parse_corpus(raw: &str) -> Result<CorpusFile> {
         enum PostSection {
             Sexpr,
             Outline,
+            OutlineTree,
             Highlights,
             Folds,
             After,
@@ -186,6 +189,7 @@ pub fn parse_corpus(raw: &str) -> Result<CorpusFile> {
         let mut sexpr_lines: Vec<&str> = Vec::new();
         let mut expect_error = false;
         let mut expected_outline: Option<Vec<String>> = None;
+        let mut expected_outline_tree: Option<Vec<String>> = None;
         let mut expected_highlights: Option<Vec<(String, String)>> = None;
         let mut expected_folds: Option<Vec<(u64, u64, String)>> = None;
         let mut edits: Vec<TextEditSpec> = Vec::new();
@@ -205,6 +209,12 @@ pub fn parse_corpus(raw: &str) -> Result<CorpusFile> {
             if trimmed == "=== outline" {
                 section = PostSection::Outline;
                 expected_outline.get_or_insert_with(Vec::new);
+                cursor += 1;
+                continue;
+            }
+            if trimmed == "=== outline-tree" {
+                section = PostSection::OutlineTree;
+                expected_outline_tree.get_or_insert_with(Vec::new);
                 cursor += 1;
                 continue;
             }
@@ -240,6 +250,13 @@ pub fn parse_corpus(raw: &str) -> Result<CorpusFile> {
                         expected_outline
                             .get_or_insert_with(Vec::new)
                             .push(trimmed.to_string());
+                    }
+                }
+                PostSection::OutlineTree => {
+                    if !trimmed.is_empty() {
+                        expected_outline_tree
+                            .get_or_insert_with(Vec::new)
+                            .push(lines[cursor].trim_end().to_string());
                     }
                 }
                 PostSection::Highlights => {
@@ -278,6 +295,7 @@ pub fn parse_corpus(raw: &str) -> Result<CorpusFile> {
             expected_sexpr,
             expect_error,
             expected_outline,
+            expected_outline_tree,
             expected_highlights,
             expected_folds,
             edits,
@@ -330,6 +348,13 @@ pub fn format_corpus(file: &CorpusFile) -> String {
             out.push_str("=== outline\n");
             for item in items {
                 out.push_str(item);
+                out.push('\n');
+            }
+        }
+        if let Some(tree_lines) = &case.expected_outline_tree {
+            out.push_str("=== outline-tree\n");
+            for line in tree_lines {
+                out.push_str(line);
                 out.push('\n');
             }
         }
@@ -404,6 +429,19 @@ pub fn run_corpus_file_with_queries(
     filter: Option<&str>,
     update: bool,
 ) -> Result<FileRunReport> {
+    run_corpus_file_all(program, highlights, folds, None, path, filter, update)
+}
+
+/// Runs a single corpus file with optional highlight, fold, and hierarchical outline programs.
+pub fn run_corpus_file_all(
+    program: &GrammarProgram,
+    highlights: Option<&HighlightProgram>,
+    folds: Option<&FoldProgram>,
+    outline: Option<&OutlineProgram>,
+    path: &Path,
+    filter: Option<&str>,
+    update: bool,
+) -> Result<FileRunReport> {
     let raw = fs::read_to_string(path).map_err(|e| CoreError::io(path.display().to_string(), e))?;
     let mut corpus = parse_corpus(&raw)?;
     let mut outcomes = Vec::new();
@@ -419,7 +457,7 @@ pub fn run_corpus_file_with_queries(
             }
         }
 
-        let outcome = execute_case(program, highlights, folds, case, update);
+        let outcome = execute_case(program, highlights, folds, outline, case, update);
         if outcome.updated {
             file_dirty = true;
             updated_count += 1;
@@ -450,6 +488,7 @@ fn execute_case(
     program: &GrammarProgram,
     highlights: Option<&HighlightProgram>,
     folds: Option<&FoldProgram>,
+    outline: Option<&OutlineProgram>,
     case: &mut CorpusCase,
     update: bool,
 ) -> CaseOutcome {
@@ -613,6 +652,47 @@ fn execute_case(
                 )),
                 diff: None,
             };
+        }
+    }
+
+    if let Some(expected_tree) = &mut case.expected_outline_tree {
+        let actual_nodes = match outline_tree_session(&session, outline) {
+            Ok(nodes) => nodes,
+            Err(err) => {
+                return CaseOutcome {
+                    title: case.title.clone(),
+                    passed: false,
+                    updated,
+                    lossless_verified: true,
+                    eq_fresh_verified: true,
+                    error_count,
+                    message: Some(format!("outline-tree extraction failed: {err}")),
+                    diff: None,
+                };
+            }
+        };
+        let actual_rendered = render_outline_tree_text(&actual_nodes);
+        let actual_lines: Vec<String> = actual_rendered.lines().map(str::to_string).collect();
+        if &actual_lines != expected_tree {
+            if update {
+                *expected_tree = actual_lines;
+                updated = true;
+            } else {
+                return CaseOutcome {
+                    title: case.title.clone(),
+                    passed: false,
+                    updated,
+                    lossless_verified: true,
+                    eq_fresh_verified: true,
+                    error_count,
+                    message: Some(format!(
+                        "outline-tree mismatch:\nexpected:\n{}\nactual:\n{}",
+                        expected_tree.join("\n"),
+                        actual_lines.join("\n")
+                    )),
+                    diff: None,
+                };
+            }
         }
     }
 
@@ -793,6 +873,34 @@ fn execute_case(
                 }
             }
         }
+
+        if case.expected_outline_tree.is_some() {
+            if let Ok(edited_text) = session.source_text() {
+                if let Ok(fresh_session) = ParserSession::new(program.clone(), &edited_text) {
+                    if let (Ok(inc_nodes), Ok(fresh_nodes)) = (
+                        outline_tree_session(&session, outline),
+                        outline_tree_session(&fresh_session, outline),
+                    ) {
+                        if render_outline_tree_text(&inc_nodes)
+                            != render_outline_tree_text(&fresh_nodes)
+                        {
+                            return CaseOutcome {
+                                title: case.title.clone(),
+                                passed: false,
+                                updated,
+                                lossless_verified: true,
+                                eq_fresh_verified: false,
+                                error_count,
+                                message: Some(
+                                    "post-edit outline-tree diverged from fresh parse".into(),
+                                ),
+                                diff: None,
+                            };
+                        }
+                    }
+                }
+            }
+        }
     }
 
     CaseOutcome {
@@ -849,7 +957,7 @@ pub fn discover_and_run_corpus_with_queries(
 
     let mut packs = Vec::new();
     if target.is_file() {
-        let (program, hl_prog, fld_prog) = resolve_program_and_queries_for_file(
+        let (program, hl_prog, fld_prog, out_prog) = resolve_program_and_queries_for_file(
             target,
             grammar_override,
             apg_override,
@@ -857,10 +965,11 @@ pub fn discover_and_run_corpus_with_queries(
             folds_override,
             profile,
         )?;
-        let report = run_corpus_file_with_queries(
+        let report = run_corpus_file_all(
             &program,
             hl_prog.as_ref(),
             fld_prog.as_ref(),
+            out_prog.as_ref(),
             target,
             filter,
             update,
@@ -940,7 +1049,7 @@ fn run_single_pack(
     filter: Option<&str>,
     update: bool,
 ) -> Result<PackRunReport> {
-    let (program, embedded_hl, embedded_fld) = if let Some(apg) = apg_override {
+    let (program, embedded_hl, embedded_fld, embedded_out) = if let Some(apg) = apg_override {
         if profile.is_some() {
             return Err(CoreError::InvalidInput(
                 "`--profile` cannot be combined with `--apg`".into(),
@@ -949,13 +1058,14 @@ fn run_single_pack(
         let art = ApgArtifact::read_from_file(apg)?;
         let hl = art.decode_highlights()?;
         let fld = art.decode_folds()?;
-        (art.program, hl, fld)
+        let out_prog = art.decode_outline()?;
+        (art.program, hl, fld, out_prog)
     } else {
         let default_grammar = pack_dir.join("grammar.at");
         let gpath = grammar_override.unwrap_or(&default_grammar);
         let src = fs::read_to_string(gpath)
             .map_err(|e| CoreError::io(gpath.display().to_string(), e))?;
-        (compile_grammar(&src, profile)?, None, None)
+        (compile_grammar(&src, profile)?, None, None, None)
     };
 
     let hl_prog = if let Some(hp) = highlights_override {
@@ -990,6 +1100,19 @@ fn run_single_pack(
         }
     };
 
+    let out_prog = if let Some(embedded) = embedded_out {
+        Some(embedded)
+    } else {
+        let sibling = pack_dir.join("outline.at");
+        if sibling.is_file() {
+            let osrc = fs::read_to_string(&sibling)
+                .map_err(|e| CoreError::io(sibling.display().to_string(), e))?;
+            Some(compile_outline(&osrc, &program)?)
+        } else {
+            None
+        }
+    };
+
     let corpus_dir = pack_dir.join("corpus");
     let search_dir = if corpus_dir.is_dir() {
         corpus_dir
@@ -1014,10 +1137,11 @@ fn run_single_pack(
     let mut failed = 0usize;
     let mut updated_total = 0usize;
     for txt in txt_files {
-        let rep = run_corpus_file_with_queries(
+        let rep = run_corpus_file_all(
             &program,
             hl_prog.as_ref(),
             fld_prog.as_ref(),
+            out_prog.as_ref(),
             &txt,
             filter,
             update,
@@ -1045,8 +1169,13 @@ fn resolve_program_and_queries_for_file(
     highlights_override: Option<&Path>,
     folds_override: Option<&Path>,
     profile: Option<&str>,
-) -> Result<(GrammarProgram, Option<HighlightProgram>, Option<FoldProgram>)> {
-    let (program, embedded_hl, embedded_fld, base_dir) = if let Some(apg) = apg_override {
+) -> Result<(
+    GrammarProgram,
+    Option<HighlightProgram>,
+    Option<FoldProgram>,
+    Option<OutlineProgram>,
+)> {
+    let (program, embedded_hl, embedded_fld, embedded_out, base_dir) = if let Some(apg) = apg_override {
         if profile.is_some() {
             return Err(CoreError::InvalidInput(
                 "`--profile` cannot be combined with `--apg`".into(),
@@ -1055,12 +1184,14 @@ fn resolve_program_and_queries_for_file(
         let art = ApgArtifact::read_from_file(apg)?;
         let hl = art.decode_highlights()?;
         let fld = art.decode_folds()?;
-        (art.program, hl, fld, None)
+        let out_prog = art.decode_outline()?;
+        (art.program, hl, fld, out_prog, None)
     } else if let Some(gpath) = grammar_override {
         let src = fs::read_to_string(gpath)
             .map_err(|e| CoreError::io(gpath.display().to_string(), e))?;
         (
             compile_grammar(&src, profile)?,
+            None,
             None,
             None,
             gpath.parent().map(Path::to_path_buf),
@@ -1080,6 +1211,7 @@ fn resolve_program_and_queries_for_file(
                     .map_err(|e| CoreError::io(cand.display().to_string(), e))?;
                 found = Some((
                     compile_grammar(&src, profile)?,
+                    None,
                     None,
                     None,
                     cand.parent().map(Path::to_path_buf),
@@ -1131,7 +1263,22 @@ fn resolve_program_and_queries_for_file(
         None
     };
 
-    Ok((program, hl, fld))
+    let out_prog = if embedded_out.is_some() {
+        embedded_out
+    } else if let Some(dir) = &base_dir {
+        let sib = dir.join("outline.at");
+        if sib.is_file() {
+            let osrc = fs::read_to_string(&sib)
+                .map_err(|e| CoreError::io(sib.display().to_string(), e))?;
+            Some(compile_outline(&osrc, &program)?)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    Ok((program, hl, fld, out_prog))
 }
 
 fn parse_highlight_expectation(trimmed: &str, title: &str) -> Result<(String, String)> {

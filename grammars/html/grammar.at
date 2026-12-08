@@ -1,0 +1,74 @@
+grammar(name: "html", revision: 1, newline: false) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        comment(trivia: true) { block-comment: "<!--", close: "-->", nested: false }
+        doctype { delim: "<!", close: ">", escape: false }
+        style-block { delim: "<style>", close: "</style>", escape: false }
+        script-block { delim: "<script>", close: "</script>", escape: false }
+        end-open { literal: "</" }
+        self-close { literal: "/>" }
+        lt { literal: "<" }
+        gt { literal: ">" }
+        eq { literal: "=" }
+        string { quote: "\"", escape: true }
+        s-string { quote: "'", escape: true }
+        number { charset: "0-9", cont: "0-9." }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_-" }
+        punct { charset: ".,:;!?()[]{}+*/&|^~\\@#$_-" }
+    }
+
+    rules {
+        program { many { ref(of: "node") } }
+        node(recover: true) {
+            alt { tok(of: "doctype") }
+            alt { tok(of: "style-block") }
+            alt { tok(of: "script-block") }
+            alt { ref(of: "element") }
+            alt { ref(of: "text") }
+        }
+        element {
+            tok(of: "lt")
+            tok(of: "ident", field: "name")
+            many { ref(of: "attr") }
+            ref(of: "elem-tail")
+        }
+        attr {
+            tok(of: "ident", field: "attr-name")
+            opt { ref(of: "attr-val") }
+        }
+        attr-val {
+            tok(of: "eq")
+            ref(of: "attr-literal", field: "attr-value")
+        }
+        attr-literal {
+            alt { tok(of: "string") }
+            alt { tok(of: "s-string") }
+            alt { tok(of: "number") }
+            alt { tok(of: "ident") }
+        }
+        elem-tail {
+            alt { tok(of: "self-close") }
+            alt { ref(of: "elem-body-close") }
+        }
+        elem-body-close {
+            tok(of: "gt")
+            many { ref(of: "node") }
+            ref(of: "close-tag")
+        }
+        close-tag {
+            tok(of: "end-open")
+            tok(of: "ident", field: "close-name")
+            tok(of: "gt")
+        }
+        text {
+            alt { tok(of: "ident") }
+            alt { tok(of: "number") }
+            alt { tok(of: "punct") }
+        }
+    }
+
+    outline {
+        decl-rule: "element"
+        name-field: "name"
+    }
+}

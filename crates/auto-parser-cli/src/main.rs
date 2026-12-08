@@ -5,14 +5,15 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use auto_parser_core::{
-    check_grammar_file_full, compile_folds, compile_grammar, compile_grammar_file_full,
-    compile_highlights, compile_injections, discover_and_run_corpus_with_queries, fold_session,
-    highlight_injected_session, highlight_session, init_project, inspect_apepkg_file,
-    pack_grammar_dir, render_ansi_highlights, render_ansi_joint_highlights,
-    render_injected_parse_output, render_parse_output, ApgArtifact, CoreError, FoldRegion,
-    GrammarProgram, HighlightProgram, HighlightSpan, InjectionProgram, InjectionSession,
-    JointHighlightSpan, LanguageRegistry, LineRange, OutputFormat, PackOptions, ParserSession,
-    RenderOptions, Result, TextEditSpec,
+    check_grammar_file_all, compile_folds, compile_grammar, compile_grammar_file_all,
+    compile_highlights, compile_injections, compile_outline, discover_and_run_corpus_with_queries,
+    fold_session, highlight_injected_session, highlight_session, init_project, inspect_apepkg_file,
+    outline_tree_session, pack_all_grammars, pack_grammar_dir, render_ansi_highlights,
+    render_ansi_joint_highlights, render_injected_parse_output, render_outline_tree_text,
+    render_parse_output, verify_pack_dist, ApgArtifact, CoreError, FoldRegion, GrammarProgram,
+    HighlightProgram, HighlightSpan, InjectionProgram, InjectionSession, JointHighlightSpan,
+    LanguageRegistry, LineRange, OutlineNode, OutlineProgram, OutputFormat, PackAllOptions,
+    PackOptions, ParserSession, RenderOptions, Result, TextEditSpec,
 };
 use serde::Serialize;
 
@@ -55,6 +56,13 @@ struct JsonOutlineEnvelope {
     grammar: String,
     grammar_id: String,
     items: Vec<auto_parser_core::OutlineEntry>,
+}
+
+#[derive(Serialize)]
+struct JsonOutlineTreeEnvelope {
+    grammar: String,
+    grammar_id: String,
+    items: Vec<OutlineNode>,
 }
 
 #[derive(Serialize)]
@@ -110,6 +118,8 @@ fn run(args: &[String]) -> Result<()> {
         "highlight" => cmd_highlight(&args[1..]),
         "fold" => cmd_fold(&args[1..]),
         "pack" => cmd_pack(&args[1..]),
+        "pack-all" => cmd_pack_all(&args[1..]),
+        "verify-dist" => cmd_verify_dist(&args[1..]),
         "inspect-pkg" => cmd_inspect_pkg(&args[1..]),
         other => Err(CoreError::InvalidInput(format!(
             "unknown subcommand `{other}` (run `auto-parser --help`)"
@@ -187,6 +197,7 @@ fn cmd_check(args: &[String]) -> Result<()> {
     let mut highlights_path: Option<PathBuf> = None;
     let mut folds_path: Option<PathBuf> = None;
     let mut injections_path: Option<PathBuf> = None;
+    let mut outline_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut json = false;
 
@@ -195,7 +206,7 @@ fn cmd_check(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser check <grammar.at> [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--profile <name>] [--json]"
+                    "Usage: auto-parser check <grammar.at> [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--outline <o.at>] [--profile <name>] [--json]"
                 );
                 return Ok(());
             }
@@ -210,6 +221,10 @@ fn cmd_check(args: &[String]) -> Result<()> {
             "--injections" => {
                 i += 1;
                 injections_path = Some(PathBuf::from(require_value(args, i, "--injections")?));
+            }
+            "--outline" => {
+                i += 1;
+                outline_path = Some(PathBuf::from(require_value(args, i, "--outline")?));
             }
             "--profile" => {
                 i += 1;
@@ -234,18 +249,19 @@ fn cmd_check(args: &[String]) -> Result<()> {
     let path = grammar_path.ok_or_else(|| {
         CoreError::InvalidInput("missing required `<grammar.at>` argument for `check`".into())
     })?;
-    let summary = check_grammar_file_full(
+    let summary = check_grammar_file_all(
         &path,
         profile.as_deref(),
         highlights_path.as_deref(),
         folds_path.as_deref(),
         injections_path.as_deref(),
+        outline_path.as_deref(),
     )?;
     if json {
         print_json(&summary)?;
     } else {
         println!(
-            "ok: grammar `{}` (id: {}, tokens: {}, rules: {}, pratt: {}, highlights: {}, folds: {}, injections: {})",
+            "ok: grammar `{}` (id: {}, tokens: {}, rules: {}, pratt: {}, highlights: {}, folds: {}, injections: {}, outline: {})",
             summary.grammar_name,
             summary.grammar_id,
             summary.token_count,
@@ -253,7 +269,8 @@ fn cmd_check(args: &[String]) -> Result<()> {
             summary.pratt_count,
             summary.has_highlights,
             summary.has_folds,
-            summary.has_injections
+            summary.has_injections,
+            summary.has_outline
         );
     }
     Ok(())
@@ -265,6 +282,7 @@ fn cmd_compile(args: &[String]) -> Result<()> {
     let mut highlights_path: Option<PathBuf> = None;
     let mut folds_path: Option<PathBuf> = None;
     let mut injections_path: Option<PathBuf> = None;
+    let mut outline_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut json = false;
 
@@ -273,7 +291,7 @@ fn cmd_compile(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser compile <grammar.at> [-o <out.apg>] [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--profile <name>] [--json]"
+                    "Usage: auto-parser compile <grammar.at> [-o <out.apg>] [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--outline <o.at>] [--profile <name>] [--json]"
                 );
                 return Ok(());
             }
@@ -292,6 +310,10 @@ fn cmd_compile(args: &[String]) -> Result<()> {
             "--injections" => {
                 i += 1;
                 injections_path = Some(PathBuf::from(require_value(args, i, "--injections")?));
+            }
+            "--outline" => {
+                i += 1;
+                outline_path = Some(PathBuf::from(require_value(args, i, "--outline")?));
             }
             "--profile" => {
                 i += 1;
@@ -319,19 +341,20 @@ fn cmd_compile(args: &[String]) -> Result<()> {
         CoreError::InvalidInput("missing required `<grammar.at>` argument for `compile`".into())
     })?;
     let resolved_out = out_path.unwrap_or_else(|| default_apg_output(&gpath, profile.as_deref()));
-    let summary = compile_grammar_file_full(
+    let summary = compile_grammar_file_all(
         &gpath,
         &resolved_out,
         profile.as_deref(),
         highlights_path.as_deref(),
         folds_path.as_deref(),
         injections_path.as_deref(),
+        outline_path.as_deref(),
     )?;
     if json {
         print_json(&summary)?;
     } else {
         println!(
-            "compiled `{}` -> `{}` ({} bytes, grammar_id={}, blake3={}, highlights={}, folds={}, injections={})",
+            "compiled `{}` -> `{}` ({} bytes, grammar_id={}, blake3={}, highlights={}, folds={}, injections={}, outline={})",
             summary.grammar_name,
             summary.output_path,
             summary.output_bytes,
@@ -339,7 +362,8 @@ fn cmd_compile(args: &[String]) -> Result<()> {
             &summary.blake3[..16],
             summary.has_highlights,
             summary.has_folds,
-            summary.has_injections
+            summary.has_injections,
+            summary.has_outline
         );
     }
     Ok(())
@@ -525,8 +549,11 @@ fn cmd_parse(args: &[String]) -> Result<()> {
 fn cmd_outline(args: &[String]) -> Result<()> {
     let mut apg_path: Option<PathBuf> = None;
     let mut grammar_path: Option<PathBuf> = None;
+    let mut outline_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut source_path: Option<String> = None;
+    let mut tree_mode = false;
+    let mut flat_mode = false;
     let mut json = false;
     let mut edits = Vec::new();
 
@@ -535,7 +562,7 @@ fn cmd_outline(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser outline (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--profile <name>] [--edit <start:end=text>]... [--json]"
+                    "Usage: auto-parser outline (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--outline <o.at>] [--tree | --flat] [--profile <name>] [--edit <start:end=text>]... [--json]"
                 );
                 return Ok(());
             }
@@ -547,6 +574,12 @@ fn cmd_outline(args: &[String]) -> Result<()> {
                 i += 1;
                 grammar_path = Some(PathBuf::from(require_value(args, i, "--grammar")?));
             }
+            "--outline" => {
+                i += 1;
+                outline_path = Some(PathBuf::from(require_value(args, i, "--outline")?));
+            }
+            "--tree" => tree_mode = true,
+            "--flat" => flat_mode = true,
             "--profile" => {
                 i += 1;
                 profile = Some(require_value(args, i, "--profile")?);
@@ -573,11 +606,45 @@ fn cmd_outline(args: &[String]) -> Result<()> {
         i += 1;
     }
 
-    let program = load_program(apg_path.as_deref(), grammar_path.as_deref(), profile.as_deref())?;
+    if tree_mode && flat_mode {
+        return Err(CoreError::InvalidInput(
+            "pass either `--tree` or `--flat`, not both".into(),
+        ));
+    }
+
+    let (program, artifact_opt) = load_program_with_artifact(
+        apg_path.as_deref(),
+        grammar_path.as_deref(),
+        profile.as_deref(),
+    )?;
+    let outline_prog = load_optional_outline(
+        outline_path.as_deref(),
+        &program,
+        artifact_opt.as_ref(),
+        grammar_path.as_deref(),
+    )?;
     let source = read_source_input(source_path.as_deref())?;
     let mut session = ParserSession::new(program, &source)?;
     for edit in edits {
         session.apply_edits(&[edit])?;
+    }
+
+    if (tree_mode || outline_path.is_some()) && !flat_mode {
+        let items = outline_tree_session(&session, outline_prog.as_ref())?;
+        if json {
+            let envelope = JsonOutlineTreeEnvelope {
+                grammar: session.program().name.clone(),
+                grammar_id: session.program().grammar_id().as_str().to_string(),
+                items,
+            };
+            print_json(&envelope)?;
+        } else {
+            let rendered = render_outline_tree_text(&items);
+            if !rendered.is_empty() {
+                print!("{rendered}");
+            }
+        }
+        return Ok(());
     }
 
     let items = session.outline()?;
@@ -1329,17 +1396,170 @@ fn cmd_inspect_pkg(args: &[String]) -> Result<()> {
         );
         if let Some(ref apg) = report.apg_info {
             println!(
-                "  embedded grammar.apg: {} id={} rev={} highlights={} folds={} blake3={}",
+                "  embedded grammar.apg: {} id={} rev={} highlights={} folds={} outline={} blake3={}",
                 apg.grammar_name,
                 apg.grammar_id,
                 apg.revision,
                 apg.has_highlights,
                 apg.has_folds,
+                apg.has_outline,
                 apg.blake3
             );
         }
         for c in &report.contributions {
             println!("  contrib {} [{}] {} ({} bytes)", c.id, c.point, c.file, c.bytes);
+        }
+    }
+    Ok(())
+}
+
+fn cmd_pack_all(args: &[String]) -> Result<()> {
+    let mut grammars_dir: Option<PathBuf> = None;
+    let mut out_dir: Option<PathBuf> = None;
+    let mut host: Option<String> = None;
+    let mut host_api: Option<String> = None;
+    let mut publisher: Option<String> = None;
+    let mut sign_key: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut embed_apg = true;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser pack-all <grammars-dir> [-o <dist-dir>] [--host <host>] [--host-api <range>] [--publisher <pub>] [--sign-key <key>] [--profile <name>] [--no-apg] [--json]"
+                );
+                return Ok(());
+            }
+            "-o" | "--out" => {
+                i += 1;
+                out_dir = Some(PathBuf::from(require_value(args, i, "-o/--out")?));
+            }
+            "--host" => {
+                i += 1;
+                host = Some(require_value(args, i, "--host")?);
+            }
+            "--host-api" => {
+                i += 1;
+                host_api = Some(require_value(args, i, "--host-api")?);
+            }
+            "--publisher" => {
+                i += 1;
+                publisher = Some(require_value(args, i, "--publisher")?);
+            }
+            "--sign-key" => {
+                i += 1;
+                sign_key = Some(PathBuf::from(require_value(args, i, "--sign-key")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--no-apg" => embed_apg = false,
+            "--json" => json = true,
+            flag if flag.starts_with('-') => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `pack-all`"
+                )));
+            }
+            pos => {
+                if grammars_dir.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `pack-all`"
+                    )));
+                }
+                grammars_dir = Some(PathBuf::from(pos));
+            }
+        }
+        i += 1;
+    }
+
+    let gdir = grammars_dir.unwrap_or_else(|| PathBuf::from("grammars"));
+    let resolved_out = out_dir.unwrap_or_else(|| PathBuf::from("dist"));
+    let report = pack_all_grammars(&PackAllOptions {
+        grammars_dir: &gdir,
+        out_dir: &resolved_out,
+        host: host.as_deref(),
+        host_api: host_api.as_deref(),
+        publisher: publisher.as_deref(),
+        sign_key: sign_key.as_deref(),
+        embed_apg,
+        profile: profile.as_deref(),
+    })?;
+
+    if json {
+        print_json(&report)?;
+    } else {
+        println!(
+            "packed {} grammar(s) into `{}` (manifest: `{}`)",
+            report.package_count,
+            report.out_dir,
+            report.manifest_path
+        );
+        for pkg in &report.packages {
+            println!(
+                "  + {} {} ({}) -> {} ({} bytes, blake3={}..{}, outline={}, injections={})",
+                pkg.id,
+                pkg.version,
+                pkg.language,
+                pkg.file,
+                pkg.bytes,
+                &pkg.file_blake3[..12],
+                &pkg.file_blake3[pkg.file_blake3.len().saturating_sub(6)..],
+                pkg.has_outline,
+                pkg.has_injections
+            );
+        }
+    }
+    Ok(())
+}
+
+fn cmd_verify_dist(args: &[String]) -> Result<()> {
+    let mut target: Option<PathBuf> = None;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!("Usage: auto-parser verify-dist [<dist-dir>|<manifest.json>] [--json]");
+                return Ok(());
+            }
+            "--json" => json = true,
+            flag if flag.starts_with('-') => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `verify-dist`"
+                )));
+            }
+            pos => {
+                if target.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `verify-dist`"
+                    )));
+                }
+                target = Some(PathBuf::from(pos));
+            }
+        }
+        i += 1;
+    }
+
+    let resolved = target.unwrap_or_else(|| PathBuf::from("dist"));
+    let report = verify_pack_dist(&resolved)?;
+    if json {
+        print_json(&report)?;
+    } else {
+        println!(
+            "verified dist `{}` ({} package(s), verified={})",
+            report.manifest_path, report.package_count, report.verified
+        );
+        for entry in &report.entries {
+            let status = if entry.ok { "OK" } else { "FAIL" };
+            println!(
+                "  [{status}] {} {} ({}) signed={} digest={}",
+                entry.id, entry.version, entry.file, entry.signed, entry.digest
+            );
         }
     }
     Ok(())
@@ -1446,6 +1666,34 @@ fn load_optional_parent_highlights(
     Ok(None)
 }
 
+fn load_optional_outline(
+    outline_path: Option<&Path>,
+    program: &GrammarProgram,
+    artifact_opt: Option<&ApgArtifact>,
+    grammar_path: Option<&Path>,
+) -> Result<Option<OutlineProgram>> {
+    if let Some(op) = outline_path {
+        let osrc =
+            fs::read_to_string(op).map_err(|e| CoreError::io(op.display().to_string(), e))?;
+        return Ok(Some(compile_outline(&osrc, program)?));
+    }
+    if let Some(art) = artifact_opt {
+        if let Some(out) = art.decode_outline()? {
+            return Ok(Some(out));
+        }
+    }
+    if let Some(sibling) = grammar_path
+        .and_then(|g| g.parent())
+        .map(|d| d.join("outline.at"))
+        .filter(|p| p.is_file())
+    {
+        let osrc = fs::read_to_string(&sibling)
+            .map_err(|e| CoreError::io(sibling.display().to_string(), e))?;
+        return Ok(Some(compile_outline(&osrc, program)?));
+    }
+    Ok(None)
+}
+
 fn resolve_injection_program(
     injections_path: Option<&Path>,
     program: &GrammarProgram,
@@ -1535,6 +1783,8 @@ fn print_help() {
             highlight    Apply declarative highlight queries (`--format ansi|json`, `--lines`)\n    \
             fold         Extract declarative multiline code folding regions\n    \
             pack         Compile & package a grammar directory into an APE `.apepkg`\n    \
+            pack-all     Batch package all grammar packs into a dist directory + `manifest.json`\n    \
+            verify-dist  Verify sizes, BLAKE3 digests, signatures, and integrity of a dist manifest\n    \
             inspect-pkg  Verify and inspect an APE `.apepkg` archive\n\n\
         OPTIONS:\n    \
             -h, --help       Print help information\n    \

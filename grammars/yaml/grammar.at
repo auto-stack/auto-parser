@@ -1,0 +1,95 @@
+grammar(name: "yaml", revision: 1, newline: false, sync: ["nl"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r" }
+        comment(trivia: true) { line-comment: "#" }
+        nl { literal: "\n" }
+        indent { synthetic: "indent" }
+        dedent { synthetic: "dedent" }
+        dash { literal: "-" }
+        colon { literal: ":" }
+        lbracket { literal: "[" }
+        rbracket { literal: "]" }
+        comma { literal: "," }
+        kw-true { literal: "true" }
+        kw-false { literal: "false" }
+        kw-null { literal: "null" }
+        d-string { quote: "\"", escape: true }
+        s-string { quote: "'", escape: true }
+        number { charset: "0-9", cont: "0-9." }
+        ident { charset: "a-zA-Z_/", cont: "a-zA-Z0-9_./-" }
+    }
+
+    indent {
+        newline: "nl"
+        indent: "indent"
+        dedent: "dedent"
+        ws: "ws"
+        comment: "comment"
+        tab-width: 2
+    }
+
+    rules {
+        program { many { ref(of: "entry") } }
+        entry(recover: true) {
+            alt { ref(of: "map-entry") }
+            alt { ref(of: "seq-item") }
+        }
+        map-entry {
+            ref(of: "key-atom", field: "name")
+            tok(of: "colon")
+            ref(of: "value-rhs")
+        }
+        seq-item {
+            tok(of: "dash")
+            ref(of: "value-rhs")
+        }
+        value-rhs {
+            alt { ref(of: "nested-block") }
+            alt { ref(of: "inline-rhs") }
+        }
+        nested-block {
+            tok(of: "nl")
+            tok(of: "indent")
+            ref(of: "entry")
+            many { ref(of: "entry") }
+            tok(of: "dedent")
+        }
+        inline-rhs {
+            ref(of: "val-atom", field: "value")
+            tok(of: "nl")
+        }
+        key-atom {
+            alt { tok(of: "ident") }
+            alt { tok(of: "d-string") }
+            alt { tok(of: "s-string") }
+        }
+        val-atom {
+            alt { ref(of: "flow-list") }
+            alt { tok(of: "kw-true") }
+            alt { tok(of: "kw-false") }
+            alt { tok(of: "kw-null") }
+            alt { tok(of: "number") }
+            alt { tok(of: "d-string") }
+            alt { tok(of: "s-string") }
+            alt { tok(of: "ident") }
+        }
+        flow-list {
+            tok(of: "lbracket")
+            opt { ref(of: "flow-items") }
+            tok(of: "rbracket")
+        }
+        flow-items {
+            ref(of: "val-atom")
+            many { ref(of: "comma-val") }
+        }
+        comma-val {
+            tok(of: "comma")
+            ref(of: "val-atom")
+        }
+    }
+
+    outline {
+        decl-rule: "map-entry"
+        name-field: "name"
+    }
+}

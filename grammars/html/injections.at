@@ -1,0 +1,17 @@
+injections(version: 1) {
+    inject(
+        token: "style-block",
+        lang: "css",
+        strip-open: "<style>",
+        strip-close: "</style>"
+    )
+    inject(
+        token: "script-block",
+        lang: "tsmini",
+        strip-open: "<script>",
+        strip-close: "</script>"
+    )
+    alias(from: "js", to: "tsmini")
+    alias(from: "javascript", to: "tsmini")
+    alias(from: "ts", to: "tsmini")
+}

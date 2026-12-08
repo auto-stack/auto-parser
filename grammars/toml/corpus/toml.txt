@@ -313,3 +313,71 @@ raw = '''c:\path\'''
       (eq)
       value: (value
         (ml-lit-string)))))
+
+==================
+Hierarchical section outline tree via dotted tables
+==================
+[server]
+host = "127.0.0.1"
+[server.tls]
+enabled = true
+[database]
+port = 5432
+---
+(program
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (string))))
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident))
+        (dot-key-seg
+          (dot)
+          (key-seg
+            (ident))))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (kw-true))))
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (number)))))
+=== outline-tree
+table server
+  key host
+  table server.tls
+    key enabled
+table database
+  key port

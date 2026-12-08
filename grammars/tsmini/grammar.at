@@ -1,0 +1,231 @@
+grammar(name: "tsmini", revision: 1, newline: false, stmt-end: ["semi"], sync: ["semi", "rbrace"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        line-comment(trivia: true) { line-comment: "//" }
+        block-comment(trivia: true) { block-comment: "/*", close: "*/", nested: false }
+        kw-interface { literal: "interface" }
+        kw-class { literal: "class" }
+        kw-function { literal: "function" }
+        kw-const { literal: "const" }
+        kw-let { literal: "let" }
+        kw-if { literal: "if" }
+        kw-else { literal: "else" }
+        kw-return { literal: "return" }
+        kw-true { literal: "true" }
+        kw-false { literal: "false" }
+        kw-null { literal: "null" }
+        eq-eq-eq { literal: "===" }
+        neq-eq { literal: "!==" }
+        eq-eq { literal: "==" }
+        neq { literal: "!=" }
+        lte { literal: "<=" }
+        gte { literal: ">=" }
+        eq { literal: "=" }
+        lt { literal: "<" }
+        gt { literal: ">" }
+        plus { literal: "+" }
+        minus { literal: "-" }
+        star { literal: "*" }
+        slash { literal: "/" }
+        bang { literal: "!" }
+        lparen { literal: "(" }
+        rparen { literal: ")" }
+        lbrace { literal: "{" }
+        rbrace { literal: "}" }
+        lbracket { literal: "[" }
+        rbracket { literal: "]" }
+        comma { literal: "," }
+        colon { literal: ":" }
+        semi { literal: ";" }
+        dot { literal: "." }
+        string { quote: "\"", escape: true }
+        s-string { quote: "'", escape: true }
+        number { charset: "0-9", cont: "0-9." }
+        ident { charset: "a-zA-Z_$", cont: "a-zA-Z0-9_$" }
+    }
+
+    rules {
+        program { many { ref(of: "item") } }
+        item(recover: true) {
+            alt { ref(of: "interface-decl") }
+            alt { ref(of: "class-decl") }
+            alt { ref(of: "fn-decl") }
+            alt { ref(of: "stmt") }
+        }
+        interface-decl {
+            tok(of: "kw-interface", field: "kw")
+            tok(of: "ident", field: "name")
+            tok(of: "lbrace")
+            many { ref(of: "field-sig") }
+            tok(of: "rbrace")
+        }
+        field-sig {
+            tok(of: "ident", field: "name")
+            ref(of: "type-ann")
+            opt { tok(of: "semi") }
+        }
+        class-decl {
+            tok(of: "kw-class", field: "kw")
+            tok(of: "ident", field: "name")
+            tok(of: "lbrace")
+            many { ref(of: "method-decl") }
+            tok(of: "rbrace")
+        }
+        method-decl {
+            tok(of: "ident", field: "name")
+            tok(of: "lparen")
+            opt { ref(of: "param-list", field: "params") }
+            tok(of: "rparen")
+            opt { ref(of: "type-ann") }
+            ref(of: "block", field: "body")
+        }
+        fn-decl {
+            tok(of: "kw-function", field: "kw")
+            tok(of: "ident", field: "name")
+            tok(of: "lparen")
+            opt { ref(of: "param-list", field: "params") }
+            tok(of: "rparen")
+            opt { ref(of: "type-ann") }
+            ref(of: "block", field: "body")
+        }
+        param-list {
+            ref(of: "param")
+            many { ref(of: "comma-param") }
+        }
+        param {
+            tok(of: "ident", field: "name")
+            opt { ref(of: "type-ann") }
+        }
+        comma-param {
+            tok(of: "comma")
+            ref(of: "param")
+        }
+        type-ann {
+            tok(of: "colon")
+            tok(of: "ident", field: "type")
+        }
+        block {
+            tok(of: "lbrace")
+            many { ref(of: "stmt") }
+            tok(of: "rbrace")
+        }
+        stmt(recover: true) {
+            alt { ref(of: "var-decl") }
+            alt { ref(of: "if-stmt") }
+            alt { ref(of: "return-stmt") }
+            alt { ref(of: "expr-stmt") }
+        }
+        var-decl {
+            ref(of: "var-kw", field: "kw")
+            tok(of: "ident", field: "name")
+            opt { ref(of: "type-ann") }
+            tok(of: "eq")
+            pratt(of: "expr", field: "init")
+            opt { tok(of: "semi") }
+        }
+        var-kw {
+            alt { tok(of: "kw-const") }
+            alt { tok(of: "kw-let") }
+        }
+        if-stmt {
+            tok(of: "kw-if")
+            tok(of: "lparen")
+            pratt(of: "expr", field: "cond")
+            tok(of: "rparen")
+            ref(of: "block", field: "then")
+            opt { ref(of: "else-clause") }
+        }
+        else-clause {
+            tok(of: "kw-else")
+            ref(of: "block", field: "body")
+        }
+        return-stmt {
+            tok(of: "kw-return")
+            opt { pratt(of: "expr", field: "value") }
+            opt { tok(of: "semi") }
+        }
+        expr-stmt {
+            pratt(of: "expr")
+            opt { tok(of: "semi") }
+        }
+        atom-expr {
+            alt { tok(of: "number") }
+            alt { tok(of: "string") }
+            alt { tok(of: "s-string") }
+            alt { tok(of: "kw-true") }
+            alt { tok(of: "kw-false") }
+            alt { tok(of: "kw-null") }
+            alt { ref(of: "not-expr") }
+            alt { ref(of: "neg-expr") }
+            alt { ref(of: "array-lit") }
+            alt { ref(of: "postfix-expr") }
+            alt {
+                tok(of: "lparen")
+                pratt(of: "expr")
+                tok(of: "rparen")
+            }
+        }
+        not-expr {
+            tok(of: "bang")
+            ref(of: "atom-expr")
+        }
+        neg-expr {
+            tok(of: "minus")
+            ref(of: "atom-expr")
+        }
+        array-lit {
+            tok(of: "lbracket")
+            opt { ref(of: "arg-list") }
+            tok(of: "rbracket")
+        }
+        postfix-expr {
+            tok(of: "ident")
+            many { ref(of: "postfix-op") }
+        }
+        postfix-op {
+            alt { ref(of: "call-args") }
+            alt { ref(of: "member-access") }
+        }
+        call-args {
+            tok(of: "lparen")
+            opt { ref(of: "arg-list") }
+            tok(of: "rparen")
+        }
+        member-access {
+            tok(of: "dot")
+            tok(of: "ident")
+        }
+        arg-list {
+            pratt(of: "expr")
+            many { ref(of: "comma-arg") }
+        }
+        comma-arg {
+            tok(of: "comma")
+            pratt(of: "expr")
+        }
+    }
+
+    pratt(expr) {
+        primary: "atom-expr"
+        op(binding: 1, assoc: "right") { of: "=" }
+        op(binding: 2, assoc: "left") { of: "===" }
+        op(binding: 2, assoc: "left") { of: "!==" }
+        op(binding: 2, assoc: "left") { of: "==" }
+        op(binding: 2, assoc: "left") { of: "!=" }
+        op(binding: 2, assoc: "left") { of: "<" }
+        op(binding: 2, assoc: "left") { of: ">" }
+        op(binding: 2, assoc: "left") { of: "<=" }
+        op(binding: 2, assoc: "left") { of: ">=" }
+        op(binding: 3, assoc: "left") { of: "+" }
+        op(binding: 3, assoc: "left") { of: "-" }
+        op(binding: 4, assoc: "left") { of: "*" }
+        op(binding: 4, assoc: "left") { of: "/" }
+        group: ["(", ")"]
+    }
+
+    outline {
+        decl-rule: "fn-decl"
+        name-field: "name"
+        params-field: "params"
+    }
+}

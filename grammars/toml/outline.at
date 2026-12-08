@@ -1,0 +1,5 @@
+outline(version: 1) {
+    section(rule: "table-header", kind: "table", name: "@name", level-dots: true)
+    section(rule: "array-table-header", kind: "table", name: "@name", level-dots: true)
+    symbol(rule: "key-value", kind: "key", name: "@key")
+}

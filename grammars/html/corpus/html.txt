@@ -1,0 +1,196 @@
+==================
+Nested elements, mixed style/script blocks, outline tree, highlights, folds, and edit parity
+==================
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+body {
+  color: #111827;
+}
+    </style>
+  </head>
+  <body>
+    <h1>Hi</h1>
+    <script>
+function run(): number {
+  return 1;
+}
+    </script>
+  </body>
+</html>
+---
+(program
+  (node
+    (doctype))
+  (node
+    (element
+      (lt)
+      name: (ident)
+      (attr
+        attr-name: (ident)
+        (attr-val
+          (eq)
+          attr-value: (attr-literal
+            (string))))
+      (elem-tail
+        (elem-body-close
+          (gt)
+          (node
+            (element
+              (lt)
+              name: (ident)
+              (elem-tail
+                (elem-body-close
+                  (gt)
+                  (node
+                    (element
+                      (lt)
+                      name: (ident)
+                      (attr
+                        attr-name: (ident)
+                        (attr-val
+                          (eq)
+                          attr-value: (attr-literal
+                            (string))))
+                      (elem-tail
+                        (self-close))))
+                  (node
+                    (style-block))
+                  (close-tag
+                    (end-open)
+                    close-name: (ident)
+                    (gt))))))
+          (node
+            (element
+              (lt)
+              name: (ident)
+              (elem-tail
+                (elem-body-close
+                  (gt)
+                  (node
+                    (element
+                      (lt)
+                      name: (ident)
+                      (elem-tail
+                        (elem-body-close
+                          (gt)
+                          (node
+                            (text
+                              (ident)))
+                          (close-tag
+                            (end-open)
+                            close-name: (ident)
+                            (gt))))))
+                  (node
+                    (script-block))
+                  (close-tag
+                    (end-open)
+                    close-name: (ident)
+                    (gt))))))
+          (close-tag
+            (end-open)
+            close-name: (ident)
+            (gt)))))))
+=== outline-tree
+section html
+  section head
+    section meta
+  section body
+    section h1
+=== highlights
+keyword: "<!DOCTYPE html>"
+keyword: "html"
+property: "lang"
+string: ""en""
+keyword: "head"
+keyword: "meta"
+property: "charset"
+string: ""utf-8""
+keyword: "head"
+keyword: "body"
+keyword: "h1"
+keyword: "h1"
+keyword: "body"
+keyword: "html"
+=== folds
+2..19 region
+3..10 region
+5..9 region
+11..18 region
+13..17 region
+=== edit 150:152=Ok
+=== after
+(program
+  (node
+    (doctype))
+  (node
+    (element
+      (lt)
+      name: (ident)
+      (attr
+        attr-name: (ident)
+        (attr-val
+          (eq)
+          attr-value: (attr-literal
+            (string))))
+      (elem-tail
+        (elem-body-close
+          (gt)
+          (node
+            (element
+              (lt)
+              name: (ident)
+              (elem-tail
+                (elem-body-close
+                  (gt)
+                  (node
+                    (element
+                      (lt)
+                      name: (ident)
+                      (attr
+                        attr-name: (ident)
+                        (attr-val
+                          (eq)
+                          attr-value: (attr-literal
+                            (string))))
+                      (elem-tail
+                        (self-close))))
+                  (node
+                    (style-block))
+                  (close-tag
+                    (end-open)
+                    close-name: (ident)
+                    (gt))))))
+          (node
+            (element
+              (lt)
+              name: (ident)
+              (elem-tail
+                (elem-body-close
+                  (gt)
+                  (node
+                    (element
+                      (lt)
+                      name: (ident)
+                      (elem-tail
+                        (elem-body-close
+                          (gt)
+                          (node
+                            (text
+                              (ident)))
+                          (close-tag
+                            (end-open)
+                            close-name: (ident)
+                            (gt))))))
+                  (node
+                    (script-block))
+                  (close-tag
+                    (end-open)
+                    close-name: (ident)
+                    (gt))))))
+          (close-tag
+            (end-open)
+            close-name: (ident)
+            (gt)))))))

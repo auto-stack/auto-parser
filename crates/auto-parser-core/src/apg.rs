@@ -7,12 +7,13 @@ use ace_syntax_runtime::{
     GRAMMAR_SCHEMA_VERSION_STR, GRAMMAR_SCHEMA_VERSION_V2_STR, PARSER_ABI_VERSION,
     PARSER_ABI_VERSION_V4, RUNTIME_VERSION, SCANNER_ABI_VERSION, SCANNER_ABI_VERSION_V3,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
 use crate::fold::FoldProgram;
 use crate::highlight::HighlightProgram;
 use crate::injection::InjectionProgram;
+use crate::outline::OutlineProgram;
 
 /// Four-byte file magic identifying a v1 `.apg` compiled grammar artifact.
 pub const APG_MAGIC: [u8; 4] = *b"APG1";
@@ -24,9 +25,10 @@ pub const APG_CHECKSUM_LEN: usize = 32;
 const FLAG_HAS_HIGHLIGHT: u16 = 1 << 0;
 const FLAG_HAS_FOLD: u16 = 1 << 1;
 const FLAG_HAS_INJECTION: u16 = 1 << 2;
+const FLAG_HAS_OUTLINE: u16 = 1 << 3;
 
 /// ABI pins recorded in and checked against `.apg` container headers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AbiVersions {
     pub schema_version: String,
     pub runtime_version: String,
@@ -116,6 +118,7 @@ pub struct ApgArtifact {
     pub highlight_payload: Option<Vec<u8>>,
     pub fold_payload: Option<Vec<u8>>,
     pub injection_payload: Option<Vec<u8>>,
+    pub outline_payload: Option<Vec<u8>>,
 }
 
 impl ApgArtifact {
@@ -148,6 +151,7 @@ impl ApgArtifact {
             highlight_payload,
             fold_payload,
             injection_payload: None,
+            outline_payload: None,
         }
     }
 
@@ -159,6 +163,17 @@ impl ApgArtifact {
             self.header.flags &= !FLAG_HAS_INJECTION;
         }
         self.injection_payload = payload;
+        self
+    }
+
+    /// Attaches an optional compiled `OUT1` hierarchical outline payload and updates container flags.
+    pub fn with_outline_payload(mut self, payload: Option<Vec<u8>>) -> Self {
+        if payload.is_some() {
+            self.header.flags |= FLAG_HAS_OUTLINE;
+        } else {
+            self.header.flags &= !FLAG_HAS_OUTLINE;
+        }
+        self.outline_payload = payload;
         self
     }
 
@@ -179,6 +194,9 @@ impl ApgArtifact {
         if self.injection_payload.is_some() {
             flags |= FLAG_HAS_INJECTION;
         }
+        if self.outline_payload.is_some() {
+            flags |= FLAG_HAS_OUTLINE;
+        }
 
         let program_bytes = encode_canonical(&self.program);
         let profile_str = self.header.profile.as_deref().unwrap_or("");
@@ -189,7 +207,8 @@ impl ApgArtifact {
             128 + program_bytes.len()
                 + hl_bytes.len()
                 + fold_bytes.len()
-                + self.injection_payload.as_ref().map_or(0, Vec::len),
+                + self.injection_payload.as_ref().map_or(0, Vec::len)
+                + self.outline_payload.as_ref().map_or(0, Vec::len),
         );
         out.extend_from_slice(&APG_MAGIC);
         out.extend_from_slice(&self.header.container_version.to_le_bytes());
@@ -206,6 +225,9 @@ impl ApgArtifact {
         write_bytes(&mut out, fold_bytes)?;
         if let Some(inj_bytes) = &self.injection_payload {
             write_bytes(&mut out, inj_bytes)?;
+        }
+        if let Some(out_bytes) = &self.outline_payload {
+            write_bytes(&mut out, out_bytes)?;
         }
 
         let digest = blake3::hash(&out);
@@ -252,7 +274,8 @@ impl ApgArtifact {
         }
 
         let flags = u16::from_le_bytes([bytes[6], bytes[7]]);
-        if flags & !(FLAG_HAS_HIGHLIGHT | FLAG_HAS_FOLD | FLAG_HAS_INJECTION) != 0 {
+        if flags & !(FLAG_HAS_HIGHLIGHT | FLAG_HAS_FOLD | FLAG_HAS_INJECTION | FLAG_HAS_OUTLINE) != 0
+        {
             return Err(CoreError::InvalidContainer(format!(
                 "unknown container flags: {flags:#06x}"
             )));
@@ -275,6 +298,11 @@ impl ApgArtifact {
         let hl_bytes = reader.read_bytes()?;
         let fold_bytes = reader.read_bytes()?;
         let inj_bytes_opt = if flags & FLAG_HAS_INJECTION != 0 {
+            Some(reader.read_bytes()?)
+        } else {
+            None
+        };
+        let out_bytes_opt = if flags & FLAG_HAS_OUTLINE != 0 {
             Some(reader.read_bytes()?)
         } else {
             None
@@ -341,6 +369,12 @@ impl ApgArtifact {
         } else {
             None
         };
+        let outline_payload = if let Some(out_bytes) = out_bytes_opt {
+            let _ = OutlineProgram::decode_canonical(out_bytes, &program)?;
+            Some(out_bytes.to_vec())
+        } else {
+            None
+        };
 
         Ok(Self {
             header: ApgHeader {
@@ -355,6 +389,7 @@ impl ApgArtifact {
             highlight_payload,
             fold_payload,
             injection_payload,
+            outline_payload,
         })
     }
 
@@ -379,6 +414,14 @@ impl ApgArtifact {
         self.injection_payload
             .as_deref()
             .map(|bytes| InjectionProgram::decode_canonical(bytes, &self.program))
+            .transpose()
+    }
+
+    /// Decodes the embedded hierarchical outline program (`OUT1`) if present.
+    pub fn decode_outline(&self) -> Result<Option<OutlineProgram>> {
+        self.outline_payload
+            .as_deref()
+            .map(|bytes| OutlineProgram::decode_canonical(bytes, &self.program))
             .transpose()
     }
 

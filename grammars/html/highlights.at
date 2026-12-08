@@ -1,0 +1,14 @@
+highlights(version: 1) {
+    token(of: "comment", capture: "comment")
+    token(of: "doctype", capture: "keyword")
+    field(of: "name", capture: "keyword")
+    field(of: "close-name", capture: "keyword")
+    field(of: "attr-name", capture: "property")
+    token(of: "string", capture: "string")
+    token(of: "s-string", capture: "string")
+    token(of: "number", capture: "number")
+    token(of: "lt", capture: "punctuation")
+    token(of: "gt", capture: "punctuation")
+    token(of: "end-open", capture: "punctuation")
+    token(of: "self-close", capture: "punctuation")
+}

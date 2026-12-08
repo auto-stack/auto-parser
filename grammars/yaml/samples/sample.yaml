@@ -1,0 +1,9 @@
+# Service configuration
+service:
+  name: "gateway"
+  port: 8080
+  tls: true
+  methods: [GET, POST]
+routes:
+  - /api
+  - /health

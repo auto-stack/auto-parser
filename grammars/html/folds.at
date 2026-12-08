@@ -1,0 +1,6 @@
+folds(version: 1) {
+    rule(of: "element", kind: "region", min-lines: 2)
+    token(of: "style-block", kind: "region", min-lines: 2)
+    token(of: "script-block", kind: "region", min-lines: 2)
+    token(of: "comment", kind: "comment", min-lines: 2)
+}

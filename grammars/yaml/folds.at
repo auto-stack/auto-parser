@@ -1,0 +1,3 @@
+folds(version: 1) {
+    rule(of: "nested-block", kind: "region", min-lines: 2)
+}

@@ -1,0 +1,11 @@
+highlights(version: 1) {
+    token(of: "comment", capture: "comment")
+    token(of: "at-media", capture: "keyword")
+    token(of: "hash-token", capture: "constant")
+    token(of: "string", capture: "string")
+    token(of: "s-string", capture: "string")
+    token(of: "number", capture: "number")
+    field(of: "prop", capture: "property")
+    field(of: "class-name", capture: "type")
+    field(of: "pseudo-name", capture: "type")
+}

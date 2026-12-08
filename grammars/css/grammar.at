@@ -1,0 +1,105 @@
+grammar(name: "css", revision: 1, newline: false, stmt-end: ["semi"], sync: ["rbrace", "semi"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        comment(trivia: true) { block-comment: "/*", close: "*/", nested: false }
+        at-media { literal: "@media" }
+        lbrace { literal: "{" }
+        rbrace { literal: "}" }
+        lparen { literal: "(" }
+        rparen { literal: ")" }
+        colon { literal: ":" }
+        semi { literal: ";" }
+        comma { literal: "," }
+        dot { literal: "." }
+        hash-token { charset: "#", cont: "a-zA-Z0-9_-" }
+        string { quote: "\"", escape: true }
+        s-string { quote: "'", escape: true }
+        number { charset: "0-9", cont: "0-9.a-z%" }
+        ident { charset: "a-zA-Z_-", cont: "a-zA-Z0-9_-" }
+    }
+
+    rules {
+        program { many { ref(of: "item") } }
+        item(recover: true) {
+            alt { ref(of: "at-media-rule") }
+            alt { ref(of: "ruleset") }
+        }
+        at-media-rule {
+            tok(of: "at-media")
+            tok(of: "lparen")
+            ref(of: "decl", field: "name")
+            tok(of: "rparen")
+            tok(of: "lbrace")
+            many { ref(of: "ruleset") }
+            tok(of: "rbrace")
+        }
+        ruleset {
+            ref(of: "selector-list", field: "name")
+            tok(of: "lbrace")
+            many { ref(of: "decl") }
+            tok(of: "rbrace")
+        }
+        selector-list {
+            ref(of: "selector")
+            many { ref(of: "comma-selector") }
+        }
+        comma-selector {
+            tok(of: "comma")
+            ref(of: "selector")
+        }
+        selector {
+            ref(of: "selector-part")
+            many { ref(of: "selector-part") }
+        }
+        selector-part {
+            alt { ref(of: "class-sel") }
+            alt { tok(of: "hash-token") }
+            alt { ref(of: "pseudo-sel") }
+            alt { tok(of: "ident") }
+        }
+        class-sel {
+            tok(of: "dot")
+            tok(of: "ident", field: "class-name")
+        }
+        pseudo-sel {
+            tok(of: "colon")
+            tok(of: "ident", field: "pseudo-name")
+        }
+        decl {
+            tok(of: "ident", field: "prop")
+            tok(of: "colon")
+            ref(of: "val-item", field: "value")
+            many { ref(of: "val-item") }
+            opt { tok(of: "semi") }
+        }
+        val-item {
+            alt { tok(of: "number") }
+            alt { tok(of: "hash-token") }
+            alt { tok(of: "string") }
+            alt { tok(of: "s-string") }
+            alt { ref(of: "fn-or-ident") }
+        }
+        fn-or-ident {
+            tok(of: "ident")
+            opt { ref(of: "fn-args") }
+        }
+        fn-args {
+            tok(of: "lparen")
+            opt { ref(of: "fn-arg-list") }
+            tok(of: "rparen")
+        }
+        fn-arg-list {
+            ref(of: "val-item")
+            many { ref(of: "comma-val") }
+        }
+        comma-val {
+            tok(of: "comma")
+            ref(of: "val-item")
+        }
+    }
+
+    outline {
+        decl-rule: "ruleset"
+        name-field: "name"
+    }
+}

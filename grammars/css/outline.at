@@ -1,0 +1,4 @@
+outline(version: 1) {
+    symbol(rule: "at-media-rule", kind: "section", name: "@name")
+    symbol(rule: "ruleset", kind: "class", name: "@name")
+}

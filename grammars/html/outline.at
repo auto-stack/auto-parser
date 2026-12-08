@@ -1,0 +1,3 @@
+outline(version: 1) {
+    symbol(rule: "element", kind: "section", name: "@name")
+}

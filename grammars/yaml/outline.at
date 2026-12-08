@@ -1,0 +1,3 @@
+outline(version: 1) {
+    symbol(rule: "map-entry", kind: "property", name: "@name")
+}

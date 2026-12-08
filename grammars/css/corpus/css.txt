@@ -1,0 +1,118 @@
+==================
+Rulesets, @media nesting, outline tree, highlights, folds, and edit parity
+==================
+/* Theme */
+body {
+  color: #111827;
+}
+
+@media (min-width: 768px) {
+  .card {
+    padding: 16px;
+  }
+}
+---
+(program
+  (item
+    (ruleset
+      name: (selector-list
+        (selector
+          (selector-part
+            (ident))))
+      (lbrace)
+      (decl
+        prop: (ident)
+        (colon)
+        value: (val-item
+          (hash-token))
+        (semi))
+      (rbrace)))
+  (item
+    (at-media-rule
+      (at-media)
+      (lparen)
+      name: (decl
+        prop: (ident)
+        (colon)
+        value: (val-item
+          (number)))
+      (rparen)
+      (lbrace)
+      (ruleset
+        name: (selector-list
+          (selector
+            (selector-part
+              (class-sel
+                (dot)
+                class-name: (ident)))))
+        (lbrace)
+        (decl
+          prop: (ident)
+          (colon)
+          value: (val-item
+            (number))
+          (semi))
+        (rbrace))
+      (rbrace))))
+=== outline-tree
+class body
+section min-width: 768px
+  class .card
+=== highlights
+comment: "/* Theme */"
+property: "color"
+constant: "#111827"
+keyword: "@media"
+property: "min-width"
+number: "768px"
+type: "card"
+property: "padding"
+number: "16px"
+=== folds
+2..4 region
+6..10 region
+7..9 region
+=== edit 28:35=#2563eb
+=== after
+(program
+  (item
+    (ruleset
+      name: (selector-list
+        (selector
+          (selector-part
+            (ident))))
+      (lbrace)
+      (decl
+        prop: (ident)
+        (colon)
+        value: (val-item
+          (hash-token))
+        (semi))
+      (rbrace)))
+  (item
+    (at-media-rule
+      (at-media)
+      (lparen)
+      name: (decl
+        prop: (ident)
+        (colon)
+        value: (val-item
+          (number)))
+      (rparen)
+      (lbrace)
+      (ruleset
+        name: (selector-list
+          (selector
+            (selector-part
+              (class-sel
+                (dot)
+                class-name: (ident)))))
+        (lbrace)
+        (decl
+          prop: (ident)
+          (colon)
+          value: (val-item
+            (number))
+          (semi))
+        (rbrace))
+      (rbrace))))

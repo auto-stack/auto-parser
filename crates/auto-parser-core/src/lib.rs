@@ -6,6 +6,7 @@ pub mod fold;
 pub mod format;
 pub mod highlight;
 pub mod injection;
+pub mod outline;
 pub mod pack;
 pub mod scaffold;
 pub mod session;
@@ -40,10 +41,16 @@ pub use crate::injection::{
     InjectionMatcher, InjectionProgram, InjectionRegion, InjectionRule, InjectionSession,
     JointHighlightSpan, LanguageRegistry, LoadedLanguage,
 };
+pub use crate::outline::{
+    compile_outline, extract_outline_tree, flatten_outline_tree, outline_tree_session,
+    render_outline_tree_text, LevelSpec, NameSelector, OutlineKind, OutlineNode, OutlineProgram,
+    OutlineRule, OutlineRuleMode,
+};
 pub use crate::pack::{
     extract_apg_from_apepkg, extract_injections_from_apepkg, inspect_apepkg_file,
-    pack_grammar_dir, ApgEmbeddedInfo, PackContributionSummary, PackMetadata, PackOptions,
-    PackSummary, PkgInspectReport,
+    pack_all_grammars, pack_grammar_dir, verify_pack_dist, ApgEmbeddedInfo, DistVerifyEntry,
+    DistVerifyReport, PackAllOptions, PackAllReport, PackContributionSummary, PackDistEntry,
+    PackMetadata, PackOptions, PackSummary, PkgInspectReport,
 };
 pub use crate::scaffold::{init_project, starter_grammar_source, starter_sample_source, InitReport};
 pub use crate::session::{
@@ -63,6 +70,7 @@ pub struct CheckSummary {
     pub has_highlights: bool,
     pub has_folds: bool,
     pub has_injections: bool,
+    pub has_outline: bool,
     pub abi: AbiVersions,
 }
 
@@ -79,6 +87,7 @@ pub struct CompileSummary {
     pub has_highlights: bool,
     pub has_folds: bool,
     pub has_injections: bool,
+    pub has_outline: bool,
     pub abi: AbiVersions,
 }
 
@@ -118,6 +127,25 @@ pub fn check_grammar_file_full(
     folds_path: Option<&Path>,
     injections_path: Option<&Path>,
 ) -> Result<CheckSummary> {
+    check_grammar_file_all(
+        path,
+        profile,
+        highlights_path,
+        folds_path,
+        injections_path,
+        None,
+    )
+}
+
+/// Validates a grammar file plus optional `highlights.at`, `folds.at`, `injections.at`, and `outline.at` files.
+pub fn check_grammar_file_all(
+    path: &Path,
+    profile: Option<&str>,
+    highlights_path: Option<&Path>,
+    folds_path: Option<&Path>,
+    injections_path: Option<&Path>,
+    outline_path: Option<&Path>,
+) -> Result<CheckSummary> {
     let source = fs::read_to_string(path).map_err(|e| CoreError::io(path.display().to_string(), e))?;
     let program = compile_grammar(&source, profile)?;
     let has_highlights = if let Some(hp) = highlights_path {
@@ -141,6 +169,13 @@ pub fn check_grammar_file_full(
     } else {
         false
     };
+    let has_outline = if let Some(op) = outline_path {
+        let osrc = fs::read_to_string(op).map_err(|e| CoreError::io(op.display().to_string(), e))?;
+        compile_outline(&osrc, &program)?;
+        true
+    } else {
+        false
+    };
 
     Ok(CheckSummary {
         grammar_name: program.name.clone(),
@@ -152,6 +187,7 @@ pub fn check_grammar_file_full(
         has_highlights,
         has_folds,
         has_injections,
+        has_outline,
         abi: AbiVersions::for_program(&program),
     })
 }
@@ -192,6 +228,27 @@ pub fn compile_grammar_file_full(
     folds_path: Option<&Path>,
     injections_path: Option<&Path>,
 ) -> Result<CompileSummary> {
+    compile_grammar_file_all(
+        grammar_path,
+        out_path,
+        profile,
+        highlights_path,
+        folds_path,
+        injections_path,
+        None,
+    )
+}
+
+/// Compiles a `.at` grammar file with optional `highlights.at`, `folds.at`, `injections.at`, and `outline.at` payloads.
+pub fn compile_grammar_file_all(
+    grammar_path: &Path,
+    out_path: &Path,
+    profile: Option<&str>,
+    highlights_path: Option<&Path>,
+    folds_path: Option<&Path>,
+    injections_path: Option<&Path>,
+    outline_path: Option<&Path>,
+) -> Result<CompileSummary> {
     let source = fs::read_to_string(grammar_path)
         .map_err(|e| CoreError::io(grammar_path.display().to_string(), e))?;
     let program = compile_grammar(&source, profile)?;
@@ -213,9 +270,16 @@ pub fn compile_grammar_file_full(
     } else {
         None
     };
+    let out_bytes = if let Some(op) = outline_path {
+        let osrc = fs::read_to_string(op).map_err(|e| CoreError::io(op.display().to_string(), e))?;
+        Some(compile_outline(&osrc, &program)?.encode_canonical()?)
+    } else {
+        None
+    };
 
     let artifact = ApgArtifact::new(program, profile.map(str::to_string), hl_bytes, fld_bytes)
-        .with_injection_payload(inj_bytes);
+        .with_injection_payload(inj_bytes)
+        .with_outline_payload(out_bytes);
     let encoded = artifact.encode()?;
     artifact.write_to_file(out_path)?;
     Ok(CompileSummary {
@@ -228,6 +292,7 @@ pub fn compile_grammar_file_full(
         has_highlights: artifact.highlight_payload.is_some(),
         has_folds: artifact.fold_payload.is_some(),
         has_injections: artifact.injection_payload.is_some(),
+        has_outline: artifact.outline_payload.is_some(),
         abi: artifact.header.abi.clone(),
     })
 }

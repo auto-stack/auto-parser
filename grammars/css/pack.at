@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.css",
+    version: "0.1.0",
+    language: "css",
+    suffixes: [".css"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

@@ -1,0 +1,167 @@
+==================
+Nested mappings, sequence items, outline tree, highlights, folds, and edit parity
+==================
+# Service config
+service:
+  name: "gateway"
+  port: 8080
+  tls: true
+routes:
+  - /api
+  - /health
+---
+(program
+  (entry
+    (map-entry
+      name: (key-atom
+        (ident))
+      (colon)
+      (value-rhs
+        (nested-block
+          (nl)
+          (indent)
+          (entry
+            (map-entry
+              name: (key-atom
+                (ident))
+              (colon)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (d-string))
+                  (nl)))))
+          (entry
+            (map-entry
+              name: (key-atom
+                (ident))
+              (colon)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (number))
+                  (nl)))))
+          (entry
+            (map-entry
+              name: (key-atom
+                (ident))
+              (colon)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (kw-true))
+                  (nl)))))
+          (dedent)))))
+  (entry
+    (map-entry
+      name: (key-atom
+        (ident))
+      (colon)
+      (value-rhs
+        (nested-block
+          (nl)
+          (indent)
+          (entry
+            (seq-item
+              (dash)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (ident))
+                  (nl)))))
+          (entry
+            (seq-item
+              (dash)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (ident))
+                  (nl)))))
+          (dedent))))))
+=== outline-tree
+property service
+  property name
+  property port
+  property tls
+property routes
+=== highlights
+comment: "# Service config"
+property: "service"
+property: "name"
+string: ""gateway""
+property: "port"
+number: "8080"
+property: "tls"
+constant: "true"
+property: "routes"
+=== folds
+2..5 region
+6..8 region
+=== edit 52:56=9090
+=== after
+(program
+  (entry
+    (map-entry
+      name: (key-atom
+        (ident))
+      (colon)
+      (value-rhs
+        (nested-block
+          (nl)
+          (indent)
+          (entry
+            (map-entry
+              name: (key-atom
+                (ident))
+              (colon)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (d-string))
+                  (nl)))))
+          (entry
+            (map-entry
+              name: (key-atom
+                (ident))
+              (colon)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (number))
+                  (nl)))))
+          (entry
+            (map-entry
+              name: (key-atom
+                (ident))
+              (colon)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (kw-true))
+                  (nl)))))
+          (dedent)))))
+  (entry
+    (map-entry
+      name: (key-atom
+        (ident))
+      (colon)
+      (value-rhs
+        (nested-block
+          (nl)
+          (indent)
+          (entry
+            (seq-item
+              (dash)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (ident))
+                  (nl)))))
+          (entry
+            (seq-item
+              (dash)
+              (value-rhs
+                (inline-rhs
+                  value: (val-atom
+                    (ident))
+                  (nl)))))
+          (dedent))))))

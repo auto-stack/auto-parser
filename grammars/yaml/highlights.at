@@ -1,0 +1,15 @@
+highlights(version: 1) {
+    token(of: "comment", capture: "comment", priority: 10)
+    token(of: "kw-true", capture: "constant")
+    token(of: "kw-false", capture: "constant")
+    token(of: "kw-null", capture: "constant")
+    token(of: "d-string", capture: "string")
+    token(of: "s-string", capture: "string")
+    token(of: "number", capture: "number")
+    field(of: "name", capture: "property")
+    token(of: "colon", capture: "punctuation")
+    token(of: "dash", capture: "punctuation")
+    token(of: "lbracket", capture: "punctuation")
+    token(of: "rbracket", capture: "punctuation")
+    token(of: "comma", capture: "punctuation")
+}

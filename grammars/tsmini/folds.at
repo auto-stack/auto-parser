@@ -1,0 +1,8 @@
+folds(version: 1) {
+    rule(of: "interface-decl", kind: "region", min-lines: 2)
+    rule(of: "class-decl", kind: "region", min-lines: 2)
+    rule(of: "method-decl", kind: "region", min-lines: 2)
+    rule(of: "fn-decl", kind: "region", min-lines: 2)
+    rule(of: "block", kind: "region", min-lines: 2)
+    token(of: "block-comment", kind: "comment", min-lines: 2)
+}

@@ -1,0 +1,7 @@
+outline(version: 1) {
+    symbol(rule: "interface-decl", kind: "interface", name: "@name")
+    symbol(rule: "class-decl", kind: "class", name: "@name")
+    symbol(rule: "method-decl", kind: "method", name: "@name", detail: "@params")
+    symbol(rule: "fn-decl", kind: "function", name: "@name", detail: "@params")
+    symbol(rule: "var-decl", kind: "variable", name: "@name")
+}

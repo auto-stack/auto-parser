@@ -56,3 +56,30 @@ keyword: "# Title"
 keyword: "## Section `tag`"
 === folds
 5..7 region
+
+==================
+Hierarchical heading outline tree
+==================
+# Architecture
+## Parser Core
+### CST
+## Pack Format
+---
+(program
+  (block
+    (heading
+      name: (heading-1)))
+  (block
+    (heading
+      name: (heading-2)))
+  (block
+    (heading
+      name: (heading-3)))
+  (block
+    (heading
+      name: (heading-2))))
+=== outline-tree
+section Architecture
+  section Parser Core
+    section CST
+  section Pack Format

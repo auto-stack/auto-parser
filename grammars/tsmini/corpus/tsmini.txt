@@ -1,0 +1,246 @@
+==================
+Nested class methods, functions, outline tree, highlights, folds, and edit parity
+==================
+// widget controller
+interface Config {
+  title: string;
+}
+
+class App {
+  mount(root: string): void {
+    const ok: number = 1;
+    render(root, ok);
+  }
+
+  stop(): void {
+    return;
+  }
+}
+
+function boot(name: string): number {
+  return 0;
+}
+---
+(program
+  (item
+    (interface-decl
+      kw: (kw-interface)
+      name: (ident)
+      (lbrace)
+      (field-sig
+        name: (ident)
+        (type-ann
+          (colon)
+          type: (ident))
+        (semi))
+      (rbrace)))
+  (item
+    (class-decl
+      kw: (kw-class)
+      name: (ident)
+      (lbrace)
+      (method-decl
+        name: (ident)
+        (lparen)
+        params: (param-list
+          (param
+            name: (ident)
+            (type-ann
+              (colon)
+              type: (ident))))
+        (rparen)
+        (type-ann
+          (colon)
+          type: (ident))
+        body: (block
+          (lbrace)
+          (stmt
+            (var-decl
+              kw: (var-kw
+                (kw-const))
+              name: (ident)
+              (type-ann
+                (colon)
+                type: (ident))
+              (eq)
+              init: (atom-expr
+                (number))
+              (semi)))
+          (stmt
+            (expr-stmt
+              (atom-expr
+                (postfix-expr
+                  (ident)
+                  (postfix-op
+                    (call-args
+                      (lparen)
+                      (arg-list
+                        (atom-expr
+                          (postfix-expr
+                            (ident)))
+                        (comma-arg
+                          (comma)
+                          (atom-expr
+                            (postfix-expr
+                              (ident)))))
+                      (rparen)))))
+              (semi)))
+          (rbrace)))
+      (method-decl
+        name: (ident)
+        (lparen)
+        (rparen)
+        (type-ann
+          (colon)
+          type: (ident))
+        body: (block
+          (lbrace)
+          (stmt
+            (return-stmt
+              (kw-return)
+              (semi)))
+          (rbrace)))
+      (rbrace)))
+  (item
+    (fn-decl
+      kw: (kw-function)
+      name: (ident)
+      (lparen)
+      params: (param-list
+        (param
+          name: (ident)
+          (type-ann
+            (colon)
+            type: (ident))))
+      (rparen)
+      (type-ann
+        (colon)
+        type: (ident))
+      body: (block
+        (lbrace)
+        (stmt
+          (return-stmt
+            (kw-return)
+            value: (atom-expr
+              (number))
+            (semi)))
+        (rbrace)))))
+=== outline-tree
+interface Config
+class App
+  method mount(root: string)
+    variable ok
+  method stop
+function boot(name: string)
+=== folds
+2..4 region
+6..15 region
+7..10 region
+12..14 region
+17..19 region
+=== edit 201:202=42
+=== after
+(program
+  (item
+    (interface-decl
+      kw: (kw-interface)
+      name: (ident)
+      (lbrace)
+      (field-sig
+        name: (ident)
+        (type-ann
+          (colon)
+          type: (ident))
+        (semi))
+      (rbrace)))
+  (item
+    (class-decl
+      kw: (kw-class)
+      name: (ident)
+      (lbrace)
+      (method-decl
+        name: (ident)
+        (lparen)
+        params: (param-list
+          (param
+            name: (ident)
+            (type-ann
+              (colon)
+              type: (ident))))
+        (rparen)
+        (type-ann
+          (colon)
+          type: (ident))
+        body: (block
+          (lbrace)
+          (stmt
+            (var-decl
+              kw: (var-kw
+                (kw-const))
+              name: (ident)
+              (type-ann
+                (colon)
+                type: (ident))
+              (eq)
+              init: (atom-expr
+                (number))
+              (semi)))
+          (stmt
+            (expr-stmt
+              (atom-expr
+                (postfix-expr
+                  (ident)
+                  (postfix-op
+                    (call-args
+                      (lparen)
+                      (arg-list
+                        (atom-expr
+                          (postfix-expr
+                            (ident)))
+                        (comma-arg
+                          (comma)
+                          (atom-expr
+                            (postfix-expr
+                              (ident)))))
+                      (rparen)))))
+              (semi)))
+          (rbrace)))
+      (method-decl
+        name: (ident)
+        (lparen)
+        (rparen)
+        (type-ann
+          (colon)
+          type: (ident))
+        body: (block
+          (lbrace)
+          (stmt
+            (return-stmt
+              (kw-return)
+              (semi)))
+          (rbrace)))
+      (rbrace)))
+  (item
+    (fn-decl
+      kw: (kw-function)
+      name: (ident)
+      (lparen)
+      params: (param-list
+        (param
+          name: (ident)
+          (type-ann
+            (colon)
+            type: (ident))))
+      (rparen)
+      (type-ann
+        (colon)
+        type: (ident))
+      body: (block
+        (lbrace)
+        (stmt
+          (return-stmt
+            (kw-return)
+            value: (atom-expr
+              (number))
+            (semi)))
+        (rbrace)))))
