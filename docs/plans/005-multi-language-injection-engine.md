@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-005
-status: drafting
+status: executing
 feature_name: 通用父子语言注入引擎（泛化 PLAN-1058）
 author: [Antigravity]
 created_at: 2026-12-08
 updated_at: 2026-12-08
 plan_revision: 1
-current_step: 0
+current_step: 1
 total_steps: 5
 depends_on: [PLAN-003, PLAN-004]
 ---
@@ -43,3 +43,4 @@ depends_on: [PLAN-003, PLAN-004]
 ## 4. 复审记录
 
 - 2026-12-08 · stage: draft · PLAN-005 r1 · 随 Phase 2 启动创建，待 `PLAN-004` 完成后按需启动。
+- 2026-12-08 · stage: executing · PLAN-005 r1 · `PLAN-004` 已完成归档，正式启动通用父子语言注入引擎开发。
