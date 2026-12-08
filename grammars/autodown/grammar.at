@@ -1,0 +1,41 @@
+grammar(name: "autodown", revision: 1, newline: false) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        code-fence { block-comment: "```", close: "```", nested: false }
+        heading-6 { line-comment: "###### " }
+        heading-5 { line-comment: "##### " }
+        heading-4 { line-comment: "#### " }
+        heading-3 { line-comment: "### " }
+        heading-2 { line-comment: "## " }
+        heading-1 { line-comment: "# " }
+        quote-line { line-comment: "> " }
+        inline-code { quote: "`", escape: false }
+        word { charset: "a-zA-Z0-9_", cont: "a-zA-Z0-9_.-" }
+        punct { charset: ".,:;!?()[]{}+*/='\"<>&|^~\\@#$_-" }
+    }
+
+    rules {
+        program { list { ref(of: "block") } }
+        block(recover: true) {
+            alt { ref(of: "heading") }
+            alt { tok(of: "code-fence") }
+            alt { tok(of: "quote-line") }
+            alt { tok(of: "inline-code") }
+            alt { tok(of: "word") }
+            alt { tok(of: "punct") }
+        }
+        heading {
+            alt { tok(of: "heading-1", field: "name") }
+            alt { tok(of: "heading-2", field: "name") }
+            alt { tok(of: "heading-3", field: "name") }
+            alt { tok(of: "heading-4", field: "name") }
+            alt { tok(of: "heading-5", field: "name") }
+            alt { tok(of: "heading-6", field: "name") }
+        }
+    }
+
+    outline {
+        decl-rule: "block"
+        name-field: "name"
+    }
+}

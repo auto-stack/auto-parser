@@ -85,6 +85,7 @@ fn inspect_cli_json(pkg_path: &Path) -> PkgInspectReport {
             .map(|v| v.as_str().unwrap().to_string())
             .collect(),
         has_embedded_apg: val["has_embedded_apg"].as_bool().unwrap(),
+        has_injections: val["has_injections"].as_bool().unwrap(),
         apg_info: None,
         contributions: Vec::new(),
     }

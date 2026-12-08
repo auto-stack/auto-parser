@@ -398,7 +398,7 @@ fn p003_v04_starter_grammars_highlights_and_folds() {
     );
     let summary: serde_json::Value =
         serde_json::from_slice(&test_out.stdout).expect("summary json");
-    assert_eq!(summary["total_packs"], 3);
+    assert!(summary["total_packs"].as_u64().unwrap_or(0) >= 3);
     assert_eq!(summary["failed"], 0);
     assert!(summary["total_cases"].as_u64().unwrap_or(0) >= 16);
 

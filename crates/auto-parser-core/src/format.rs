@@ -58,25 +58,25 @@ struct JsonParseDocument {
 }
 
 #[derive(Serialize)]
-struct JsonNode {
-    kind: String,
+pub(crate) struct JsonNode {
+    pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    field: Option<String>,
-    start: u64,
-    end: u64,
-    line: u64,
-    col: u64,
-    end_line: u64,
-    end_col: u64,
+    pub field: Option<String>,
+    pub start: u64,
+    pub end: u64,
+    pub line: u64,
+    pub col: u64,
+    pub end_line: u64,
+    pub end_col: u64,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    missing: bool,
+    pub missing: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    error: bool,
+    pub error: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    trivia: bool,
+    pub trivia: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    text: Option<String>,
-    children: Vec<JsonNode>,
+    pub text: Option<String>,
+    pub children: Vec<JsonNode>,
 }
 
 /// Safely resolves a CST node's `kind` into a readable token/rule/synthetic name.
@@ -150,7 +150,7 @@ pub fn render_parse_output(
     }
 }
 
-fn resolve_field(program: &GrammarProgram, field_id: u32) -> Option<String> {
+pub(crate) fn resolve_field(program: &GrammarProgram, field_id: u32) -> Option<String> {
     if field_id == NO_FIELD {
         None
     } else {
@@ -158,7 +158,7 @@ fn resolve_field(program: &GrammarProgram, field_id: u32) -> Option<String> {
     }
 }
 
-fn filtered_children(
+pub(crate) fn filtered_children(
     tree: &CstTree,
     node_id: u32,
     include_trivia: bool,
@@ -456,13 +456,25 @@ fn render_tree(
     Ok(out)
 }
 
-fn build_json_tree(
+pub(crate) fn build_json_tree(
     program: &GrammarProgram,
     tree: &CstTree,
     snap: &Snapshot,
     include_trivia: bool,
 ) -> Result<JsonNode> {
     let index = LineIndex::build(snap);
+    build_json_tree_at(program, tree, snap, snap, &index, 0, include_trivia)
+}
+
+pub(crate) fn build_json_tree_at(
+    program: &GrammarProgram,
+    tree: &CstTree,
+    text_snap: &Snapshot,
+    coord_snap: &Snapshot,
+    coord_index: &LineIndex,
+    base_offset: u64,
+    include_trivia: bool,
+) -> Result<JsonNode> {
 
     enum Frame {
         Enter { id: u32, field: u32 },
@@ -485,19 +497,21 @@ fn build_json_tree(
             Frame::Enter { id, field } => {
                 let nd = tree.node(id);
                 let (s, e) = tree.abs_range(id);
-                let (line, col) = index.line_col_utf8(snap, s);
-                let (end_line, end_col) = index.line_col_utf8(snap, e);
+                let abs_s = base_offset + s;
+                let abs_e = base_offset + e;
+                let (line, col) = coord_index.line_col_utf8(coord_snap, abs_s);
+                let (end_line, end_col) = coord_index.line_col_utf8(coord_snap, abs_e);
                 let children_refs = filtered_children(tree, id, include_trivia);
                 let text = if tree.child_count(id) == 0 {
-                    Some(snap.read_str(s, e)?)
+                    Some(text_snap.read_str(s, e)?)
                 } else {
                     None
                 };
                 let jnode = JsonNode {
                     kind: safe_kind_name(program, nd.kind),
                     field: resolve_field(program, field),
-                    start: s,
-                    end: e,
+                    start: abs_s,
+                    end: abs_e,
                     line,
                     col,
                     end_line,
@@ -535,7 +549,7 @@ fn build_json_tree(
     completed_root.ok_or_else(|| CoreError::Runtime("empty CST root".into()))
 }
 
-fn escape_preview(text: &str, max_chars: usize) -> String {
+pub(crate) fn escape_preview(text: &str, max_chars: usize) -> String {
     let mut out = String::new();
     for (count, ch) in text.chars().enumerate() {
         if count >= max_chars {

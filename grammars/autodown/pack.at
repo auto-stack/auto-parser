@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.autodown",
+    version: "0.1.0",
+    language: "autodown",
+    suffixes: [".md", ".ad"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

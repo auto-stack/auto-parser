@@ -46,7 +46,7 @@ fn p002_v01_corpus_runner_positive_negative_update_and_init() {
     );
     let summary: serde_json::Value =
         serde_json::from_slice(&out.stdout).expect("valid JSON test summary");
-    assert_eq!(summary["total_packs"], 3);
+    assert!(summary["total_packs"].as_u64().unwrap_or(0) >= 3);
     assert_eq!(summary["failed"], 0);
     assert!(summary["passed"].as_u64().unwrap_or(0) >= 13);
 

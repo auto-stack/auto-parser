@@ -1,0 +1,12 @@
+injections(version: 1) {
+    inject(
+        token: "code-fence",
+        lang-from: "first-line",
+        strip-open: "```",
+        strip-close: "```",
+        skip-first-line: true
+    )
+    alias(from: "jsonc", to: "json")
+    alias(from: "sqlite", to: "sql")
+    alias(from: "postgres", to: "sql")
+}

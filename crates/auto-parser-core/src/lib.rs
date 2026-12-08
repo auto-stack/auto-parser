@@ -5,6 +5,7 @@ pub mod error;
 pub mod fold;
 pub mod format;
 pub mod highlight;
+pub mod injection;
 pub mod pack;
 pub mod scaffold;
 pub mod session;
@@ -33,9 +34,16 @@ pub use crate::highlight::{
     compile_highlights, highlight_session, render_ansi_highlights, HighlightKind,
     HighlightProgram, HighlightRule, HighlightSpan, LineRange,
 };
+pub use crate::injection::{
+    compile_injections, highlight_injected_session, render_ansi_joint_highlights,
+    render_injected_parse_output, EmbeddedParse, InjectionEditStats, InjectionLangSource,
+    InjectionMatcher, InjectionProgram, InjectionRegion, InjectionRule, InjectionSession,
+    JointHighlightSpan, LanguageRegistry, LoadedLanguage,
+};
 pub use crate::pack::{
-    extract_apg_from_apepkg, inspect_apepkg_file, pack_grammar_dir, ApgEmbeddedInfo,
-    PackContributionSummary, PackMetadata, PackOptions, PackSummary, PkgInspectReport,
+    extract_apg_from_apepkg, extract_injections_from_apepkg, inspect_apepkg_file,
+    pack_grammar_dir, ApgEmbeddedInfo, PackContributionSummary, PackMetadata, PackOptions,
+    PackSummary, PkgInspectReport,
 };
 pub use crate::scaffold::{init_project, starter_grammar_source, starter_sample_source, InitReport};
 pub use crate::session::{
@@ -54,6 +62,7 @@ pub struct CheckSummary {
     pub pratt_count: usize,
     pub has_highlights: bool,
     pub has_folds: bool,
+    pub has_injections: bool,
     pub abi: AbiVersions,
 }
 
@@ -69,6 +78,7 @@ pub struct CompileSummary {
     pub blake3: String,
     pub has_highlights: bool,
     pub has_folds: bool,
+    pub has_injections: bool,
     pub abi: AbiVersions,
 }
 
@@ -97,6 +107,17 @@ pub fn check_grammar_file_with_queries(
     highlights_path: Option<&Path>,
     folds_path: Option<&Path>,
 ) -> Result<CheckSummary> {
+    check_grammar_file_full(path, profile, highlights_path, folds_path, None)
+}
+
+/// Validates a grammar file plus optional `highlights.at`, `folds.at`, and `injections.at` files.
+pub fn check_grammar_file_full(
+    path: &Path,
+    profile: Option<&str>,
+    highlights_path: Option<&Path>,
+    folds_path: Option<&Path>,
+    injections_path: Option<&Path>,
+) -> Result<CheckSummary> {
     let source = fs::read_to_string(path).map_err(|e| CoreError::io(path.display().to_string(), e))?;
     let program = compile_grammar(&source, profile)?;
     let has_highlights = if let Some(hp) = highlights_path {
@@ -113,6 +134,13 @@ pub fn check_grammar_file_with_queries(
     } else {
         false
     };
+    let has_injections = if let Some(ip) = injections_path {
+        let isrc = fs::read_to_string(ip).map_err(|e| CoreError::io(ip.display().to_string(), e))?;
+        compile_injections(&isrc, &program)?;
+        true
+    } else {
+        false
+    };
 
     Ok(CheckSummary {
         grammar_name: program.name.clone(),
@@ -123,6 +151,7 @@ pub fn check_grammar_file_with_queries(
         pratt_count: program.pratt.len(),
         has_highlights,
         has_folds,
+        has_injections,
         abi: AbiVersions::current(),
     })
 }
@@ -133,7 +162,7 @@ pub fn compile_grammar_file(
     out_path: &Path,
     profile: Option<&str>,
 ) -> Result<CompileSummary> {
-    compile_grammar_file_with_queries(grammar_path, out_path, profile, None, None)
+    compile_grammar_file_full(grammar_path, out_path, profile, None, None, None)
 }
 
 /// Compiles a `.at` grammar file with optional `highlights.at` and `folds.at` payloads.
@@ -143,6 +172,25 @@ pub fn compile_grammar_file_with_queries(
     profile: Option<&str>,
     highlights_path: Option<&Path>,
     folds_path: Option<&Path>,
+) -> Result<CompileSummary> {
+    compile_grammar_file_full(
+        grammar_path,
+        out_path,
+        profile,
+        highlights_path,
+        folds_path,
+        None,
+    )
+}
+
+/// Compiles a `.at` grammar file with optional `highlights.at`, `folds.at`, and `injections.at` payloads.
+pub fn compile_grammar_file_full(
+    grammar_path: &Path,
+    out_path: &Path,
+    profile: Option<&str>,
+    highlights_path: Option<&Path>,
+    folds_path: Option<&Path>,
+    injections_path: Option<&Path>,
 ) -> Result<CompileSummary> {
     let source = fs::read_to_string(grammar_path)
         .map_err(|e| CoreError::io(grammar_path.display().to_string(), e))?;
@@ -159,8 +207,15 @@ pub fn compile_grammar_file_with_queries(
     } else {
         None
     };
+    let inj_bytes = if let Some(ip) = injections_path {
+        let isrc = fs::read_to_string(ip).map_err(|e| CoreError::io(ip.display().to_string(), e))?;
+        Some(compile_injections(&isrc, &program)?.encode_canonical()?)
+    } else {
+        None
+    };
 
-    let artifact = ApgArtifact::new(program, profile.map(str::to_string), hl_bytes, fld_bytes);
+    let artifact = ApgArtifact::new(program, profile.map(str::to_string), hl_bytes, fld_bytes)
+        .with_injection_payload(inj_bytes);
     let encoded = artifact.encode()?;
     artifact.write_to_file(out_path)?;
     Ok(CompileSummary {
@@ -172,6 +227,7 @@ pub fn compile_grammar_file_with_queries(
         blake3: artifact.content_blake3_hex()?,
         has_highlights: artifact.highlight_payload.is_some(),
         has_folds: artifact.fold_payload.is_some(),
+        has_injections: artifact.injection_payload.is_some(),
         abi: artifact.header.abi.clone(),
     })
 }

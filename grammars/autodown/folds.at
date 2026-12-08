@@ -1,0 +1,3 @@
+folds(version: 1) {
+    token(of: "code-fence", kind: "region", min-lines: 2)
+}

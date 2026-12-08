@@ -9,20 +9,25 @@
 - **无损容错 + 增量解析**：完整保留源文字节、空白与注释 trivia、错误与缺失节点，并支持编辑后局部重扫/重解析（`incremental_lex` + `incremental_reparse`）。
 - **分期演进、边界清晰**：
   - **Phase 1（已完成）**：独立 CLI 工具（`init` / `check` / `compile` / `parse` / `outline` / `test` / `bench` / `highlight` / `fold`）、`.apg`（`APG1` + `HLQ1` + `FLD1` + `BLAKE3`）二进制容器与 `json` / `toml` / `sql` 三大示范语言包；
-  - **Phase 2（进行中）**：`auto-parser pack` + `inspect-pkg`（PLAN-004 已交付：`ape.plugin/v2` + `.apepkg` 打包、可选 Ed25519 签名、嵌入 `grammar.apg` 与 `autoedit` 宿主热重载）、混排语言注入引擎（PLAN-005）与 Schema 表达力扩展（PLAN-006）；
+  - **Phase 2（进行中）**：`auto-parser pack` + `inspect-pkg`（PLAN-004 已交付）、声明式通用父子语言注入引擎与 AutoDown 示范包（PLAN-005 已交付：`injections.at` / `INJ1` / `InjectionSession` `Rc` 子树复用 / `--inject` & `--inject-dir` 联合 parse & highlight）、以及 Schema 表达力扩展（PLAN-006，下一步）；
   - **Phase 3**：在 `auto-lang` v0.6 / ACE M2 HIR 稳定后接入声明式 `CST → HIR` 方言映射器。
 
-## APE 语言包打包与宿主接入（`pack` / `inspect-pkg`）
+## 通用多语言注入与宿主打包（`parse --inject` / `highlight --inject` / `pack`）
 
 ```bash
-# 将示范语法目录打包为 APE `.apepkg`（自动推导或读取 pack.at，嵌入 grammar.apg 并投影 syntax_v2/folding/outline）
+# 声明式 AutoDown + 多子语言（JSON / TOML / SQL）联合无损解析与高亮
+auto-parser parse --grammar grammars/autodown/grammar.at --inject-dir grammars grammars/autodown/samples/sample.md --verify-lossless --json
+auto-parser highlight --grammar grammars/autodown/grammar.at --inject-dir grammars grammars/autodown/samples/sample.md --lines 1..25
+
+# 将示范语法目录打包为 APE `.apepkg`（自动推导或读取 pack.at，嵌入 grammar.apg 与可选 injections.at 并投影 syntax_v2/folding/outline）
 auto-parser pack grammars/sql -o sql.apepkg
+auto-parser pack grammars/autodown -o autodown.apepkg
 
 # 使用 Ed25519 密钥签发可信发行包
 auto-parser pack grammars/sql -o sql.signed.apepkg --sign-key publisher.key.json --publisher auto-stack
 
-# 验证 SHA-256 / 签名与内嵌 `.apg` 完整性
-auto-parser inspect-pkg sql.apepkg --json
+# 验证 SHA-256 / 签名与内嵌 `.apg` / `injections.at` 完整性
+auto-parser inspect-pkg autodown.apepkg --json
 ```
 
 > 宿主侧（如 `autoedit`）可直接通过 `auto_ape::PackageStore::for_host(..., "autoedit")` 与 `sideload_apepkg` 加载、升级 `.apepkg`，无需编写手写 JSON 清单或重编 Rust 二进制。
@@ -33,14 +38,14 @@ auto-parser inspect-pkg sql.apepkg --json
 auto-parser/
 ├── docs/
 │   ├── design/
-│   │   ├── 01-architecture.md               # 总体架构、依赖拓扑、.apg 格式与 CLI/APE 契约
+│   │   ├── 01-architecture.md               # 总体架构、依赖拓扑、.apg/.inj 格式与 CLI/APE 契约
 │   │   ├── 02-grammar-contract-v1-audit.md  # 三大示范语法实测基准与 Phase 2 扩展审计
 │   │   └── roadmap.md                       # Phase 1–3 分期实施路线
-│   └── plans/archived/                      # 已归档计划 (PLAN-001 ~ PLAN-004)
+│   └── plans/archived/                      # 已归档计划 (PLAN-001 ~ PLAN-005)
 ├── crates/
-│   ├── auto-parser-core/                    # .apg/.hlq/.fld 编解码、CST 查询、Highlight/Fold、APE pack/inspect、语料回归、Benchmark
+│   ├── auto-parser-core/                    # .apg/.hlq/.fld/.inj 编解码、CST 查询、Highlight/Fold/Injection、APE pack/inspect、语料回归、Benchmark
 │   └── auto-parser-cli/                     # `auto-parser` 命令行入口
-└── grammars/                                # json / toml / sql 官方示范语言包（grammar.at + highlights.at + folds.at + pack.at + corpus/）
+└── grammars/                                # autodown / json / toml / sql 官方示范语言包（grammar.at + queries + pack.at + corpus/）
 ```
 
 ## 文档导航
@@ -55,3 +60,4 @@ auto-parser/
   - [PLAN-003: 声明式高亮与折叠查询及编辑器扩展语义封板](docs/plans/archived/003-highlight-and-fold-queries.md)
 - Phase 2 计划：
   - [PLAN-004: `auto-parser pack` 与 APE `.apepkg` 语言插件打包及宿主接入（已归档）](docs/plans/archived/004-ape-pack-and-host-integration.md)
+  - [PLAN-005: 通用父子语言注入引擎（泛化 `PLAN-1058`，已归档）](docs/plans/archived/005-multi-language-injection-engine.md)

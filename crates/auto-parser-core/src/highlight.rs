@@ -105,7 +105,7 @@ impl HighlightKind {
         }
     }
 
-    fn ansi_prefix(self) -> &'static str {
+    pub(crate) fn ansi_prefix(self) -> &'static str {
         match self {
             Self::Keyword => "\x1b[35m",
             Self::String => "\x1b[32m",
@@ -651,9 +651,22 @@ pub fn highlight_session(
     hl: &HighlightProgram,
     lines: Option<LineRange>,
 ) -> Result<Vec<HighlightSpan>> {
-    let tree = &session.output().tree;
-    let snap = session.snapshot();
-    let program = session.program();
+    highlight_tree_with_program(
+        session.program(),
+        &session.output().tree,
+        session.snapshot(),
+        hl,
+        lines,
+    )
+}
+
+pub(crate) fn highlight_tree_with_program(
+    program: &GrammarProgram,
+    tree: &ace_syntax_runtime::cst::CstTree,
+    snap: &ace_syntax_runtime::snapshot::Snapshot,
+    hl: &HighlightProgram,
+    lines: Option<LineRange>,
+) -> Result<Vec<HighlightSpan>> {
     let index = LineIndex::build(snap);
     let total_lines = index.line_count();
 
@@ -950,7 +963,7 @@ pub fn render_ansi_highlights(
     out
 }
 
-fn line_range_byte_bounds(bytes: &[u8], range: LineRange) -> (usize, usize) {
+pub(crate) fn line_range_byte_bounds(bytes: &[u8], range: LineRange) -> (usize, usize) {
     let mut line = 1u64;
     let mut start = if range.start_line == 1 { 0 } else { bytes.len() };
     let mut end = bytes.len();
@@ -969,7 +982,7 @@ fn line_range_byte_bounds(bytes: &[u8], range: LineRange) -> (usize, usize) {
     (start, end.max(start))
 }
 
-fn token_id_from_kind(program: &GrammarProgram, kind: u32) -> Option<u32> {
+pub(crate) fn token_id_from_kind(program: &GrammarProgram, kind: u32) -> Option<u32> {
     if (TOKEN_KIND_BASE..RULE_KIND_BASE).contains(&kind) {
         let tid = kind - TOKEN_KIND_BASE;
         if (tid as usize) < program.tokens.len() {
@@ -979,7 +992,7 @@ fn token_id_from_kind(program: &GrammarProgram, kind: u32) -> Option<u32> {
     None
 }
 
-fn rule_id_from_kind(kind: u32) -> Option<u32> {
+pub(crate) fn rule_id_from_kind(kind: u32) -> Option<u32> {
     if kind >= RULE_KIND_BASE
         && !matches!(kind, KIND_ERROR | KIND_MISSING | KIND_CALL | KIND_POSTFIX)
     {
@@ -989,7 +1002,7 @@ fn rule_id_from_kind(kind: u32) -> Option<u32> {
     }
 }
 
-fn token_id(program: &GrammarProgram, name: &str) -> Option<u32> {
+pub(crate) fn token_id(program: &GrammarProgram, name: &str) -> Option<u32> {
     program
         .tokens
         .iter()
@@ -997,7 +1010,7 @@ fn token_id(program: &GrammarProgram, name: &str) -> Option<u32> {
         .map(|i| i as u32)
 }
 
-fn rule_id(program: &GrammarProgram, name: &str) -> Option<u32> {
+pub(crate) fn rule_id(program: &GrammarProgram, name: &str) -> Option<u32> {
     program
         .rules
         .iter()

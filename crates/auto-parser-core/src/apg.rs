@@ -11,6 +11,7 @@ use serde::Serialize;
 use crate::error::{CoreError, Result};
 use crate::fold::FoldProgram;
 use crate::highlight::HighlightProgram;
+use crate::injection::InjectionProgram;
 
 /// Four-byte file magic identifying a v1 `.apg` compiled grammar artifact.
 pub const APG_MAGIC: [u8; 4] = *b"APG1";
@@ -21,6 +22,7 @@ pub const APG_CHECKSUM_LEN: usize = 32;
 
 const FLAG_HAS_HIGHLIGHT: u16 = 1 << 0;
 const FLAG_HAS_FOLD: u16 = 1 << 1;
+const FLAG_HAS_INJECTION: u16 = 1 << 2;
 
 /// ABI pins recorded in and checked against `.apg` container headers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -88,6 +90,7 @@ pub struct ApgArtifact {
     pub program: GrammarProgram,
     pub highlight_payload: Option<Vec<u8>>,
     pub fold_payload: Option<Vec<u8>>,
+    pub injection_payload: Option<Vec<u8>>,
 }
 
 impl ApgArtifact {
@@ -118,7 +121,19 @@ impl ApgArtifact {
             program,
             highlight_payload,
             fold_payload,
+            injection_payload: None,
         }
+    }
+
+    /// Attaches an optional compiled `INJ1` injection payload and updates container flags.
+    pub fn with_injection_payload(mut self, payload: Option<Vec<u8>>) -> Self {
+        if payload.is_some() {
+            self.header.flags |= FLAG_HAS_INJECTION;
+        } else {
+            self.header.flags &= !FLAG_HAS_INJECTION;
+        }
+        self.injection_payload = payload;
+        self
     }
 
     /// Encodes the container deterministically and appends a 32-byte BLAKE3 checksum.
@@ -135,13 +150,21 @@ impl ApgArtifact {
         if self.fold_payload.is_some() {
             flags |= FLAG_HAS_FOLD;
         }
+        if self.injection_payload.is_some() {
+            flags |= FLAG_HAS_INJECTION;
+        }
 
         let program_bytes = encode_canonical(&self.program);
         let profile_str = self.header.profile.as_deref().unwrap_or("");
         let hl_bytes = self.highlight_payload.as_deref().unwrap_or(&[]);
         let fold_bytes = self.fold_payload.as_deref().unwrap_or(&[]);
 
-        let mut out = Vec::with_capacity(128 + program_bytes.len() + hl_bytes.len() + fold_bytes.len());
+        let mut out = Vec::with_capacity(
+            128 + program_bytes.len()
+                + hl_bytes.len()
+                + fold_bytes.len()
+                + self.injection_payload.as_ref().map_or(0, Vec::len),
+        );
         out.extend_from_slice(&APG_MAGIC);
         out.extend_from_slice(&self.header.container_version.to_le_bytes());
         out.extend_from_slice(&flags.to_le_bytes());
@@ -155,6 +178,9 @@ impl ApgArtifact {
         write_bytes(&mut out, &program_bytes)?;
         write_bytes(&mut out, hl_bytes)?;
         write_bytes(&mut out, fold_bytes)?;
+        if let Some(inj_bytes) = &self.injection_payload {
+            write_bytes(&mut out, inj_bytes)?;
+        }
 
         let digest = blake3::hash(&out);
         out.extend_from_slice(digest.as_bytes());
@@ -196,7 +222,7 @@ impl ApgArtifact {
         }
 
         let flags = u16::from_le_bytes([bytes[6], bytes[7]]);
-        if flags & !(FLAG_HAS_HIGHLIGHT | FLAG_HAS_FOLD) != 0 {
+        if flags & !(FLAG_HAS_HIGHLIGHT | FLAG_HAS_FOLD | FLAG_HAS_INJECTION) != 0 {
             return Err(CoreError::InvalidContainer(format!(
                 "unknown container flags: {flags:#06x}"
             )));
@@ -218,6 +244,11 @@ impl ApgArtifact {
         let program_bytes = reader.read_bytes()?;
         let hl_bytes = reader.read_bytes()?;
         let fold_bytes = reader.read_bytes()?;
+        let inj_bytes_opt = if flags & FLAG_HAS_INJECTION != 0 {
+            Some(reader.read_bytes()?)
+        } else {
+            None
+        };
 
         if !reader.is_empty() {
             return Err(CoreError::InvalidContainer(format!(
@@ -266,6 +297,13 @@ impl ApgArtifact {
             None
         };
 
+        let injection_payload = if let Some(inj_bytes) = inj_bytes_opt {
+            let _ = InjectionProgram::decode_canonical(inj_bytes, &program)?;
+            Some(inj_bytes.to_vec())
+        } else {
+            None
+        };
+
         Ok(Self {
             header: ApgHeader {
                 container_version,
@@ -278,6 +316,7 @@ impl ApgArtifact {
             program,
             highlight_payload,
             fold_payload,
+            injection_payload,
         })
     }
 
@@ -294,6 +333,14 @@ impl ApgArtifact {
         self.fold_payload
             .as_deref()
             .map(|bytes| FoldProgram::decode_canonical(bytes, &self.program))
+            .transpose()
+    }
+
+    /// Decodes the embedded injection program if this `.apg` bundle carries one.
+    pub fn decode_injections(&self) -> Result<Option<InjectionProgram>> {
+        self.injection_payload
+            .as_deref()
+            .map(|bytes| InjectionProgram::decode_canonical(bytes, &self.program))
             .transpose()
     }
 

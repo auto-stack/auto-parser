@@ -1,0 +1,11 @@
+highlights(version: 1) {
+    token(of: "heading-1", capture: "keyword")
+    token(of: "heading-2", capture: "keyword")
+    token(of: "heading-3", capture: "type")
+    token(of: "heading-4", capture: "type")
+    token(of: "heading-5", capture: "type")
+    token(of: "heading-6", capture: "type")
+    token(of: "code-fence", capture: "comment")
+    token(of: "quote-line", capture: "string")
+    token(of: "inline-code", capture: "constant")
+}

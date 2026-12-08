@@ -1,0 +1,58 @@
+==================
+Headings, prose, inline code, blockquote, and fenced code blocks
+==================
+# Overview
+
+Text with `code` token.
+
+> Quoted line here
+
+```json
+{"ok": true}
+```
+---
+(program
+  (block
+    (heading
+      name: (heading-1)))
+  (block
+    (word))
+  (block
+    (word))
+  (block
+    (inline-code))
+  (block
+    (word))
+  (block
+    (quote-line))
+  (block
+    (code-fence)))
+
+==================
+Outline, highlights, and folds on multiline fenced block
+==================
+# Title
+
+## Section `tag`
+
+```sql
+SELECT id FROM docs;
+```
+---
+(program
+  (block
+    (heading
+      name: (heading-1)))
+  (block
+    (heading
+      name: (heading-2)))
+  (block
+    (code-fence)))
+=== outline
+# Title
+## Section `tag`
+=== highlights
+keyword: "# Title"
+keyword: "## Section `tag`"
+=== folds
+5..7 region

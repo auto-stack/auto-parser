@@ -17,6 +17,7 @@ use crate::apg::{AbiVersions, ApgArtifact};
 use crate::error::{CoreError, Diagnostic, Result};
 use crate::fold::{compile_folds, FoldKind, FoldMatcher, FoldProgram};
 use crate::highlight::{compile_highlights, HighlightKind, HighlightMatcher, HighlightProgram};
+use crate::injection::{compile_injections, InjectionProgram};
 use crate::compile_grammar;
 
 const MAX_APE_SYNTAX_WORDS: usize = 64;
@@ -25,6 +26,7 @@ const MAX_APE_STRING_DELIMITERS: usize = 4;
 const MAX_APE_FOLDING_RULES: usize = 32;
 const MAX_APE_OUTLINE_RULES: usize = 32;
 const EMBEDDED_APG_ENTRY: &str = "grammar.apg";
+const EMBEDDED_INJECTIONS_ENTRY: &str = "injections.at";
 
 /// Parsed / resolved plugin metadata for generating an `ape.plugin/v2` `.apepkg`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +83,7 @@ pub struct PackSummary {
     pub grammar_id: String,
     pub grammar_blake3: String,
     pub embedded_apg: bool,
+    pub has_injections: bool,
     pub signed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publisher: Option<String>,
@@ -98,6 +101,7 @@ pub struct ApgEmbeddedInfo {
     pub blake3: String,
     pub has_highlights: bool,
     pub has_folds: bool,
+    pub has_injections: bool,
     pub abi: AbiVersions,
 }
 
@@ -119,6 +123,7 @@ pub struct PkgInspectReport {
     pub key_id: Option<String>,
     pub entries: Vec<String>,
     pub has_embedded_apg: bool,
+    pub has_injections: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apg_info: Option<ApgEmbeddedInfo>,
     pub contributions: Vec<PackContributionSummary>,
@@ -196,6 +201,16 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
         None
     };
 
+    let injections_path = opts.grammar_dir.join("injections.at");
+    let injections_pair = if injections_path.exists() {
+        let isrc = fs::read_to_string(&injections_path)
+            .map_err(|e| CoreError::io(injections_path.display().to_string(), e))?;
+        let compiled = compile_injections(&isrc, &program)?;
+        Some((isrc, compiled))
+    } else {
+        None
+    };
+
     let pack_at_path = opts.grammar_dir.join("pack.at");
     let pack_override = if pack_at_path.exists() {
         let psrc = fs::read_to_string(&pack_at_path)
@@ -220,13 +235,18 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
         .as_ref()
         .map(|fp| fp.encode_canonical())
         .transpose()?;
+    let inj_payload = injections_pair
+        .as_ref()
+        .map(|(_, ip)| ip.encode_canonical())
+        .transpose()?;
 
     let artifact = ApgArtifact::new(
         program.clone(),
         opts.profile.map(str::to_string),
         hl_payload,
         fold_payload,
-    );
+    )
+    .with_injection_payload(inj_payload);
     let encoded_apg = artifact.encode()?;
     let grammar_blake3 = blake3::hash(&encoded_apg).to_hex().to_string();
     let apg_bytes = opts.embed_apg.then_some(encoded_apg);
@@ -271,9 +291,14 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
 
     pack_apepkg(&pac_path, &payload_dir, &out_path).map_err(map_ape_error)?;
 
-    if let Some(apg) = apg_bytes {
+    if apg_bytes.is_some() || injections_pair.is_some() {
         let mut entries = read_apepkg(&out_path).map_err(map_ape_error)?;
-        entries.insert(EMBEDDED_APG_ENTRY.to_string(), apg);
+        if let Some(apg) = apg_bytes {
+            entries.insert(EMBEDDED_APG_ENTRY.to_string(), apg);
+        }
+        if let Some((inj_src, _)) = injections_pair {
+            entries.insert(EMBEDDED_INJECTIONS_ENTRY.to_string(), inj_src.into_bytes());
+        }
         write_apepkg(&entries, &out_path).map_err(map_ape_error)?;
     }
 
@@ -309,6 +334,7 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
         grammar_id: program.grammar_id().to_string(),
         grammar_blake3,
         embedded_apg: entries.contains_key(EMBEDDED_APG_ENTRY),
+        has_injections: entries.contains_key(EMBEDDED_INJECTIONS_ENTRY),
         signed: pkg.signature().is_some(),
         publisher: pkg.publisher().map(str::to_string),
         key_id: pkg.key_id().map(str::to_string),
@@ -342,6 +368,12 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
 
     let apg_info = if let Some(apg_bytes) = entries.get(EMBEDDED_APG_ENTRY) {
         let artifact = ApgArtifact::decode(apg_bytes)?;
+        if let Some(inj_raw) = entries.get(EMBEDDED_INJECTIONS_ENTRY) {
+            let inj_str = std::str::from_utf8(inj_raw).map_err(|e| {
+                CoreError::InvalidContainer(format!("invalid UTF-8 in embedded injections.at: {e}"))
+            })?;
+            compile_injections(inj_str, &artifact.program)?;
+        }
         Some(ApgEmbeddedInfo {
             grammar_name: artifact.program.name.clone(),
             grammar_id: artifact.program.grammar_id().to_string(),
@@ -349,11 +381,15 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
             blake3: blake3::hash(apg_bytes).to_hex().to_string(),
             has_highlights: artifact.highlight_payload.is_some(),
             has_folds: artifact.fold_payload.is_some(),
+            has_injections: artifact.injection_payload.is_some(),
             abi: artifact.header.abi,
         })
     } else {
         None
     };
+
+    let has_injections = entries.contains_key(EMBEDDED_INJECTIONS_ENTRY)
+        || apg_info.as_ref().is_some_and(|i| i.has_injections);
 
     Ok(PkgInspectReport {
         schema: pkg.schema().to_string(),
@@ -369,8 +405,34 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
         key_id: pkg.key_id().map(str::to_string),
         entries: entry_names,
         has_embedded_apg: apg_info.is_some(),
+        has_injections,
         apg_info,
         contributions,
+    })
+}
+
+/// Extracts and validates an embedded `InjectionProgram` (from `injections.at` or `grammar.apg`) inside `.apepkg`.
+pub fn extract_injections_from_apepkg(path: &Path) -> Result<InjectionProgram> {
+    inspect_apepkg(path).map_err(map_ape_error)?;
+    let entries = read_apepkg(path).map_err(map_ape_error)?;
+    let apg_bytes = entries.get(EMBEDDED_APG_ENTRY).ok_or_else(|| {
+        CoreError::InvalidContainer(format!(
+            "`{}` requires embedded `{EMBEDDED_APG_ENTRY}` to verify `injections.at`",
+            path.display()
+        ))
+    })?;
+    let artifact = ApgArtifact::decode(apg_bytes)?;
+    if let Some(inj_bytes) = entries.get(EMBEDDED_INJECTIONS_ENTRY) {
+        let src = std::str::from_utf8(inj_bytes).map_err(|e| {
+            CoreError::InvalidContainer(format!("invalid UTF-8 in embedded injections.at: {e}"))
+        })?;
+        return compile_injections(src, &artifact.program);
+    }
+    artifact.decode_injections()?.ok_or_else(|| {
+        CoreError::InvalidContainer(format!(
+            "`{}` does not contain embedded injection rules",
+            path.display()
+        ))
     })
 }
 

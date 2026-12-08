@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use auto_parser_core::{
-    check_grammar_file_with_queries, compile_folds, compile_grammar,
-    compile_grammar_file_with_queries, compile_highlights, discover_and_run_corpus_with_queries,
-    fold_session, highlight_session, init_project, inspect_apepkg_file, pack_grammar_dir,
-    render_ansi_highlights, render_parse_output, ApgArtifact, CoreError, FoldRegion,
-    GrammarProgram, HighlightSpan, LineRange, OutputFormat, PackOptions, ParserSession,
+    check_grammar_file_full, compile_folds, compile_grammar, compile_grammar_file_full,
+    compile_highlights, compile_injections, discover_and_run_corpus_with_queries, fold_session,
+    highlight_injected_session, highlight_session, init_project, inspect_apepkg_file,
+    pack_grammar_dir, render_ansi_highlights, render_ansi_joint_highlights,
+    render_injected_parse_output, render_parse_output, ApgArtifact, CoreError, FoldRegion,
+    GrammarProgram, HighlightProgram, HighlightSpan, InjectionProgram, InjectionSession,
+    JointHighlightSpan, LanguageRegistry, LineRange, OutputFormat, PackOptions, ParserSession,
     RenderOptions, Result, TextEditSpec,
 };
 use serde::Serialize;
@@ -63,6 +65,16 @@ struct JsonHighlightEnvelope {
     lines: Option<LineRange>,
     span_count: usize,
     spans: Vec<HighlightSpan>,
+}
+
+#[derive(Serialize)]
+struct JsonJointHighlightEnvelope {
+    grammar: String,
+    grammar_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lines: Option<LineRange>,
+    span_count: usize,
+    spans: Vec<JointHighlightSpan>,
 }
 
 #[derive(Serialize)]
@@ -174,6 +186,7 @@ fn cmd_check(args: &[String]) -> Result<()> {
     let mut grammar_path: Option<PathBuf> = None;
     let mut highlights_path: Option<PathBuf> = None;
     let mut folds_path: Option<PathBuf> = None;
+    let mut injections_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut json = false;
 
@@ -182,7 +195,7 @@ fn cmd_check(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser check <grammar.at> [--highlights <h.at>] [--folds <f.at>] [--profile <name>] [--json]"
+                    "Usage: auto-parser check <grammar.at> [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--profile <name>] [--json]"
                 );
                 return Ok(());
             }
@@ -193,6 +206,10 @@ fn cmd_check(args: &[String]) -> Result<()> {
             "--folds" => {
                 i += 1;
                 folds_path = Some(PathBuf::from(require_value(args, i, "--folds")?));
+            }
+            "--injections" => {
+                i += 1;
+                injections_path = Some(PathBuf::from(require_value(args, i, "--injections")?));
             }
             "--profile" => {
                 i += 1;
@@ -217,24 +234,26 @@ fn cmd_check(args: &[String]) -> Result<()> {
     let path = grammar_path.ok_or_else(|| {
         CoreError::InvalidInput("missing required `<grammar.at>` argument for `check`".into())
     })?;
-    let summary = check_grammar_file_with_queries(
+    let summary = check_grammar_file_full(
         &path,
         profile.as_deref(),
         highlights_path.as_deref(),
         folds_path.as_deref(),
+        injections_path.as_deref(),
     )?;
     if json {
         print_json(&summary)?;
     } else {
         println!(
-            "ok: grammar `{}` (id: {}, tokens: {}, rules: {}, pratt: {}, highlights: {}, folds: {})",
+            "ok: grammar `{}` (id: {}, tokens: {}, rules: {}, pratt: {}, highlights: {}, folds: {}, injections: {})",
             summary.grammar_name,
             summary.grammar_id,
             summary.token_count,
             summary.rule_count,
             summary.pratt_count,
             summary.has_highlights,
-            summary.has_folds
+            summary.has_folds,
+            summary.has_injections
         );
     }
     Ok(())
@@ -245,6 +264,7 @@ fn cmd_compile(args: &[String]) -> Result<()> {
     let mut out_path: Option<PathBuf> = None;
     let mut highlights_path: Option<PathBuf> = None;
     let mut folds_path: Option<PathBuf> = None;
+    let mut injections_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut json = false;
 
@@ -253,7 +273,7 @@ fn cmd_compile(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser compile <grammar.at> [-o <out.apg>] [--highlights <h.at>] [--folds <f.at>] [--profile <name>] [--json]"
+                    "Usage: auto-parser compile <grammar.at> [-o <out.apg>] [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--profile <name>] [--json]"
                 );
                 return Ok(());
             }
@@ -268,6 +288,10 @@ fn cmd_compile(args: &[String]) -> Result<()> {
             "--folds" => {
                 i += 1;
                 folds_path = Some(PathBuf::from(require_value(args, i, "--folds")?));
+            }
+            "--injections" => {
+                i += 1;
+                injections_path = Some(PathBuf::from(require_value(args, i, "--injections")?));
             }
             "--profile" => {
                 i += 1;
@@ -295,25 +319,27 @@ fn cmd_compile(args: &[String]) -> Result<()> {
         CoreError::InvalidInput("missing required `<grammar.at>` argument for `compile`".into())
     })?;
     let resolved_out = out_path.unwrap_or_else(|| default_apg_output(&gpath, profile.as_deref()));
-    let summary = compile_grammar_file_with_queries(
+    let summary = compile_grammar_file_full(
         &gpath,
         &resolved_out,
         profile.as_deref(),
         highlights_path.as_deref(),
         folds_path.as_deref(),
+        injections_path.as_deref(),
     )?;
     if json {
         print_json(&summary)?;
     } else {
         println!(
-            "compiled `{}` -> `{}` ({} bytes, grammar_id={}, blake3={}, highlights={}, folds={})",
+            "compiled `{}` -> `{}` ({} bytes, grammar_id={}, blake3={}, highlights={}, folds={}, injections={})",
             summary.grammar_name,
             summary.output_path,
             summary.output_bytes,
             summary.grammar_id,
             &summary.blake3[..16],
             summary.has_highlights,
-            summary.has_folds
+            summary.has_folds,
+            summary.has_injections
         );
     }
     Ok(())
@@ -322,6 +348,9 @@ fn cmd_compile(args: &[String]) -> Result<()> {
 fn cmd_parse(args: &[String]) -> Result<()> {
     let mut apg_path: Option<PathBuf> = None;
     let mut grammar_path: Option<PathBuf> = None;
+    let mut injections_path: Option<PathBuf> = None;
+    let mut inject_specs: Vec<String> = Vec::new();
+    let mut inject_dirs: Vec<PathBuf> = Vec::new();
     let mut profile: Option<String> = None;
     let mut source_path: Option<String> = None;
     let mut format_explicit: Option<OutputFormat> = None;
@@ -335,7 +364,7 @@ fn cmd_parse(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser parse (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--profile <name>] [--format sexpr|json|tree] [--trivia] [--verify-lossless] [--edit <start:end=text>]... [--json]"
+                    "Usage: auto-parser parse (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--injections <i.at>] [--inject <lang=path>]... [--inject-dir <dir>]... [--profile <name>] [--format sexpr|json|tree] [--trivia] [--verify-lossless] [--edit <start:end=text>]... [--json]"
                 );
                 return Ok(());
             }
@@ -346,6 +375,18 @@ fn cmd_parse(args: &[String]) -> Result<()> {
             "--grammar" => {
                 i += 1;
                 grammar_path = Some(PathBuf::from(require_value(args, i, "--grammar")?));
+            }
+            "--injections" => {
+                i += 1;
+                injections_path = Some(PathBuf::from(require_value(args, i, "--injections")?));
+            }
+            "--inject" => {
+                i += 1;
+                inject_specs.push(require_value(args, i, "--inject")?);
+            }
+            "--inject-dir" => {
+                i += 1;
+                inject_dirs.push(PathBuf::from(require_value(args, i, "--inject-dir")?));
             }
             "--profile" => {
                 i += 1;
@@ -378,8 +419,50 @@ fn cmd_parse(args: &[String]) -> Result<()> {
         i += 1;
     }
 
-    let program = load_program(apg_path.as_deref(), grammar_path.as_deref(), profile.as_deref())?;
     let source = read_source_input(source_path.as_deref())?;
+    let format = format_explicit.unwrap_or(if json {
+        OutputFormat::Json
+    } else {
+        OutputFormat::Sexpr
+    });
+
+    let use_injections =
+        injections_path.is_some() || !inject_specs.is_empty() || !inject_dirs.is_empty();
+    if use_injections {
+        let (program, artifact_opt) = load_program_with_artifact(
+            apg_path.as_deref(),
+            grammar_path.as_deref(),
+            profile.as_deref(),
+        )?;
+        let inj_prog = resolve_injection_program(
+            injections_path.as_deref(),
+            &program,
+            artifact_opt.as_ref(),
+            grammar_path.as_deref(),
+        )?;
+        let registry = build_language_registry(&inject_specs, &inject_dirs)?;
+        let mut session = InjectionSession::new(program, None, inj_prog, registry, &source)?;
+        let mut last_stats = None;
+        for edit in edits {
+            last_stats = Some(session.apply_edits(&[edit])?);
+        }
+        if verify_lossless {
+            session.verify_lossless()?;
+        }
+        let rendered = render_injected_parse_output(
+            &session,
+            RenderOptions {
+                format,
+                include_trivia,
+                lossless_verified: verify_lossless,
+            },
+            last_stats,
+        )?;
+        println!("{rendered}");
+        return Ok(());
+    }
+
+    let program = load_program(apg_path.as_deref(), grammar_path.as_deref(), profile.as_deref())?;
     let mut session = ParserSession::new(program, &source)?;
     let inc_stats = if edits.is_empty() {
         None
@@ -401,11 +484,6 @@ fn cmd_parse(args: &[String]) -> Result<()> {
         session.verify_lossless()?;
     }
 
-    let format = format_explicit.unwrap_or(if json {
-        OutputFormat::Json
-    } else {
-        OutputFormat::Sexpr
-    });
     let rendered = render_parse_output(
         &session,
         RenderOptions {
@@ -794,6 +872,9 @@ fn cmd_highlight(args: &[String]) -> Result<()> {
     let mut apg_path: Option<PathBuf> = None;
     let mut grammar_path: Option<PathBuf> = None;
     let mut highlights_path: Option<PathBuf> = None;
+    let mut injections_path: Option<PathBuf> = None;
+    let mut inject_specs: Vec<String> = Vec::new();
+    let mut inject_dirs: Vec<PathBuf> = Vec::new();
     let mut profile: Option<String> = None;
     let mut source_path: Option<String> = None;
     let mut lines: Option<LineRange> = None;
@@ -806,7 +887,7 @@ fn cmd_highlight(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser highlight (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--highlights <h.at>] [--profile <name>] [--lines <start..end>] [--edit <start:end=text>]... [--format ansi|json] [--json]"
+                    "Usage: auto-parser highlight (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--highlights <h.at>] [--injections <i.at>] [--inject <lang=path>]... [--inject-dir <dir>]... [--profile <name>] [--lines <start..end>] [--edit <start:end=text>]... [--format ansi|json] [--json]"
                 );
                 return Ok(());
             }
@@ -821,6 +902,18 @@ fn cmd_highlight(args: &[String]) -> Result<()> {
             "--highlights" => {
                 i += 1;
                 highlights_path = Some(PathBuf::from(require_value(args, i, "--highlights")?));
+            }
+            "--injections" => {
+                i += 1;
+                injections_path = Some(PathBuf::from(require_value(args, i, "--injections")?));
+            }
+            "--inject" => {
+                i += 1;
+                inject_specs.push(require_value(args, i, "--inject")?);
+            }
+            "--inject-dir" => {
+                i += 1;
+                inject_dirs.push(PathBuf::from(require_value(args, i, "--inject-dir")?));
             }
             "--profile" => {
                 i += 1;
@@ -867,35 +960,60 @@ fn cmd_highlight(args: &[String]) -> Result<()> {
         grammar_path.as_deref(),
         profile.as_deref(),
     )?;
+    let use_injections =
+        injections_path.is_some() || !inject_specs.is_empty() || !inject_dirs.is_empty();
+    let emit_json = format.as_deref() == Some("json") || (format.is_none() && json);
+    let source = read_source_input(source_path.as_deref())?;
 
-    let hl_prog = if let Some(hp) = &highlights_path {
-        let hsrc =
-            fs::read_to_string(hp).map_err(|e| CoreError::io(hp.display().to_string(), e))?;
-        compile_highlights(&hsrc, &program)?
-    } else if let Some(art) = &artifact_opt {
-        art.decode_highlights()?.ok_or_else(|| {
-            CoreError::InvalidInput(
-                "`.apg` bundle has no embedded highlight query (pass `--highlights <h.at>`)"
-                    .into(),
-            )
-        })?
-    } else if let Some(sibling) = grammar_path
-        .as_deref()
-        .and_then(|g| g.parent())
-        .map(|d| d.join("highlights.at"))
-        .filter(|p| p.is_file())
-    {
-        let hsrc = fs::read_to_string(&sibling)
-            .map_err(|e| CoreError::io(sibling.display().to_string(), e))?;
-        compile_highlights(&hsrc, &program)?
-    } else {
-        return Err(CoreError::InvalidInput(
+    if use_injections {
+        let parent_hl = load_optional_parent_highlights(
+            highlights_path.as_deref(),
+            &program,
+            artifact_opt.as_ref(),
+            grammar_path.as_deref(),
+        )?;
+        let inj_prog = resolve_injection_program(
+            injections_path.as_deref(),
+            &program,
+            artifact_opt.as_ref(),
+            grammar_path.as_deref(),
+        )?;
+        let registry = build_language_registry(&inject_specs, &inject_dirs)?;
+        let mut session =
+            InjectionSession::new(program, parent_hl, inj_prog, registry, &source)?;
+        for edit in edits {
+            session.apply_edits(&[edit])?;
+        }
+        let final_source = session.source_text()?;
+        let spans = highlight_injected_session(&session, lines)?;
+        if emit_json {
+            let envelope = JsonJointHighlightEnvelope {
+                grammar: session.parent().program().name.clone(),
+                grammar_id: session.parent().program().grammar_id().as_str().to_string(),
+                lines,
+                span_count: spans.len(),
+                spans,
+            };
+            print_json(&envelope)?;
+        } else {
+            print!("{}", render_ansi_joint_highlights(&final_source, &spans, lines));
+        }
+        return Ok(());
+    }
+
+    let hl_prog = load_optional_parent_highlights(
+        highlights_path.as_deref(),
+        &program,
+        artifact_opt.as_ref(),
+        grammar_path.as_deref(),
+    )?
+    .ok_or_else(|| {
+        CoreError::InvalidInput(
             "no highlight rules found (pass `--highlights <h.at>` or embed highlights into `.apg`)"
                 .into(),
-        ));
-    };
+        )
+    })?;
 
-    let source = read_source_input(source_path.as_deref())?;
     let mut session = ParserSession::new(program, &source)?;
     for edit in edits {
         session.apply_edits_verified(&[edit])?;
@@ -903,7 +1021,6 @@ fn cmd_highlight(args: &[String]) -> Result<()> {
     let final_source = session.source_text()?;
     let spans = highlight_session(&session, &hl_prog, lines)?;
 
-    let emit_json = format.as_deref() == Some("json") || (format.is_none() && json);
     if emit_json {
         let envelope = JsonHighlightEnvelope {
             grammar: session.program().name.clone(),
@@ -1299,6 +1416,79 @@ fn read_source_input(source_path: Option<&str>) -> Result<String> {
             fs::read_to_string(path).map_err(|e| CoreError::io(path.to_string(), e))
         }
     }
+}
+
+fn load_optional_parent_highlights(
+    highlights_path: Option<&Path>,
+    program: &GrammarProgram,
+    artifact_opt: Option<&ApgArtifact>,
+    grammar_path: Option<&Path>,
+) -> Result<Option<HighlightProgram>> {
+    if let Some(hp) = highlights_path {
+        let hsrc =
+            fs::read_to_string(hp).map_err(|e| CoreError::io(hp.display().to_string(), e))?;
+        return Ok(Some(compile_highlights(&hsrc, program)?));
+    }
+    if let Some(art) = artifact_opt {
+        if let Some(hl) = art.decode_highlights()? {
+            return Ok(Some(hl));
+        }
+    }
+    if let Some(sibling) = grammar_path
+        .and_then(|g| g.parent())
+        .map(|d| d.join("highlights.at"))
+        .filter(|p| p.is_file())
+    {
+        let hsrc = fs::read_to_string(&sibling)
+            .map_err(|e| CoreError::io(sibling.display().to_string(), e))?;
+        return Ok(Some(compile_highlights(&hsrc, program)?));
+    }
+    Ok(None)
+}
+
+fn resolve_injection_program(
+    injections_path: Option<&Path>,
+    program: &GrammarProgram,
+    artifact_opt: Option<&ApgArtifact>,
+    grammar_path: Option<&Path>,
+) -> Result<InjectionProgram> {
+    if let Some(ip) = injections_path {
+        let isrc =
+            fs::read_to_string(ip).map_err(|e| CoreError::io(ip.display().to_string(), e))?;
+        return compile_injections(&isrc, program);
+    }
+    if let Some(art) = artifact_opt {
+        if let Some(inj) = art.decode_injections()? {
+            return Ok(inj);
+        }
+    }
+    if let Some(sibling) = grammar_path
+        .and_then(|g| g.parent())
+        .map(|d| d.join("injections.at"))
+        .filter(|p| p.is_file())
+    {
+        let isrc = fs::read_to_string(&sibling)
+            .map_err(|e| CoreError::io(sibling.display().to_string(), e))?;
+        return compile_injections(&isrc, program);
+    }
+    Err(CoreError::InvalidInput(
+        "no injection rules found (pass `--injections <file.at>` or embed injections into `.apg`)"
+            .into(),
+    ))
+}
+
+fn build_language_registry(
+    inject_specs: &[String],
+    inject_dirs: &[PathBuf],
+) -> Result<LanguageRegistry> {
+    let mut registry = LanguageRegistry::new();
+    for dir in inject_dirs {
+        registry.load_directory(dir)?;
+    }
+    for spec in inject_specs {
+        registry.register_cli_spec(spec)?;
+    }
+    Ok(registry)
 }
 
 fn default_apg_output(grammar_path: &Path, profile: Option<&str>) -> PathBuf {
