@@ -1,4 +1,6 @@
 pub mod apg;
+pub mod bench;
+pub mod corpus;
 pub mod error;
 pub mod format;
 pub mod scaffold;
@@ -12,8 +14,16 @@ use serde::Serialize;
 
 pub use ace_syntax_runtime::program::GrammarProgram;
 pub use crate::apg::{AbiVersions, ApgArtifact, ApgHeader, APG_CONTAINER_VERSION, APG_MAGIC};
+pub use crate::bench::{run_benchmark, BenchReport};
+pub use crate::corpus::{
+    discover_and_run_corpus, format_corpus, parse_corpus, run_corpus_file, CaseOutcome,
+    CorpusCase, CorpusFile, CorpusRunSummary, FileRunReport, HeaderStyle, PackRunReport,
+};
 pub use crate::error::{CoreError, Diagnostic, Result};
-pub use crate::format::{render_parse_output, safe_kind_name, OutputFormat, RenderOptions};
+pub use crate::format::{
+    format_sexpr_diff, normalize_sexpr, render_parse_output, render_structural_sexpr,
+    safe_kind_name, OutputFormat, RenderOptions,
+};
 pub use crate::scaffold::{init_project, starter_grammar_source, starter_sample_source, InitReport};
 pub use crate::session::{
     AppliedEdit, IncrementalStats, OutlineEntry, ParserSession, TextEditSpec,

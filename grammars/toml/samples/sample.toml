@@ -1,0 +1,20 @@
+# Sample TOML configuration
+title = "AutoParser Config"
+
+[package]
+name = "demo-lang"
+version = "0.1.0"
+edition = '2021'
+port = 8080
+
+[server.tls]
+enabled = true
+endpoints = { primary = "127.0.0.1", timeout = 30 }
+
+[[plugins]]
+name = "json"
+matrix = [[1, 2], [3, 4]]
+
+[[plugins]]
+name = "sql"
+enabled = false

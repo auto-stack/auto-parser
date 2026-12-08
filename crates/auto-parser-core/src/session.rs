@@ -270,6 +270,7 @@ impl ParserSession {
         let index = LineIndex::build(&self.snapshot);
         Ok(items
             .into_iter()
+            .filter(|item| !item.name.is_empty())
             .map(|item| {
                 let (line, col) = index.line_col_utf8(&self.snapshot, item.start);
                 let (end_line, end_col) = index.line_col_utf8(&self.snapshot, item.end);

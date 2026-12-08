@@ -1,0 +1,248 @@
+==================
+Sections, array tables, dotted keys, inline table, and nested arrays
+==================
+title = "demo"
+
+[package]
+name = "ap"
+
+[server.tls]
+enabled = true
+opts = { port = 8443, keep = false }
+
+[[plugins]]
+matrix = [[1, 2], [3, 4]]
+---
+(program
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (string))))
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (string))))
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident))
+        (dot-key-seg
+          (dot)
+          (key-seg
+            (ident))))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (kw-true))))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (inline-table
+          (lbrace)
+          (inline-pairs
+            (key-value
+              key: (dotted-key
+                (key-seg
+                  (ident)))
+              (eq)
+              value: (value
+                (number)))
+            (comma-pair
+              (comma)
+              (key-value
+                key: (dotted-key
+                  (key-seg
+                    (ident)))
+                (eq)
+                value: (value
+                  (kw-false)))))
+          (rbrace)))))
+  (item
+    (array-table-header
+      (lbracket)
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (array
+          (lbracket)
+          (array-elems
+            (value
+              (array
+                (lbracket)
+                (array-elems
+                  (value
+                    (number))
+                  (comma-value
+                    (comma)
+                    (value
+                      (number))))
+                (rbracket)))
+            (comma-value
+              (comma)
+              (value
+                (array
+                  (lbracket)
+                  (array-elems
+                    (value
+                      (number))
+                    (comma-value
+                      (comma)
+                      (value
+                        (number))))
+                  (rbracket)))))
+          (rbracket))))))
+=== outline
+package
+server.tls
+plugins
+
+==================
+Broken line recovers before surviving section and preserves outline
+==================
+title = "ok"
+broken = ?
+[recovered]
+ok = 1
+---
+=== expect-error
+(program
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (string))))
+  (item ERROR
+    (MISSING)
+    (ident)
+    (eq)
+    (ERROR))
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (number)))))
+=== outline
+recovered
+
+==================
+Incremental value edit preserves multi-section TOML
+==================
+[alpha]
+val = 10
+
+[beta]
+val = 20
+---
+(program
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (number))))
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (number)))))
+=== edit 14:16=99
+=== after
+(program
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (number))))
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (number)))))

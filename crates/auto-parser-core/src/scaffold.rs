@@ -137,7 +137,7 @@ pub fn init_project(dir: &Path, grammar_name: Option<&str>, force: bool) -> Resu
         .map_err(|e| CoreError::io(grammar_file.display().to_string(), e))?;
     fs::write(&sample_file, starter_sample_source())
         .map_err(|e| CoreError::io(sample_file.display().to_string(), e))?;
-    let corpus_seed = "=== basic decls ===\nfn id(x) { let out = x + 1; }\n---\n(program)\n";
+    let corpus_seed = "=== basic decls ===\nfn id(x) { let out = x + 1; }\n---\n(program\n  (decl\n    (fn-decl\n      kw: (fn)\n      name: (ident)\n      (lparen)\n      params: (param-list\n        (ident))\n      (rparen)\n      (block\n        (lbrace)\n        (decl\n          (let-decl\n            kw: (let)\n            name: (ident)\n            (eq)\n            (plus\n              (atom-expr\n                (ident))\n              (plus)\n              (atom-expr\n                (number)))\n            (semi)))\n        (rbrace)))))\n=== outline\nid(x)\n";
     fs::write(&corpus_file, corpus_seed)
         .map_err(|e| CoreError::io(corpus_file.display().to_string(), e))?;
 
@@ -191,4 +191,25 @@ fn resolve_grammar_name(dir: &Path, explicit: Option<&str>) -> Result<String> {
         ));
     }
     Ok(clean)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::corpus::discover_and_run_corpus;
+
+    #[test]
+    fn scaffold_project_passes_corpus_runner_out_of_the_box() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "auto_parser_scaffold_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        init_project(&tmp_dir, Some("demo"), false).expect("init_project");
+        let summary = discover_and_run_corpus(&tmp_dir, None, None, None, None, false)
+            .expect("run starter corpus");
+        assert_eq!(summary.failed, 0);
+        assert_eq!(summary.passed, 1);
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
 }

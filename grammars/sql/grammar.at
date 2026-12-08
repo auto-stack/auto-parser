@@ -1,0 +1,234 @@
+grammar(name: "sql", revision: 1, newline: false, stmt-end: ["semi"], sync: ["semi"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        line-comment(trivia: true) { line-comment: "--" }
+        block-comment(trivia: true) { block-comment: "/*", close: "*/", nested: false }
+        kw-create { literal: "CREATE" }
+        kw-table { literal: "TABLE" }
+        kw-view { literal: "VIEW" }
+        kw-as { literal: "AS" }
+        kw-select { literal: "SELECT" }
+        kw-from { literal: "FROM" }
+        kw-where { literal: "WHERE" }
+        kw-order { literal: "ORDER" }
+        kw-by { literal: "BY" }
+        kw-asc { literal: "ASC" }
+        kw-desc { literal: "DESC" }
+        kw-insert { literal: "INSERT" }
+        kw-into { literal: "INTO" }
+        kw-values { literal: "VALUES" }
+        kw-update { literal: "UPDATE" }
+        kw-set { literal: "SET" }
+        kw-and { literal: "AND" }
+        kw-or { literal: "OR" }
+        kw-not { literal: "NOT" }
+        kw-null { literal: "NULL" }
+        kw-true { literal: "TRUE" }
+        kw-false { literal: "FALSE" }
+        kw-primary { literal: "PRIMARY" }
+        kw-key { literal: "KEY" }
+        kw-int { literal: "INT" }
+        kw-text { literal: "TEXT" }
+        kw-bool { literal: "BOOL" }
+        lte { literal: "<=" }
+        gte { literal: ">=" }
+        neq { literal: "!=" }
+        eq { literal: "=" }
+        lt { literal: "<" }
+        gt { literal: ">" }
+        plus { literal: "+" }
+        minus { literal: "-" }
+        star { literal: "*" }
+        slash { literal: "/" }
+        lparen { literal: "(" }
+        rparen { literal: ")" }
+        comma { literal: "," }
+        dot { literal: "." }
+        semi { literal: ";" }
+        string { quote: "'", escape: true }
+        number { charset: "0-9", cont: "0-9." }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_" }
+    }
+
+    rules {
+        program { list { ref(of: "stmt") } }
+        stmt(recover: true) {
+            alt { ref(of: "create-table") }
+            alt { ref(of: "create-view") }
+            alt { ref(of: "select-stmt") }
+            alt { ref(of: "insert-stmt") }
+            alt { ref(of: "update-stmt") }
+        }
+        create-table {
+            tok(of: "kw-create", field: "kw")
+            tok(of: "kw-table")
+            tok(of: "ident", field: "name")
+            tok(of: "lparen")
+            ref(of: "col-defs", field: "params")
+            tok(of: "rparen")
+        }
+        col-defs {
+            ref(of: "col-def")
+            many { ref(of: "comma-col-def") }
+        }
+        comma-col-def {
+            tok(of: "comma")
+            ref(of: "col-def")
+        }
+        col-def {
+            tok(of: "ident", field: "name")
+            ref(of: "sql-type", field: "type")
+            opt { ref(of: "col-constraint") }
+        }
+        sql-type {
+            alt { tok(of: "kw-int") }
+            alt { tok(of: "kw-text") }
+            alt { tok(of: "kw-bool") }
+        }
+        col-constraint {
+            alt { ref(of: "primary-key") }
+            alt { ref(of: "not-null") }
+        }
+        primary-key {
+            tok(of: "kw-primary")
+            tok(of: "kw-key")
+        }
+        not-null {
+            tok(of: "kw-not")
+            tok(of: "kw-null")
+        }
+        create-view {
+            tok(of: "kw-create", field: "kw")
+            tok(of: "kw-view")
+            tok(of: "ident", field: "name")
+            tok(of: "kw-as")
+            ref(of: "select-stmt")
+        }
+        select-stmt {
+            tok(of: "kw-select", field: "kw")
+            ref(of: "select-cols", field: "columns")
+            tok(of: "kw-from")
+            ref(of: "qualified-ident", field: "from")
+            opt { ref(of: "where-clause") }
+            opt { ref(of: "order-clause") }
+        }
+        select-cols {
+            alt { tok(of: "star") }
+            alt { ref(of: "expr-list") }
+        }
+        where-clause {
+            tok(of: "kw-where")
+            pratt(of: "expr", field: "predicate")
+        }
+        order-clause {
+            tok(of: "kw-order")
+            tok(of: "kw-by")
+            ref(of: "order-item")
+            many { ref(of: "comma-order-item") }
+        }
+        comma-order-item {
+            tok(of: "comma")
+            ref(of: "order-item")
+        }
+        order-item {
+            ref(of: "qualified-ident")
+            opt { ref(of: "sort-dir") }
+        }
+        sort-dir {
+            alt { tok(of: "kw-asc") }
+            alt { tok(of: "kw-desc") }
+        }
+        insert-stmt {
+            tok(of: "kw-insert", field: "kw")
+            tok(of: "kw-into")
+            tok(of: "ident", field: "table")
+            tok(of: "lparen")
+            ref(of: "ident-list")
+            tok(of: "rparen")
+            tok(of: "kw-values")
+            tok(of: "lparen")
+            ref(of: "expr-list")
+            tok(of: "rparen")
+        }
+        update-stmt {
+            tok(of: "kw-update", field: "kw")
+            tok(of: "ident", field: "table")
+            tok(of: "kw-set")
+            ref(of: "assign-list")
+            opt { ref(of: "where-clause") }
+        }
+        assign-list {
+            ref(of: "assign")
+            many { ref(of: "comma-assign") }
+        }
+        comma-assign {
+            tok(of: "comma")
+            ref(of: "assign")
+        }
+        assign {
+            tok(of: "ident", field: "column")
+            tok(of: "eq")
+            pratt(of: "expr", field: "value")
+        }
+        ident-list {
+            tok(of: "ident")
+            many { ref(of: "comma-ident") }
+        }
+        comma-ident {
+            tok(of: "comma")
+            tok(of: "ident")
+        }
+        expr-list {
+            pratt(of: "expr")
+            many { ref(of: "comma-expr") }
+        }
+        comma-expr {
+            tok(of: "comma")
+            pratt(of: "expr")
+        }
+        qualified-ident {
+            tok(of: "ident")
+            opt { ref(of: "dot-ident") }
+        }
+        dot-ident {
+            tok(of: "dot")
+            tok(of: "ident")
+        }
+        atom-expr {
+            alt { tok(of: "number") }
+            alt { tok(of: "string") }
+            alt { tok(of: "kw-true") }
+            alt { tok(of: "kw-false") }
+            alt { tok(of: "kw-null") }
+            alt { ref(of: "qualified-ident") }
+            alt {
+                tok(of: "lparen")
+                pratt(of: "expr")
+                tok(of: "rparen")
+            }
+        }
+    }
+
+    pratt(expr) {
+        primary: "atom-expr"
+        op(binding: 1, assoc: "left") { of: "OR" }
+        op(binding: 2, assoc: "left") { of: "AND" }
+        op(binding: 3, assoc: "left") { of: "=" }
+        op(binding: 3, assoc: "left") { of: "<" }
+        op(binding: 3, assoc: "left") { of: ">" }
+        op(binding: 3, assoc: "left") { of: "<=" }
+        op(binding: 3, assoc: "left") { of: ">=" }
+        op(binding: 3, assoc: "left") { of: "!=" }
+        op(binding: 4, assoc: "left") { of: "+" }
+        op(binding: 4, assoc: "left") { of: "-" }
+        op(binding: 5, assoc: "left") { of: "*" }
+        op(binding: 5, assoc: "left") { of: "/" }
+        group: ["(", ")"]
+    }
+
+    outline {
+        decl-rule: "stmt"
+        name-field: "name"
+        params-field: "params"
+    }
+}

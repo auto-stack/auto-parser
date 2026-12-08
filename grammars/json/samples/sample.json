@@ -1,0 +1,12 @@
+{
+  "name": "auto-parser",
+  "version": "0.1.0",
+  "stable": true,
+  "deprecated": false,
+  "ratio": -1.25e+3,
+  "tags": ["parser", "cst", "lossless", "line\"quote"],
+  "owner": {
+    "org": "auto-stack",
+    "lead": null
+  }
+}

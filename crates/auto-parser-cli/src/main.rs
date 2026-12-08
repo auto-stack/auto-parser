@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use auto_parser_core::{
-    check_grammar_file, compile_grammar, compile_grammar_file, init_project, render_parse_output,
-    ApgArtifact, CoreError, GrammarProgram, OutputFormat, ParserSession, RenderOptions, Result,
-    TextEditSpec,
+    check_grammar_file, compile_grammar, compile_grammar_file, discover_and_run_corpus,
+    init_project, render_parse_output, run_benchmark, ApgArtifact, CoreError, GrammarProgram,
+    OutputFormat, ParserSession, RenderOptions, Result, TextEditSpec,
 };
 use serde::Serialize;
 
@@ -72,6 +72,8 @@ fn run(args: &[String]) -> Result<()> {
         "compile" => cmd_compile(&args[1..]),
         "parse" => cmd_parse(&args[1..]),
         "outline" => cmd_outline(&args[1..]),
+        "test" => cmd_test(&args[1..]),
+        "bench" => cmd_bench(&args[1..]),
         other => Err(CoreError::InvalidInput(format!(
             "unknown subcommand `{other}` (run `auto-parser --help`)"
         ))),
@@ -459,6 +461,261 @@ fn cmd_outline(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+fn cmd_test(args: &[String]) -> Result<()> {
+    let mut target: Option<PathBuf> = None;
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut apg_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut filter: Option<String> = None;
+    let mut update = false;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser test [<path>] [--grammar <g.at> | --apg <p.apg>] [--profile <name>] [--filter <substr>] [--update] [--json]"
+                );
+                return Ok(());
+            }
+            "--grammar" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(require_value(args, i, "--grammar")?));
+            }
+            "--apg" => {
+                i += 1;
+                apg_path = Some(PathBuf::from(require_value(args, i, "--apg")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--filter" => {
+                i += 1;
+                filter = Some(require_value(args, i, "--filter")?);
+            }
+            "--update" => update = true,
+            "--json" => json = true,
+            flag if flag.starts_with('-') => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `test`"
+                )));
+            }
+            pos => {
+                if target.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `test`"
+                    )));
+                }
+                target = Some(PathBuf::from(pos));
+            }
+        }
+        i += 1;
+    }
+
+    let resolved_target = target.unwrap_or_else(|| PathBuf::from("."));
+    let summary = discover_and_run_corpus(
+        &resolved_target,
+        grammar_path.as_deref(),
+        apg_path.as_deref(),
+        profile.as_deref(),
+        filter.as_deref(),
+        update,
+    )?;
+
+    if json {
+        print_json(&summary)?;
+    } else {
+        for pack in &summary.packs {
+            println!(
+                "pack `{}` ({}): {} passed, {} failed{}",
+                pack.grammar_name,
+                pack.root_path,
+                pack.passed,
+                pack.failed,
+                if pack.updated > 0 {
+                    format!(", {} updated", pack.updated)
+                } else {
+                    String::new()
+                }
+            );
+            for file in &pack.files {
+                for case in &file.cases {
+                    let status = if case.passed {
+                        if case.updated {
+                            "UPDATE"
+                        } else {
+                            "PASS"
+                        }
+                    } else {
+                        "FAIL"
+                    };
+                    println!("  [{status}] {}", case.title);
+                    if !case.passed {
+                        if let Some(msg) = &case.message {
+                            println!("         {msg}");
+                        }
+                        if let Some(diff) = &case.diff {
+                            for line in diff.lines() {
+                                println!("         {line}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "summary: {} pack(s), {} total, {} passed, {} failed{}",
+            summary.total_packs,
+            summary.total_cases,
+            summary.passed,
+            summary.failed,
+            if summary.updated > 0 {
+                format!(", {} updated", summary.updated)
+            } else {
+                String::new()
+            }
+        );
+    }
+
+    if summary.total_cases == 0 {
+        return Err(CoreError::InvalidInput(
+            "no corpus test cases matched".into(),
+        ));
+    }
+    if summary.failed > 0 {
+        process::exit(1);
+    }
+    Ok(())
+}
+
+fn cmd_bench(args: &[String]) -> Result<()> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut apg_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut source_path: Option<String> = None;
+    let mut edits: usize = 20;
+    let mut warmup: usize = 1;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser bench (--grammar <g.at> | --apg <p.apg>) <source-file> [--profile <name>] [--edits <N>] [--warmup <W>] [--json]"
+                );
+                return Ok(());
+            }
+            "--grammar" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(require_value(args, i, "--grammar")?));
+            }
+            "--apg" => {
+                i += 1;
+                apg_path = Some(PathBuf::from(require_value(args, i, "--apg")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--edits" => {
+                i += 1;
+                let raw = require_value(args, i, "--edits")?;
+                edits = raw.parse::<usize>().map_err(|e| {
+                    CoreError::InvalidInput(format!("invalid `--edits` value `{raw}`: {e}"))
+                })?;
+            }
+            "--warmup" => {
+                i += 1;
+                let raw = require_value(args, i, "--warmup")?;
+                warmup = raw.parse::<usize>().map_err(|e| {
+                    CoreError::InvalidInput(format!("invalid `--warmup` value `{raw}`: {e}"))
+                })?;
+            }
+            "--json" => json = true,
+            flag if flag.starts_with('-') && flag != "-" => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `bench`"
+                )));
+            }
+            pos => {
+                if source_path.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `bench`"
+                    )));
+                }
+                source_path = Some(pos.to_string());
+            }
+        }
+        i += 1;
+    }
+
+    let grammar_source = match &grammar_path {
+        Some(p) => Some(
+            fs::read_to_string(p).map_err(|e| CoreError::io(p.display().to_string(), e))?,
+        ),
+        None => None,
+    };
+    let apg_bytes = match &apg_path {
+        Some(p) => Some(fs::read(p).map_err(|e| CoreError::io(p.display().to_string(), e))?),
+        None => None,
+    };
+    let src_path = source_path.ok_or_else(|| {
+        CoreError::InvalidInput("missing required `<source-file>` argument for `bench`".into())
+    })?;
+    let source_text = read_source_input(Some(&src_path))?;
+
+    let report = run_benchmark(
+        grammar_source.as_deref(),
+        apg_bytes.as_deref(),
+        profile.as_deref(),
+        &source_text,
+        edits,
+        warmup,
+    )?;
+
+    if json {
+        print_json(&report)?;
+    } else {
+        println!(
+            "bench `{}` ({} bytes):",
+            report.grammar_name, report.input_bytes
+        );
+        if let Some(c_us) = report.compile_us {
+            println!("  compile:       {} us", c_us);
+        }
+        println!("  load:          {} us", report.load_us);
+        println!(
+            "  full parse:    mean {} us, min {} us ({:.2} MB/s across {} runs)",
+            report.full_parse_mean_us,
+            report.full_parse_min_us,
+            report.throughput_mb_per_sec,
+            report.full_parse_runs
+        );
+        println!(
+            "  edits ({}):    mean {} us, p50 {} us, p95 {} us, max {} us",
+            report.edit_count,
+            report.edit_mean_us,
+            report.edit_p50_us,
+            report.edit_p95_us,
+            report.edit_max_us
+        );
+        println!(
+            "  reuse:         {:.1}% decls ({:.1} reused / {:.1} reparsed), avg_rescan {:.1} B, fallbacks={}, lossless={}, eq_fresh={}",
+            report.decl_reuse_ratio * 100.0,
+            report.avg_reused_decls,
+            report.avg_reparsed_decls,
+            report.avg_rescan_bytes,
+            report.fallback_count,
+            report.final_lossless_verified,
+            report.final_eq_fresh_verified
+        );
+    }
+    Ok(())
+}
+
 fn load_program(
     apg_path: Option<&Path>,
     grammar_path: Option<&Path>,
@@ -540,7 +797,9 @@ fn print_help() {
             check      Validate an Atom grammar source without emitting `.apg`\n    \
             compile    Compile a `.at` grammar into a BLAKE3-verified `.apg` artifact\n    \
             parse      Parse a source file or stdin using a `.apg` or `.at` grammar\n    \
-            outline    Extract structural outline entries defined by the grammar\n\n\
+            outline    Extract structural outline entries defined by the grammar\n    \
+            test       Run declarative corpus regression tests (`corpus/*.txt`)\n    \
+            bench      Measure compile, full parse throughput, and incremental edit P95\n\n\
         OPTIONS:\n    \
             -h, --help       Print help information\n    \
             -V, --version    Print version information"

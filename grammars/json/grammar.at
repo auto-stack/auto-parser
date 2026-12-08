@@ -1,0 +1,60 @@
+grammar(name: "json", revision: 1, newline: false, sync: ["comma", "rbrace", "rbracket"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        lbrace { literal: "{" }
+        rbrace { literal: "}" }
+        lbracket { literal: "[" }
+        rbracket { literal: "]" }
+        colon { literal: ":" }
+        comma { literal: "," }
+        kw-true { literal: "true" }
+        kw-false { literal: "false" }
+        kw-null { literal: "null" }
+        string { quote: "\"", escape: true }
+        number { charset: "0-9-", cont: "0-9.eE+-" }
+    }
+
+    rules {
+        program { list { ref(of: "value") } }
+        value {
+            alt { ref(of: "object") }
+            alt { ref(of: "array") }
+            alt { tok(of: "string") }
+            alt { tok(of: "number") }
+            alt { tok(of: "kw-true") }
+            alt { tok(of: "kw-false") }
+            alt { tok(of: "kw-null") }
+        }
+        object {
+            tok(of: "lbrace")
+            opt { ref(of: "members") }
+            tok(of: "rbrace")
+        }
+        members {
+            ref(of: "pair")
+            many { ref(of: "comma-pair") }
+        }
+        comma-pair {
+            tok(of: "comma")
+            ref(of: "pair")
+        }
+        pair {
+            tok(of: "string", field: "key")
+            tok(of: "colon")
+            ref(of: "value", field: "value")
+        }
+        array {
+            tok(of: "lbracket")
+            opt { ref(of: "elements") }
+            tok(of: "rbracket")
+        }
+        elements {
+            ref(of: "value")
+            many { ref(of: "comma-elem") }
+        }
+        comma-elem {
+            tok(of: "comma")
+            ref(of: "value")
+        }
+    }
+}

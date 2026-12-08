@@ -1,0 +1,99 @@
+grammar(name: "toml", revision: 1, newline: true, sync: ["lbracket"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        comment(trivia: true) { line-comment: "#" }
+        lbracket { literal: "[" }
+        rbracket { literal: "]" }
+        lbrace { literal: "{" }
+        rbrace { literal: "}" }
+        eq { literal: "=" }
+        dot { literal: "." }
+        comma { literal: "," }
+        kw-true { literal: "true" }
+        kw-false { literal: "false" }
+        string { quote: "\"", escape: true }
+        lit-string { quote: "'", escape: false }
+        number { charset: "0-9-", cont: "0-9._eE+-" }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_-" }
+    }
+
+    rules {
+        program { list-nl { ref(of: "item") } }
+        item(recover: true) {
+            alt { ref(of: "array-table-header") }
+            alt { ref(of: "table-header") }
+            alt { ref(of: "key-value") }
+        }
+        array-table-header {
+            tok(of: "lbracket")
+            tok(of: "lbracket")
+            ref(of: "dotted-key", field: "name")
+            tok(of: "rbracket")
+            tok(of: "rbracket")
+        }
+        table-header {
+            tok(of: "lbracket")
+            ref(of: "dotted-key", field: "name")
+            tok(of: "rbracket")
+        }
+        key-value {
+            ref(of: "dotted-key", field: "key")
+            tok(of: "eq")
+            ref(of: "value", field: "value")
+        }
+        dotted-key {
+            ref(of: "key-seg")
+            many { ref(of: "dot-key-seg") }
+        }
+        dot-key-seg {
+            tok(of: "dot")
+            ref(of: "key-seg")
+        }
+        key-seg {
+            alt { tok(of: "ident") }
+            alt { tok(of: "string") }
+            alt { tok(of: "lit-string") }
+        }
+        value {
+            alt { ref(of: "array") }
+            alt { ref(of: "inline-table") }
+            alt { tok(of: "string") }
+            alt { tok(of: "lit-string") }
+            alt { tok(of: "number") }
+            alt { tok(of: "kw-true") }
+            alt { tok(of: "kw-false") }
+        }
+        array {
+            tok(of: "lbracket")
+            opt { ref(of: "array-elems") }
+            tok(of: "rbracket")
+        }
+        array-elems {
+            ref(of: "value")
+            many { ref(of: "comma-value") }
+            opt { tok(of: "comma") }
+        }
+        comma-value {
+            tok(of: "comma")
+            ref(of: "value")
+        }
+        inline-table {
+            tok(of: "lbrace")
+            opt { ref(of: "inline-pairs") }
+            tok(of: "rbrace")
+        }
+        inline-pairs {
+            ref(of: "key-value")
+            many { ref(of: "comma-pair") }
+        }
+        comma-pair {
+            tok(of: "comma")
+            ref(of: "key-value")
+        }
+    }
+
+    outline {
+        decl-rule: "item"
+        name-field: "name"
+    }
+}

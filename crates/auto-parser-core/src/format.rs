@@ -173,6 +173,164 @@ fn filtered_children(
     children
 }
 
+/// Renders a clean Tree-sitter-style structural S-expression (no byte spans or
+/// leaf text), preserving `field:` labels and `ERROR`/`MISSING` markers.
+pub fn render_structural_sexpr(
+    program: &GrammarProgram,
+    tree: &CstTree,
+    include_trivia: bool,
+) -> String {
+    enum Event {
+        Enter {
+            id: u32,
+            field: u32,
+            depth: usize,
+        },
+        Close,
+    }
+
+    let mut out = String::new();
+    let mut stack = vec![Event::Enter {
+        id: tree.root,
+        field: NO_FIELD,
+        depth: 0,
+    }];
+
+    while let Some(ev) = stack.pop() {
+        match ev {
+            Event::Close => out.push(')'),
+            Event::Enter { id, field, depth } => {
+                if depth > 0 {
+                    out.push('\n');
+                    for _ in 0..depth {
+                        out.push_str("  ");
+                    }
+                }
+                if let Some(fname) = resolve_field(program, field) {
+                    let _ = write!(&mut out, "{fname}: ");
+                }
+                let nd = tree.node(id);
+                let kind = safe_kind_name(program, nd.kind);
+                let children = filtered_children(tree, id, include_trivia);
+
+                let _ = write!(&mut out, "({kind}");
+                if nd.flags & FLAG_MISSING != 0 && nd.kind != KIND_MISSING {
+                    out.push_str(" MISSING");
+                }
+                if nd.flags & FLAG_ERROR != 0 && nd.kind != KIND_ERROR {
+                    out.push_str(" ERROR");
+                }
+                if nd.flags & FLAG_TRIVIA != 0 {
+                    out.push_str(" TRIVIA");
+                }
+
+                if children.is_empty() {
+                    out.push(')');
+                } else {
+                    stack.push(Event::Close);
+                    for &(child, cfield) in children.iter().rev() {
+                        stack.push(Event::Enter {
+                            id: child,
+                            field: cfield,
+                            depth: depth + 1,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Tokenizes a structural S-expression ignoring arbitrary whitespace and comments,
+/// returning a canonical flat token stream or an error on unbalanced delimiters.
+pub fn normalize_sexpr(raw: &str) -> Result<Vec<String>> {
+    let mut tokens = Vec::new();
+    let mut depth: usize = 0;
+    let mut chars = raw.chars().peekable();
+
+    while let Some(&ch) = chars.peek() {
+        if ch.is_ascii_whitespace() {
+            chars.next();
+            continue;
+        }
+        if ch == ';' {
+            while let Some(c) = chars.next() {
+                if c == '\n' {
+                    break;
+                }
+            }
+            continue;
+        }
+        match ch {
+            '(' => {
+                chars.next();
+                depth += 1;
+                tokens.push("(".to_string());
+            }
+            ')' => {
+                chars.next();
+                if depth == 0 {
+                    return Err(CoreError::InvalidInput(
+                        "unexpected `)` in S-expression expectation".into(),
+                    ));
+                }
+                depth -= 1;
+                tokens.push(")".to_string());
+            }
+            _ => {
+                let mut atom = String::new();
+                while let Some(&c) = chars.peek() {
+                    if c.is_ascii_whitespace() || c == '(' || c == ')' || c == ';' {
+                        break;
+                    }
+                    atom.push(c);
+                    chars.next();
+                }
+                if !atom.is_empty() {
+                    tokens.push(atom);
+                }
+            }
+        }
+    }
+    if depth != 0 {
+        return Err(CoreError::InvalidInput(
+            "unclosed `(` in S-expression expectation".into(),
+        ));
+    }
+    if tokens.is_empty() {
+        return Err(CoreError::InvalidInput(
+            "empty S-expression expectation".into(),
+        ));
+    }
+    Ok(tokens)
+}
+
+/// Returns a concise readable line-by-line diff between expected and actual S-expressions.
+pub fn format_sexpr_diff(expected: &str, actual: &str) -> String {
+    let exp_lines: Vec<&str> = expected.trim().lines().collect();
+    let act_lines: Vec<&str> = actual.trim().lines().collect();
+    let max_len = exp_lines.len().max(act_lines.len());
+    let mut out = String::new();
+    for i in 0..max_len {
+        let e = exp_lines.get(i).copied();
+        let a = act_lines.get(i).copied();
+        if e == a {
+            if let Some(line) = e {
+                let _ = writeln!(&mut out, "  {line}");
+            }
+        } else {
+            if let Some(line) = e {
+                let _ = writeln!(&mut out, "- {line}");
+            }
+            if let Some(line) = a {
+                let _ = writeln!(&mut out, "+ {line}");
+            }
+        }
+    }
+    out.trim_end().to_string()
+}
+
 fn render_sexpr(
     program: &GrammarProgram,
     tree: &CstTree,

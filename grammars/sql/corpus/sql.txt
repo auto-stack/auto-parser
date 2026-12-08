@@ -1,0 +1,319 @@
+==================
+DDL CREATE TABLE and CREATE VIEW with outline extraction
+==================
+CREATE TABLE users (id INT PRIMARY KEY, name TEXT NOT NULL);
+CREATE VIEW active_users AS SELECT id, name FROM users WHERE id >= 1;
+---
+(program
+  (stmt
+    (create-table
+      kw: (kw-create)
+      (kw-table)
+      name: (ident)
+      (lparen)
+      params: (col-defs
+        (col-def
+          name: (ident)
+          type: (sql-type
+            (kw-int))
+          (col-constraint
+            (primary-key
+              (kw-primary)
+              (kw-key))))
+        (comma-col-def
+          (comma)
+          (col-def
+            name: (ident)
+            type: (sql-type
+              (kw-text))
+            (col-constraint
+              (not-null
+                (kw-not)
+                (kw-null))))))
+      (rparen)))
+  (semi)
+  (stmt
+    (create-view
+      kw: (kw-create)
+      (kw-view)
+      name: (ident)
+      (kw-as)
+      (select-stmt
+        kw: (kw-select)
+        columns: (select-cols
+          (expr-list
+            (atom-expr
+              (qualified-ident
+                (ident)))
+            (comma-expr
+              (comma)
+              (atom-expr
+                (qualified-ident
+                  (ident))))))
+        (kw-from)
+        from: (qualified-ident
+          (ident))
+        (where-clause
+          (kw-where)
+          predicate: (gte
+            (atom-expr
+              (qualified-ident
+                (ident)))
+            (gte)
+            (atom-expr
+              (number)))))))
+  (semi))
+=== outline
+users(id INT PRIMARY KEY, name TEXT NOT NULL)
+active_users
+
+==================
+SELECT with WHERE Pratt precedence and ORDER BY
+==================
+SELECT id, price + tax * 2 FROM orders WHERE total >= 100 AND (vip = TRUE OR age > 18) ORDER BY id DESC;
+---
+(program
+  (stmt
+    (select-stmt
+      kw: (kw-select)
+      columns: (select-cols
+        (expr-list
+          (atom-expr
+            (qualified-ident
+              (ident)))
+          (comma-expr
+            (comma)
+            (plus
+              (atom-expr
+                (qualified-ident
+                  (ident)))
+              (plus)
+              (star
+                (atom-expr
+                  (qualified-ident
+                    (ident)))
+                (star)
+                (atom-expr
+                  (number)))))))
+      (kw-from)
+      from: (qualified-ident
+        (ident))
+      (where-clause
+        (kw-where)
+        predicate: (kw-and
+          (gte
+            (atom-expr
+              (qualified-ident
+                (ident)))
+            (gte)
+            (atom-expr
+              (number)))
+          (kw-and)
+          (atom-expr
+            (lparen)
+            (kw-or
+              (eq
+                (atom-expr
+                  (qualified-ident
+                    (ident)))
+                (eq)
+                (atom-expr
+                  (kw-true)))
+              (kw-or)
+              (gt
+                (atom-expr
+                  (qualified-ident
+                    (ident)))
+                (gt)
+                (atom-expr
+                  (number))))
+            (rparen))))
+      (order-clause
+        (kw-order)
+        (kw-by)
+        (order-item
+          (qualified-ident
+            (ident))
+          (sort-dir
+            (kw-desc))))))
+  (semi))
+
+==================
+INSERT and UPDATE statements
+==================
+INSERT INTO users (id, name) VALUES (1, 'alice');
+UPDATE users SET name = 'bob' WHERE id = 1;
+---
+(program
+  (stmt
+    (insert-stmt
+      kw: (kw-insert)
+      (kw-into)
+      table: (ident)
+      (lparen)
+      (ident-list
+        (ident)
+        (comma-ident
+          (comma)
+          (ident)))
+      (rparen)
+      (kw-values)
+      (lparen)
+      (expr-list
+        (atom-expr
+          (number))
+        (comma-expr
+          (comma)
+          (atom-expr
+            (string))))
+      (rparen)))
+  (semi)
+  (stmt
+    (update-stmt
+      kw: (kw-update)
+      table: (ident)
+      (kw-set)
+      (assign-list
+        (assign
+          column: (ident)
+          (eq)
+          value: (atom-expr
+            (string))))
+      (where-clause
+        (kw-where)
+        predicate: (eq
+          (atom-expr
+            (qualified-ident
+              (ident)))
+          (eq)
+          (atom-expr
+            (number))))))
+  (semi))
+
+==================
+Syntax error recovery preserves surviving CREATE TABLE outline
+==================
+SELECT FROM ;
+CREATE TABLE survived (id INT PRIMARY KEY);
+---
+=== expect-error
+(program
+  (stmt ERROR
+    (MISSING)
+    (kw-select)
+    (kw-from))
+  (semi)
+  (stmt
+    (create-table
+      kw: (kw-create)
+      (kw-table)
+      name: (ident)
+      (lparen)
+      params: (col-defs
+        (col-def
+          name: (ident)
+          type: (sql-type
+            (kw-int))
+          (col-constraint
+            (primary-key
+              (kw-primary)
+              (kw-key)))))
+      (rparen)))
+  (semi))
+=== outline
+survived(id INT PRIMARY KEY)
+
+==================
+Incremental edit in multi-statement SQL
+==================
+SELECT id FROM users WHERE score = 10;
+UPDATE users SET name = 'ok' WHERE id = 1;
+---
+(program
+  (stmt
+    (select-stmt
+      kw: (kw-select)
+      columns: (select-cols
+        (expr-list
+          (atom-expr
+            (qualified-ident
+              (ident)))))
+      (kw-from)
+      from: (qualified-ident
+        (ident))
+      (where-clause
+        (kw-where)
+        predicate: (eq
+          (atom-expr
+            (qualified-ident
+              (ident)))
+          (eq)
+          (atom-expr
+            (number))))))
+  (semi)
+  (stmt
+    (update-stmt
+      kw: (kw-update)
+      table: (ident)
+      (kw-set)
+      (assign-list
+        (assign
+          column: (ident)
+          (eq)
+          value: (atom-expr
+            (string))))
+      (where-clause
+        (kw-where)
+        predicate: (eq
+          (atom-expr
+            (qualified-ident
+              (ident)))
+          (eq)
+          (atom-expr
+            (number))))))
+  (semi))
+=== edit 35:37=99
+=== after
+(program
+  (stmt
+    (select-stmt
+      kw: (kw-select)
+      columns: (select-cols
+        (expr-list
+          (atom-expr
+            (qualified-ident
+              (ident)))))
+      (kw-from)
+      from: (qualified-ident
+        (ident))
+      (where-clause
+        (kw-where)
+        predicate: (eq
+          (atom-expr
+            (qualified-ident
+              (ident)))
+          (eq)
+          (atom-expr
+            (number))))))
+  (semi)
+  (stmt
+    (update-stmt
+      kw: (kw-update)
+      table: (ident)
+      (kw-set)
+      (assign-list
+        (assign
+          column: (ident)
+          (eq)
+          value: (atom-expr
+            (string))))
+      (where-clause
+        (kw-where)
+        predicate: (eq
+          (atom-expr
+            (qualified-ident
+              (ident)))
+          (eq)
+          (atom-expr
+            (number))))))
+  (semi))

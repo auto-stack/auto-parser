@@ -1,0 +1,187 @@
+==================
+Nested object and array with escapes and scientific numbers
+==================
+{"name": "auto\"parser", "n": -1.5e+2, "flags": [true, false, null]}
+---
+(program
+  (value
+    (object
+      (lbrace)
+      (members
+        (pair
+          key: (string)
+          (colon)
+          value: (value
+            (string)))
+        (comma-pair
+          (comma)
+          (pair
+            key: (string)
+            (colon)
+            value: (value
+              (number))))
+        (comma-pair
+          (comma)
+          (pair
+            key: (string)
+            (colon)
+            value: (value
+              (array
+                (lbracket)
+                (elements
+                  (value
+                    (kw-true))
+                  (comma-elem
+                    (comma)
+                    (value
+                      (kw-false)))
+                  (comma-elem
+                    (comma)
+                    (value
+                      (kw-null))))
+                (rbracket))))))
+      (rbrace))))
+
+==================
+Empty containers
+==================
+{"obj": {}, "arr": []}
+---
+(program
+  (value
+    (object
+      (lbrace)
+      (members
+        (pair
+          key: (string)
+          (colon)
+          value: (value
+            (object
+              (lbrace)
+              (rbrace))))
+        (comma-pair
+          (comma)
+          (pair
+            key: (string)
+            (colon)
+            value: (value
+              (array
+                (lbracket)
+                (rbracket))))))
+      (rbrace))))
+
+==================
+Missing comma recovery in object
+==================
+{"a": 1 "b": 2}
+---
+=== expect-error
+(program
+  (lbrace ERROR)
+  (string ERROR)
+  (colon ERROR)
+  (number ERROR)
+  (string ERROR)
+  (colon ERROR)
+  (number ERROR)
+  (rbrace ERROR))
+
+==================
+Unclosed brace recovery in nested object
+==================
+{"outer": {"inner": 1, "next": [1, 2]}
+---
+=== expect-error
+(program
+  (lbrace ERROR)
+  (string ERROR)
+  (colon ERROR)
+  (lbrace ERROR)
+  (string ERROR)
+  (colon ERROR)
+  (number ERROR)
+  (comma ERROR)
+  (string ERROR)
+  (colon ERROR)
+  (lbracket ERROR)
+  (number ERROR)
+  (comma ERROR)
+  (number ERROR)
+  (rbracket ERROR)
+  (rbrace ERROR))
+
+==================
+Incremental scalar edit inside nested object
+==================
+{"first": {"x": 10}, "second": {"y": 20}}
+---
+(program
+  (value
+    (object
+      (lbrace)
+      (members
+        (pair
+          key: (string)
+          (colon)
+          value: (value
+            (object
+              (lbrace)
+              (members
+                (pair
+                  key: (string)
+                  (colon)
+                  value: (value
+                    (number))))
+              (rbrace))))
+        (comma-pair
+          (comma)
+          (pair
+            key: (string)
+            (colon)
+            value: (value
+              (object
+                (lbrace)
+                (members
+                  (pair
+                    key: (string)
+                    (colon)
+                    value: (value
+                      (number))))
+                (rbrace))))))
+      (rbrace))))
+=== edit 16:18=99
+=== after
+(program
+  (value
+    (object
+      (lbrace)
+      (members
+        (pair
+          key: (string)
+          (colon)
+          value: (value
+            (object
+              (lbrace)
+              (members
+                (pair
+                  key: (string)
+                  (colon)
+                  value: (value
+                    (number))))
+              (rbrace))))
+        (comma-pair
+          (comma)
+          (pair
+            key: (string)
+            (colon)
+            value: (value
+              (object
+                (lbrace)
+                (members
+                  (pair
+                    key: (string)
+                    (colon)
+                    value: (value
+                      (number))))
+                (rbrace))))))
+      (rbrace))))
