@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-006
-status: drafting
+status: executing
 feature_name: Schema 表达力扩展与上游运行时边界消化
 author: [Antigravity]
 created_at: 2026-12-08
 updated_at: 2026-12-08
 plan_revision: 1
-current_step: 0
+current_step: 1
 total_steps: 5
 depends_on: [PLAN-002, PLAN-003]
 ---
@@ -43,3 +43,4 @@ depends_on: [PLAN-002, PLAN-003]
 ## 4. 复审记录
 
 - 2026-12-08 · stage: draft · PLAN-006 r1 · 基于 `PLAN-002` 审计报告随 Phase 2 启动创建，待 `PLAN-005` 完成后评估协同实施。
+- 2026-12-09 · stage: executing · PLAN-006 r1 · `PLAN-005` 已完成归档，启动跨仓协同（`auto-lang` `plan-1310-dev` + `auto-parser` `plan-006-dev`）。
