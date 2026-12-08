@@ -1,0 +1,9 @@
+/target/
+**/*.rs.bk
+*.apg
+*.apepkg
+*.pdb
+*.obj
+.DS_Store
+Thumbs.db
+docs/plans/attachments/
