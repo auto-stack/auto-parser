@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-007
-status: executing
+status: archived
 feature_name: 层级化树状 Outline、主流示范语言库与多语言打包流水线
 author: [Antigravity]
 created_at: 2026-12-09
 updated_at: 2026-12-09
 plan_revision: 1
-current_step: 1
+current_step: 5
 total_steps: 5
 depends_on: [PLAN-003, PLAN-004, PLAN-005, PLAN-006]
 ---
@@ -38,11 +38,16 @@ depends_on: [PLAN-003, PLAN-004, PLAN-005, PLAN-006]
 
 ## 3. 任务清单
 
-- [ ] T-01 新增 `outline.rs`（`outline.at` / `OUT1` / CST 嵌套 + `section` 折树）与 `.apg` `FLAG_HAS_OUTLINE`
-- [ ] T-02 扩展 `corpus.rs`（`=== outline-tree` + 增量等价）、`pack.rs`（`OUT1` 嵌入、`pack-all`、`verify-dist`）与 CLI 入口
-- [ ] T-03 新增 `grammars/{yaml,tsmini,css,html}` 示范语言包及 `autodown`/`toml` 的 `outline.at`
-- [ ] T-04 编写 `plan007_outline_grammars_and_dist.rs`，完成全量验证、独立复审与归档
+- [x] T-01 新增 `outline.rs`（`outline.at` / `OUT1` / CST 嵌套 + `section` 折树）与 `.apg` `FLAG_HAS_OUTLINE`
+- [x] T-02 扩展 `corpus.rs`（`=== outline-tree` + 增量等价）、`pack.rs`（`OUT1` 嵌入、`pack-all`、`verify-dist`）与 CLI 入口
+- [x] T-03 新增 `grammars/{yaml,tsmini,css,html}` 示范语言包及 `autodown`/`toml` 的 `outline.at`
+- [x] T-04 编写 `plan007_outline_grammars_and_dist.rs`，完成全量验证、独立复审与归档
 
 ## 4. 复审记录
 
 - 2026-12-09 · stage: executing · PLAN-007 r1 · 承接 Phase 2 收口后的编辑器深度查询、多语言库与批打包需求立项，在独立 worktree (`plan-007-dev`) 启动实施。
+- 2026-12-09 · stage: archived · commit: c4af83d · 独立复审与全量验证通过：
+  - `cargo check --workspace --all-targets --offline -j 4`：`auto-parser-core` 与 `auto-parser-cli` 零警告（`auto-lang` 未做任何修改）；
+  - `cargo test --workspace --offline -j 4`：53/53 全部通过（`auto-parser-core` 21 单元测试 + `plan001`..`plan007` 32 集成测试）；
+  - `auto-parser test grammars`：9 套语言包（`autodown` / `css` / `html` / `json` / `pymini` / `sql` / `toml` / `tsmini` / `yaml`）28/28 用例全部通过；
+  - `auto-parser pack-all grammars` + `verify-dist`：9 个 `.apepkg` + `manifest.json` (`auto-parser.dist/v1`) 全量签名/BLAKE3/SHA-256 校验通过，1 字节篡改被可靠拦截；`html` `<style>`/`<script>` 混合注入在父 HTML 局部编辑后达成 100% `Rc` 子树复用（`reused_children=2`, `reparsed_children=0`）。

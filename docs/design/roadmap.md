@@ -56,7 +56,7 @@
 
 ## Phase 2.5：深度查询、主流语言库与真实宿主闭环（进行中）
 
-1. **[PLAN-007 · 层级化树状 Outline、主流示范语言库与多语言打包流水线](../plans/007-hierarchical-outline-grammars-and-pack-all.md)**（执行中）
+1. ✅ **[PLAN-007 · 层级化树状 Outline、主流示范语言库与多语言打包流水线](../plans/archived/007-hierarchical-outline-grammars-and-pack-all.md)**（已交付并归档）
    - 新增声明式 `outline.at`（`OUT1`）支持 CST 嵌套自动建树与 `section` 按级折树，扩充 `corpus.rs` (`=== outline-tree`) 与 `auto-parser outline --tree`；
    - 新增 `grammars/{yaml,tsmini,css,html}`（`<style>`/`<script>` 非围栏式混合注入）及 `autodown`/`toml` 的 `outline.at`；
    - 新增 `auto-parser pack-all` 与 `verify-dist` 多语言 `.apepkg` + `manifest.json` 批量打包与完整性校验流水线。
