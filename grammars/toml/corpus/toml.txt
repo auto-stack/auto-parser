@@ -288,3 +288,28 @@ property: "port"
 number: "8080"
 === folds
 2..4 region
+
+==================
+Multiline basic and literal strings (Schema v2)
+==================
+bio = """line1
+line2"""
+raw = '''c:\path\'''
+---
+(program
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (ml-string))))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (ml-lit-string)))))

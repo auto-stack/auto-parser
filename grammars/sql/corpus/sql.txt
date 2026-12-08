@@ -369,3 +369,53 @@ type: "TEXT"
 === folds
 1..2 comment
 4..7 region
+
+==================
+Mixed-case keywords and dollar-quoted string (Schema v2)
+==================
+sElEcT id, $$hello
+world$$ fRoM users wHeRe active = tRuE aNd role != NuLl oRdEr By id dEsC;
+---
+(program
+  (stmt
+    (select-stmt
+      kw: (kw-select)
+      columns: (select-cols
+        (expr-list
+          (atom-expr
+            (qualified-ident
+              (ident)))
+          (comma-expr
+            (comma)
+            (atom-expr
+              (dollar-str)))))
+      (kw-from)
+      from: (qualified-ident
+        (ident))
+      (where-clause
+        (kw-where)
+        predicate: (kw-and
+          (eq
+            (atom-expr
+              (qualified-ident
+                (ident)))
+            (eq)
+            (atom-expr
+              (kw-true)))
+          (kw-and)
+          (neq
+            (atom-expr
+              (qualified-ident
+                (ident)))
+            (neq)
+            (atom-expr
+              (kw-null)))))
+      (order-clause
+        (kw-order)
+        (kw-by)
+        (order-item
+          (qualified-ident
+            (ident))
+          (sort-dir
+            (kw-desc))))))
+  (semi))

@@ -1,0 +1,7 @@
+folds(version: 1) {
+    token(of: "comment", kind: "comment")
+    rule(of: "def-stmt", kind: "region", min-lines: 2)
+    rule(of: "if-stmt", kind: "region", min-lines: 2)
+    rule(of: "while-stmt", kind: "region", min-lines: 2)
+    rule(of: "for-stmt", kind: "region", min-lines: 2)
+}

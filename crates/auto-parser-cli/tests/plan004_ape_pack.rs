@@ -503,8 +503,8 @@ fn p004_v04_hot_reload_upgrade_without_recompiling() {
     // Modify grammar.at + highlights.at + pack.at for v0.2.0 and hot-reload into same store
     let g_src = fs::read_to_string(sql_dir.join("grammar.at")).unwrap();
     let g_v2 = g_src.replace(
-        "kw-select { literal: \"SELECT\" }",
-        "kw-select { literal: \"SELECT\" }\n        kw-fetch { literal: \"FETCH\" }",
+        "kw-select { literal: \"SELECT\", ignore-case: true }",
+        "kw-select { literal: \"SELECT\", ignore-case: true }\n        kw-fetch { literal: \"FETCH\", ignore-case: true }",
     );
     fs::write(sql_dir.join("grammar.at"), g_v2).unwrap();
 

@@ -11,6 +11,8 @@ grammar(name: "toml", revision: 1, newline: true, sync: ["lbracket"]) {
         comma { literal: "," }
         kw-true { literal: "true" }
         kw-false { literal: "false" }
+        ml-string { delim: "\"\"\"", escape: true }
+        ml-lit-string { delim: "'''", escape: false }
         string { quote: "\"", escape: true }
         lit-string { quote: "'", escape: false }
         number { charset: "0-9-", cont: "0-9._eE+-" }
@@ -57,6 +59,8 @@ grammar(name: "toml", revision: 1, newline: true, sync: ["lbracket"]) {
         value {
             alt { ref(of: "array") }
             alt { ref(of: "inline-table") }
+            alt { tok(of: "ml-string") }
+            alt { tok(of: "ml-lit-string") }
             alt { tok(of: "string") }
             alt { tok(of: "lit-string") }
             alt { tok(of: "number") }

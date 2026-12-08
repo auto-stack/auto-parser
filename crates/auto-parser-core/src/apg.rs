@@ -4,7 +4,8 @@ use std::path::Path;
 use ace_syntax_runtime::program::GrammarProgram;
 use ace_syntax_runtime::program_codec::{decode_program, encode_canonical, LoadBudget};
 use ace_syntax_runtime::{
-    GRAMMAR_SCHEMA_VERSION_STR, PARSER_ABI_VERSION, RUNTIME_VERSION, SCANNER_ABI_VERSION,
+    GRAMMAR_SCHEMA_VERSION_STR, GRAMMAR_SCHEMA_VERSION_V2_STR, PARSER_ABI_VERSION,
+    PARSER_ABI_VERSION_V4, RUNTIME_VERSION, SCANNER_ABI_VERSION, SCANNER_ABI_VERSION_V3,
 };
 use serde::Serialize;
 
@@ -34,14 +35,38 @@ pub struct AbiVersions {
 }
 
 impl AbiVersions {
-    /// Returns the active ABI versions compiled into `ace-syntax-runtime`.
-    pub fn current() -> Self {
+    /// Returns Schema v1 ABI pins (`grammar-schema/1`).
+    pub fn v1() -> Self {
         Self {
             schema_version: GRAMMAR_SCHEMA_VERSION_STR.to_string(),
             runtime_version: RUNTIME_VERSION.to_string(),
             scanner_abi_version: SCANNER_ABI_VERSION.to_string(),
             parser_abi_version: PARSER_ABI_VERSION.to_string(),
         }
+    }
+
+    /// Returns Schema v2 ABI pins (`grammar-schema/2`, `scanner/3`, `parser/4`).
+    pub fn v2() -> Self {
+        Self {
+            schema_version: GRAMMAR_SCHEMA_VERSION_V2_STR.to_string(),
+            runtime_version: RUNTIME_VERSION.to_string(),
+            scanner_abi_version: SCANNER_ABI_VERSION_V3.to_string(),
+            parser_abi_version: PARSER_ABI_VERSION_V4.to_string(),
+        }
+    }
+
+    /// Selects the required ABI pins for a compiled `GrammarProgram`.
+    pub fn for_program(program: &GrammarProgram) -> Self {
+        if program.uses_v2_extensions() {
+            Self::v2()
+        } else {
+            Self::v1()
+        }
+    }
+
+    /// Returns the baseline v1 ABI versions compiled into `ace-syntax-runtime`.
+    pub fn current() -> Self {
+        Self::v1()
     }
 
     fn verify_against(&self, expected: &Self) -> Result<()> {
@@ -108,12 +133,13 @@ impl ApgArtifact {
         if fold_payload.is_some() {
             flags |= FLAG_HAS_FOLD;
         }
+        let abi = AbiVersions::for_program(&program);
         let header = ApgHeader {
             container_version: APG_CONTAINER_VERSION,
             flags,
             grammar_name: program.name.clone(),
             profile,
-            abi: AbiVersions::current(),
+            abi,
             grammar_id: program.grammar_id().as_str().to_string(),
         };
         Self {
@@ -188,13 +214,17 @@ impl ApgArtifact {
     }
 
     /// Decodes a `.apg` buffer, verifying magic, container version, BLAKE3
-    /// integrity, active ABI versions, and `GrammarProgram` references.
+    /// integrity, active v1/v2 ABI versions, and `GrammarProgram` references.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
-        Self::decode_with_expected_abi(bytes, &AbiVersions::current())
+        Self::decode_inner(bytes, None)
     }
 
     /// Decodes a `.apg` buffer against an explicit expected `AbiVersions`.
     pub fn decode_with_expected_abi(bytes: &[u8], expected_abi: &AbiVersions) -> Result<Self> {
+        Self::decode_inner(bytes, Some(expected_abi))
+    }
+
+    fn decode_inner(bytes: &[u8], expected_override: Option<&AbiVersions>) -> Result<Self> {
         let min_len = 4 + 2 + 2 + APG_CHECKSUM_LEN;
         if bytes.len() < min_len {
             return Err(CoreError::InvalidContainer(format!(
@@ -263,10 +293,18 @@ impl ApgArtifact {
             scanner_abi_version,
             parser_abi_version,
         };
+        let auto_expected = if abi.schema_version == GRAMMAR_SCHEMA_VERSION_V2_STR {
+            AbiVersions::v2()
+        } else {
+            AbiVersions::v1()
+        };
+        let expected_abi = expected_override.unwrap_or(&auto_expected);
         abi.verify_against(expected_abi)?;
 
         let program = decode_program(program_bytes, LoadBudget::FromWire)?;
         program.validate_references()?;
+        let required_abi = AbiVersions::for_program(&program);
+        abi.verify_against(&required_abi)?;
         if program.grammar_id().as_str() != grammar_id {
             return Err(CoreError::InvalidContainer(format!(
                 "grammar_id mismatch: header `{grammar_id}` != decoded `{}`",

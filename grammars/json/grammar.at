@@ -34,11 +34,11 @@ grammar(name: "json", revision: 1, newline: false, sync: ["comma", "rbrace", "rb
             ref(of: "pair")
             many { ref(of: "comma-pair") }
         }
-        comma-pair {
+        comma-pair(reuse: true) {
             tok(of: "comma")
             ref(of: "pair")
         }
-        pair {
+        pair(reuse: true) {
             tok(of: "string", field: "key")
             tok(of: "colon")
             ref(of: "value", field: "value")
@@ -52,7 +52,7 @@ grammar(name: "json", revision: 1, newline: false, sync: ["comma", "rbrace", "rb
             ref(of: "value")
             many { ref(of: "comma-elem") }
         }
-        comma-elem {
+        comma-elem(reuse: true) {
             tok(of: "comma")
             ref(of: "value")
         }

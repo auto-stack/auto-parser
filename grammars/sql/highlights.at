@@ -1,6 +1,7 @@
 highlights(version: 1) {
     token(of: "line-comment", capture: "comment")
     token(of: "block-comment", capture: "comment")
+    token(of: "dollar-str", capture: "string")
     token(of: "string", capture: "string")
     token(of: "number", capture: "number")
     token(of: "ident", capture: "variable")

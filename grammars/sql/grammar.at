@@ -3,33 +3,33 @@ grammar(name: "sql", revision: 1, newline: false, stmt-end: ["semi"], sync: ["se
         ws(trivia: true) { charset: " \t\r\n" }
         line-comment(trivia: true) { line-comment: "--" }
         block-comment(trivia: true) { block-comment: "/*", close: "*/", nested: false }
-        kw-create { literal: "CREATE" }
-        kw-table { literal: "TABLE" }
-        kw-view { literal: "VIEW" }
-        kw-as { literal: "AS" }
-        kw-select { literal: "SELECT" }
-        kw-from { literal: "FROM" }
-        kw-where { literal: "WHERE" }
-        kw-order { literal: "ORDER" }
-        kw-by { literal: "BY" }
-        kw-asc { literal: "ASC" }
-        kw-desc { literal: "DESC" }
-        kw-insert { literal: "INSERT" }
-        kw-into { literal: "INTO" }
-        kw-values { literal: "VALUES" }
-        kw-update { literal: "UPDATE" }
-        kw-set { literal: "SET" }
-        kw-and { literal: "AND" }
-        kw-or { literal: "OR" }
-        kw-not { literal: "NOT" }
-        kw-null { literal: "NULL" }
-        kw-true { literal: "TRUE" }
-        kw-false { literal: "FALSE" }
-        kw-primary { literal: "PRIMARY" }
-        kw-key { literal: "KEY" }
-        kw-int { literal: "INT" }
-        kw-text { literal: "TEXT" }
-        kw-bool { literal: "BOOL" }
+        kw-create { literal: "CREATE", ignore-case: true }
+        kw-table { literal: "TABLE", ignore-case: true }
+        kw-view { literal: "VIEW", ignore-case: true }
+        kw-as { literal: "AS", ignore-case: true }
+        kw-select { literal: "SELECT", ignore-case: true }
+        kw-from { literal: "FROM", ignore-case: true }
+        kw-where { literal: "WHERE", ignore-case: true }
+        kw-order { literal: "ORDER", ignore-case: true }
+        kw-by { literal: "BY", ignore-case: true }
+        kw-asc { literal: "ASC", ignore-case: true }
+        kw-desc { literal: "DESC", ignore-case: true }
+        kw-insert { literal: "INSERT", ignore-case: true }
+        kw-into { literal: "INTO", ignore-case: true }
+        kw-values { literal: "VALUES", ignore-case: true }
+        kw-update { literal: "UPDATE", ignore-case: true }
+        kw-set { literal: "SET", ignore-case: true }
+        kw-and { literal: "AND", ignore-case: true }
+        kw-or { literal: "OR", ignore-case: true }
+        kw-not { literal: "NOT", ignore-case: true }
+        kw-null { literal: "NULL", ignore-case: true }
+        kw-true { literal: "TRUE", ignore-case: true }
+        kw-false { literal: "FALSE", ignore-case: true }
+        kw-primary { literal: "PRIMARY", ignore-case: true }
+        kw-key { literal: "KEY", ignore-case: true }
+        kw-int { literal: "INT", ignore-case: true }
+        kw-text { literal: "TEXT", ignore-case: true }
+        kw-bool { literal: "BOOL", ignore-case: true }
         lte { literal: "<=" }
         gte { literal: ">=" }
         neq { literal: "!=" }
@@ -45,6 +45,7 @@ grammar(name: "sql", revision: 1, newline: false, stmt-end: ["semi"], sync: ["se
         comma { literal: "," }
         dot { literal: "." }
         semi { literal: ";" }
+        dollar-str { delim: "$$", escape: false }
         string { quote: "'", escape: true }
         number { charset: "0-9", cont: "0-9." }
         ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_" }
@@ -196,6 +197,7 @@ grammar(name: "sql", revision: 1, newline: false, stmt-end: ["semi"], sync: ["se
         }
         atom-expr {
             alt { tok(of: "number") }
+            alt { tok(of: "dollar-str") }
             alt { tok(of: "string") }
             alt { tok(of: "kw-true") }
             alt { tok(of: "kw-false") }

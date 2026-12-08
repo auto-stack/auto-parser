@@ -1,0 +1,216 @@
+grammar(name: "pymini", revision: 1, newline: false, sync: ["nl"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r" }
+        comment(trivia: true) { line-comment: "#" }
+        nl { literal: "\n" }
+        indent { synthetic: "indent" }
+        dedent { synthetic: "dedent" }
+        kw-def { literal: "def" }
+        kw-if { literal: "if" }
+        kw-elif { literal: "elif" }
+        kw-else { literal: "else" }
+        kw-while { literal: "while" }
+        kw-for { literal: "for" }
+        kw-in { literal: "in" }
+        kw-return { literal: "return" }
+        kw-pass { literal: "pass" }
+        kw-and { literal: "and" }
+        kw-or { literal: "or" }
+        kw-not { literal: "not" }
+        kw-true { literal: "True" }
+        kw-false { literal: "False" }
+        kw-none { literal: "None" }
+        eq-eq { literal: "==" }
+        neq { literal: "!=" }
+        lte { literal: "<=" }
+        gte { literal: ">=" }
+        eq { literal: "=" }
+        lt { literal: "<" }
+        gt { literal: ">" }
+        plus { literal: "+" }
+        minus { literal: "-" }
+        star { literal: "*" }
+        slash { literal: "/" }
+        lparen { literal: "(" }
+        rparen { literal: ")" }
+        lbracket { literal: "[" }
+        rbracket { literal: "]" }
+        comma { literal: "," }
+        colon { literal: ":" }
+        ml-string { delim: "\"\"\"", escape: true }
+        string { quote: "\"", escape: true }
+        s-string { quote: "'", escape: true }
+        number { charset: "0-9", cont: "0-9." }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_" }
+    }
+
+    indent {
+        newline: "nl"
+        indent: "indent"
+        dedent: "dedent"
+        ws: "ws"
+        comment: "comment"
+        tab-width: 4
+    }
+
+    rules {
+        program { many { ref(of: "stmt") } }
+        stmt(recover: true) {
+            alt { ref(of: "def-stmt") }
+            alt { ref(of: "if-stmt") }
+            alt { ref(of: "while-stmt") }
+            alt { ref(of: "for-stmt") }
+            alt { ref(of: "return-stmt") }
+            alt { ref(of: "pass-stmt") }
+            alt { ref(of: "assign-stmt") }
+            alt { ref(of: "expr-stmt") }
+        }
+        def-stmt {
+            tok(of: "kw-def", field: "kw")
+            tok(of: "ident", field: "name")
+            tok(of: "lparen")
+            opt { ref(of: "param-list", field: "params") }
+            tok(of: "rparen")
+            tok(of: "colon")
+            ref(of: "block", field: "body")
+        }
+        param-list {
+            tok(of: "ident")
+            many { ref(of: "comma-param") }
+        }
+        comma-param {
+            tok(of: "comma")
+            tok(of: "ident")
+        }
+        block {
+            tok(of: "nl")
+            tok(of: "indent")
+            ref(of: "stmt")
+            many { ref(of: "stmt") }
+            tok(of: "dedent")
+        }
+        if-stmt {
+            tok(of: "kw-if")
+            pratt(of: "expr", field: "cond")
+            tok(of: "colon")
+            ref(of: "block", field: "then")
+            many { ref(of: "elif-clause") }
+            opt { ref(of: "else-clause") }
+        }
+        elif-clause {
+            tok(of: "kw-elif")
+            pratt(of: "expr", field: "cond")
+            tok(of: "colon")
+            ref(of: "block", field: "body")
+        }
+        else-clause {
+            tok(of: "kw-else")
+            tok(of: "colon")
+            ref(of: "block", field: "body")
+        }
+        while-stmt {
+            tok(of: "kw-while")
+            pratt(of: "expr", field: "cond")
+            tok(of: "colon")
+            ref(of: "block", field: "body")
+        }
+        for-stmt {
+            tok(of: "kw-for")
+            tok(of: "ident", field: "var")
+            tok(of: "kw-in")
+            pratt(of: "expr", field: "iter")
+            tok(of: "colon")
+            ref(of: "block", field: "body")
+        }
+        return-stmt {
+            tok(of: "kw-return")
+            opt { pratt(of: "expr") }
+            tok(of: "nl")
+        }
+        pass-stmt {
+            tok(of: "kw-pass")
+            tok(of: "nl")
+        }
+        assign-stmt {
+            tok(of: "ident", field: "target")
+            tok(of: "eq")
+            pratt(of: "expr", field: "value")
+            tok(of: "nl")
+        }
+        expr-stmt {
+            pratt(of: "expr")
+            tok(of: "nl")
+        }
+        atom-expr {
+            alt { tok(of: "number") }
+            alt { tok(of: "ml-string") }
+            alt { tok(of: "string") }
+            alt { tok(of: "s-string") }
+            alt { tok(of: "kw-true") }
+            alt { tok(of: "kw-false") }
+            alt { tok(of: "kw-none") }
+            alt { ref(of: "not-expr") }
+            alt { ref(of: "neg-expr") }
+            alt { ref(of: "list-lit") }
+            alt { ref(of: "call-or-var") }
+            alt {
+                tok(of: "lparen")
+                pratt(of: "expr")
+                tok(of: "rparen")
+            }
+        }
+        not-expr {
+            tok(of: "kw-not")
+            ref(of: "atom-expr")
+        }
+        neg-expr {
+            tok(of: "minus")
+            ref(of: "atom-expr")
+        }
+        list-lit {
+            tok(of: "lbracket")
+            opt { ref(of: "arg-list") }
+            tok(of: "rbracket")
+        }
+        call-or-var {
+            tok(of: "ident")
+            opt { ref(of: "call-args") }
+        }
+        call-args {
+            tok(of: "lparen")
+            opt { ref(of: "arg-list") }
+            tok(of: "rparen")
+        }
+        arg-list {
+            pratt(of: "expr")
+            many { ref(of: "comma-arg") }
+        }
+        comma-arg {
+            tok(of: "comma")
+            pratt(of: "expr")
+        }
+    }
+
+    pratt(expr) {
+        primary: "atom-expr"
+        op(binding: 1, assoc: "left") { of: "or" }
+        op(binding: 2, assoc: "left") { of: "and" }
+        op(binding: 3, assoc: "left") { of: "==" }
+        op(binding: 3, assoc: "left") { of: "!=" }
+        op(binding: 3, assoc: "left") { of: "<" }
+        op(binding: 3, assoc: "left") { of: ">" }
+        op(binding: 3, assoc: "left") { of: "<=" }
+        op(binding: 3, assoc: "left") { of: ">=" }
+        op(binding: 4, assoc: "left") { of: "+" }
+        op(binding: 4, assoc: "left") { of: "-" }
+        op(binding: 5, assoc: "left") { of: "*" }
+        op(binding: 5, assoc: "left") { of: "/" }
+        group: ["(", ")"]
+    }
+
+    outline {
+        decl-rule: "stmt"
+        name-field: "name"
+        params-field: "params"
+    }
+}

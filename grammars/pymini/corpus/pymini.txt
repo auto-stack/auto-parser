@@ -1,0 +1,180 @@
+==================
+Function definition with nested if/elif/else and blank/comment lines
+==================
+# module doc
+
+def classify(n):
+    # check sign
+    if n > 0:
+        return 1
+    elif n == 0:
+
+        return 0
+    else:
+        return -1
+
+x = classify(5)
+---
+(program
+  (stmt
+    (def-stmt
+      kw: (kw-def)
+      name: (ident)
+      (lparen)
+      params: (param-list
+        (ident))
+      (rparen)
+      (colon)
+      body: (block
+        (nl)
+        (indent)
+        (stmt
+          (if-stmt
+            (kw-if)
+            cond: (gt
+              (atom-expr
+                (call-or-var
+                  (ident)))
+              (gt)
+              (atom-expr
+                (number)))
+            (colon)
+            then: (block
+              (nl)
+              (indent)
+              (stmt
+                (return-stmt
+                  (kw-return)
+                  (atom-expr
+                    (number))
+                  (nl)))
+              (dedent))
+            (elif-clause
+              (kw-elif)
+              cond: (eq-eq
+                (atom-expr
+                  (call-or-var
+                    (ident)))
+                (eq-eq)
+                (atom-expr
+                  (number)))
+              (colon)
+              body: (block
+                (nl)
+                (indent)
+                (stmt
+                  (return-stmt
+                    (kw-return)
+                    (atom-expr
+                      (number))
+                    (nl)))
+                (dedent)))
+            (else-clause
+              (kw-else)
+              (colon)
+              body: (block
+                (nl)
+                (indent)
+                (stmt
+                  (return-stmt
+                    (kw-return)
+                    (atom-expr
+                      (neg-expr
+                        (minus)
+                        (atom-expr
+                          (number))))
+                    (nl)))
+                (dedent)))))
+        (dedent))))
+  (stmt
+    (assign-stmt
+      target: (ident)
+      (eq)
+      value: (atom-expr
+        (call-or-var
+          (ident)
+          (call-args
+            (lparen)
+            (arg-list
+              (atom-expr
+                (number)))
+            (rparen))))
+      (nl))))
+=== outline
+classify(n)
+
+==================
+Loops without trailing newline, highlights, folds, and outline
+==================
+def accumulate(items):
+    total = 0
+    for item in items:
+        total = total + item
+    return total
+---
+(program
+  (stmt
+    (def-stmt
+      kw: (kw-def)
+      name: (ident)
+      (lparen)
+      params: (param-list
+        (ident))
+      (rparen)
+      (colon)
+      body: (block
+        (nl)
+        (indent)
+        (stmt
+          (assign-stmt
+            target: (ident)
+            (eq)
+            value: (atom-expr
+              (number))
+            (nl)))
+        (stmt
+          (for-stmt
+            (kw-for)
+            var: (ident)
+            (kw-in)
+            iter: (atom-expr
+              (call-or-var
+                (ident)))
+            (colon)
+            body: (block
+              (nl)
+              (indent)
+              (stmt
+                (assign-stmt
+                  target: (ident)
+                  (eq)
+                  value: (plus
+                    (atom-expr
+                      (call-or-var
+                        (ident)))
+                    (plus)
+                    (atom-expr
+                      (call-or-var
+                        (ident))))
+                  (nl)))
+              (dedent))))
+        (stmt
+          (return-stmt
+            (kw-return)
+            (atom-expr
+              (call-or-var
+                (ident)))
+            (nl)))
+        (dedent)))))
+=== highlights
+keyword: "def"
+function: "accumulate"
+variable: "total"
+number: "0"
+keyword: "for"
+keyword: "in"
+=== folds
+1..5 region
+3..4 region
+=== outline
+accumulate(items)

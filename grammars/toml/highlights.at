@@ -1,5 +1,7 @@
 highlights(version: 1) {
     token(of: "comment", capture: "comment")
+    token(of: "ml-string", capture: "string")
+    token(of: "ml-lit-string", capture: "string")
     token(of: "string", capture: "string")
     token(of: "lit-string", capture: "string")
     token(of: "number", capture: "number")

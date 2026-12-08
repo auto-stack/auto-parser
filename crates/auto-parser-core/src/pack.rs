@@ -741,13 +741,24 @@ fn project_syntax_v2_json(
                     string_delimiters.push(ch);
                 }
             }
+            Matcher::DelimitedString { start, end, .. } => {
+                if start == end && start.len() == 1 {
+                    if let Some(ch) = start.chars().next() {
+                        if !string_delimiters.contains(&ch)
+                            && string_delimiters.len() < MAX_APE_STRING_DELIMITERS
+                        {
+                            string_delimiters.push(ch);
+                        }
+                    }
+                }
+            }
             Matcher::Charset { .. } => {
                 let tname = program.token_name(scan.token);
                 if tname.contains("number") || tname.contains("num") || tname.contains("int") {
                     has_number_token = true;
                 }
             }
-            Matcher::Literal(lit) => {
+            Matcher::Literal(lit) | Matcher::LiteralIgnoreCase(lit) => {
                 if !lit.is_empty()
                     && lit.len() <= 64
                     && lit.chars().all(is_ape_word_char)
@@ -801,7 +812,7 @@ fn project_folding_v1_json(
         .rules
         .iter()
         .filter_map(|r| match &r.matcher {
-            Matcher::Literal(s) => Some((r.token, s.clone())),
+            Matcher::Literal(s) | Matcher::LiteralIgnoreCase(s) => Some((r.token, s.clone())),
             _ => None,
         })
         .collect();
@@ -984,7 +995,7 @@ fn project_outline_v1_json(program: &GrammarProgram) -> Result<Option<Vec<u8>>> 
         .rules
         .iter()
         .filter_map(|r| match &r.matcher {
-            Matcher::Literal(s) => Some((r.token, s.clone())),
+            Matcher::Literal(s) | Matcher::LiteralIgnoreCase(s) => Some((r.token, s.clone())),
             _ => None,
         })
         .collect();

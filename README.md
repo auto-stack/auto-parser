@@ -9,7 +9,7 @@
 - **无损容错 + 增量解析**：完整保留源文字节、空白与注释 trivia、错误与缺失节点，并支持编辑后局部重扫/重解析（`incremental_lex` + `incremental_reparse`）。
 - **分期演进、边界清晰**：
   - **Phase 1（已完成）**：独立 CLI 工具（`init` / `check` / `compile` / `parse` / `outline` / `test` / `bench` / `highlight` / `fold`）、`.apg`（`APG1` + `HLQ1` + `FLD1` + `BLAKE3`）二进制容器与 `json` / `toml` / `sql` 三大示范语言包；
-  - **Phase 2（进行中）**：`auto-parser pack` + `inspect-pkg`（PLAN-004 已交付）、声明式通用父子语言注入引擎与 AutoDown 示范包（PLAN-005 已交付：`injections.at` / `INJ1` / `InjectionSession` `Rc` 子树复用 / `--inject` & `--inject-dir` 联合 parse & highlight）、以及 Schema 表达力扩展（PLAN-006，下一步）；
+  - **Phase 2（已完成）**：`auto-parser pack` + `inspect-pkg`（PLAN-004 已交付）、声明式通用父子语言注入引擎与 AutoDown 示范包（PLAN-005 已交付：`injections.at` / `INJ1` / `InjectionSession` `Rc` 子树复用 / `--inject` & `--inject-dir` 联合 parse & highlight）、以及 Schema v2 表达力扩展（PLAN-006 已交付：`ignore-case` / `delim` 多字符字符串 / 容器 `@reuse` / 确定性缩进栈与 `pymini` 示范语言包）；
   - **Phase 3**：在 `auto-lang` v0.6 / ACE M2 HIR 稳定后接入声明式 `CST → HIR` 方言映射器。
 
 ## 通用多语言注入与宿主打包（`parse --inject` / `highlight --inject` / `pack`）
@@ -41,11 +41,11 @@ auto-parser/
 │   │   ├── 01-architecture.md               # 总体架构、依赖拓扑、.apg/.inj 格式与 CLI/APE 契约
 │   │   ├── 02-grammar-contract-v1-audit.md  # 三大示范语法实测基准与 Phase 2 扩展审计
 │   │   └── roadmap.md                       # Phase 1–3 分期实施路线
-│   └── plans/archived/                      # 已归档计划 (PLAN-001 ~ PLAN-005)
+│   └── plans/archived/                      # 已归档计划 (PLAN-001 ~ PLAN-006)
 ├── crates/
 │   ├── auto-parser-core/                    # .apg/.hlq/.fld/.inj 编解码、CST 查询、Highlight/Fold/Injection、APE pack/inspect、语料回归、Benchmark
 │   └── auto-parser-cli/                     # `auto-parser` 命令行入口
-└── grammars/                                # autodown / json / toml / sql 官方示范语言包（grammar.at + queries + pack.at + corpus/）
+└── grammars/                                # autodown / json / toml / sql / pymini 官方示范语言包（grammar.at + queries + pack.at + corpus/）
 ```
 
 ## 文档导航
@@ -61,3 +61,4 @@ auto-parser/
 - Phase 2 计划：
   - [PLAN-004: `auto-parser pack` 与 APE `.apepkg` 语言插件打包及宿主接入（已归档）](docs/plans/archived/004-ape-pack-and-host-integration.md)
   - [PLAN-005: 通用父子语言注入引擎（泛化 `PLAN-1058`，已归档）](docs/plans/archived/005-multi-language-injection-engine.md)
+  - [PLAN-006: Schema 表达力扩展与上游运行时边界消化（已归档）](docs/plans/archived/006-schema-expressiveness-extensions.md)

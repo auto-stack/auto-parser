@@ -152,7 +152,7 @@ pub fn check_grammar_file_full(
         has_highlights,
         has_folds,
         has_injections,
-        abi: AbiVersions::current(),
+        abi: AbiVersions::for_program(&program),
     })
 }
 
