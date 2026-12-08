@@ -1,0 +1,6 @@
+folds(version: 1) {
+    section(of: "table-header", kind: "region", min-lines: 2)
+    section(of: "array-table-header", kind: "region", min-lines: 2)
+    rule(of: "array", kind: "region", min-lines: 2)
+    rule(of: "inline-table", kind: "region", min-lines: 2)
+}

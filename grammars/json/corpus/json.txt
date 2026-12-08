@@ -185,3 +185,51 @@ Incremental scalar edit inside nested object
                       (number))))
                 (rbrace))))))
       (rbrace))))
+
+==================
+Multiline highlight properties vs values and region folds
+==================
+{
+  "host": "localhost",
+  "ports": [
+    80,
+    443
+  ]
+}
+---
+(program
+  (value
+    (object
+      (lbrace)
+      (members
+        (pair
+          key: (string)
+          (colon)
+          value: (value
+            (string)))
+        (comma-pair
+          (comma)
+          (pair
+            key: (string)
+            (colon)
+            value: (value
+              (array
+                (lbracket)
+                (elements
+                  (value
+                    (number))
+                  (comma-elem
+                    (comma)
+                    (value
+                      (number))))
+                (rbracket))))))
+      (rbrace))))
+=== highlights
+property: ""host""
+string: ""localhost""
+property: ""ports""
+number: "80"
+number: "443"
+=== folds
+1..7 region
+3..6 region

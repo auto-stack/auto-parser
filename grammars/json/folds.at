@@ -1,0 +1,4 @@
+folds(version: 1) {
+    rule(of: "object", kind: "region", min-lines: 2)
+    rule(of: "array", kind: "region", min-lines: 2)
+}

@@ -1,0 +1,18 @@
+highlights(version: 1) {
+    token(of: "comment", capture: "comment")
+    token(of: "string", capture: "string")
+    token(of: "lit-string", capture: "string")
+    token(of: "number", capture: "number")
+    token(of: "kw-true", capture: "constant")
+    token(of: "kw-false", capture: "constant")
+    token(of: "eq", capture: "operator")
+    token(of: "lbracket", capture: "punctuation")
+    token(of: "rbracket", capture: "punctuation")
+    token(of: "lbrace", capture: "punctuation")
+    token(of: "rbrace", capture: "punctuation")
+    token(of: "comma", capture: "punctuation")
+    token(of: "dot", capture: "punctuation")
+    field(of: "key", rule: "key-value", capture: "property")
+    path(match: "table-header > @name", capture: "type")
+    path(match: "array-table-header > @name", capture: "type")
+}

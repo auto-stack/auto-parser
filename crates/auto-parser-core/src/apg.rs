@@ -9,6 +9,8 @@ use ace_syntax_runtime::{
 use serde::Serialize;
 
 use crate::error::{CoreError, Result};
+use crate::fold::FoldProgram;
+use crate::highlight::HighlightProgram;
 
 /// Four-byte file magic identifying a v1 `.apg` compiled grammar artifact.
 pub const APG_MAGIC: [u8; 4] = *b"APG1";
@@ -242,6 +244,7 @@ impl ApgArtifact {
         }
 
         let highlight_payload = if flags & FLAG_HAS_HIGHLIGHT != 0 {
+            let _ = HighlightProgram::decode_canonical(hl_bytes, &program)?;
             Some(hl_bytes.to_vec())
         } else {
             if !hl_bytes.is_empty() {
@@ -252,6 +255,7 @@ impl ApgArtifact {
             None
         };
         let fold_payload = if flags & FLAG_HAS_FOLD != 0 {
+            let _ = FoldProgram::decode_canonical(fold_bytes, &program)?;
             Some(fold_bytes.to_vec())
         } else {
             if !fold_bytes.is_empty() {
@@ -275,6 +279,22 @@ impl ApgArtifact {
             highlight_payload,
             fold_payload,
         })
+    }
+
+    /// Decodes the embedded highlight program if this `.apg` bundle carries one.
+    pub fn decode_highlights(&self) -> Result<Option<HighlightProgram>> {
+        self.highlight_payload
+            .as_deref()
+            .map(|bytes| HighlightProgram::decode_canonical(bytes, &self.program))
+            .transpose()
+    }
+
+    /// Decodes the embedded fold program if this `.apg` bundle carries one.
+    pub fn decode_folds(&self) -> Result<Option<FoldProgram>> {
+        self.fold_payload
+            .as_deref()
+            .map(|bytes| FoldProgram::decode_canonical(bytes, &self.program))
+            .transpose()
     }
 
     /// Computes the full-file BLAKE3 hex digest of the encoded artifact.
@@ -373,12 +393,25 @@ mod tests {
     #[test]
     fn apg_roundtrip_is_deterministic_and_verified() {
         let src = starter_grammar_source("demo");
-        let prog = compile_grammar(&src, None).expect("starter grammar should compile");
+        let prog = compile_grammar(&src, None).expect("compile");
+        let hl = crate::highlight::compile_highlights(
+            r#"highlights(version: 1) { token(of: "fn", capture: "keyword") }"#,
+            &prog,
+        )
+        .expect("compile hl");
+        let fld = crate::fold::compile_folds(
+            r#"folds(version: 1) { rule(of: "block", kind: "region", min-lines: 2) }"#,
+            &prog,
+        )
+        .expect("compile fld");
+        let hl_bytes = hl.encode_canonical().expect("encode hl");
+        let fld_bytes = fld.encode_canonical().expect("encode fld");
+
         let artifact = ApgArtifact::new(
             prog.clone(),
             Some("core".to_string()),
-            Some(b"hl-v1".to_vec()),
-            Some(b"fold-v1".to_vec()),
+            Some(hl_bytes.clone()),
+            Some(fld_bytes.clone()),
         );
         let bytes1 = artifact.encode().expect("encode");
         let bytes2 = artifact.encode().expect("encode deterministic");
@@ -387,8 +420,10 @@ mod tests {
         let decoded = ApgArtifact::decode(&bytes1).expect("decode");
         assert_eq!(decoded.header, artifact.header);
         assert_eq!(decoded.program, prog);
-        assert_eq!(decoded.highlight_payload.as_deref(), Some(&b"hl-v1"[..]));
-        assert_eq!(decoded.fold_payload.as_deref(), Some(&b"fold-v1"[..]));
+        assert_eq!(decoded.highlight_payload.as_deref(), Some(hl_bytes.as_slice()));
+        assert_eq!(decoded.fold_payload.as_deref(), Some(fld_bytes.as_slice()));
+        assert_eq!(decoded.decode_highlights().expect("hl"), Some(hl));
+        assert_eq!(decoded.decode_folds().expect("fld"), Some(fld));
     }
 
     #[test]

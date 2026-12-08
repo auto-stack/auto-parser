@@ -246,3 +246,45 @@ val = 20
       (eq)
       value: (value
         (number)))))
+
+==================
+TOML highlights sections, keys, comments and section fold
+==================
+# server config
+[server]
+host = "localhost"
+port = 8080
+---
+(program
+  (item
+    (table-header
+      (lbracket)
+      name: (dotted-key
+        (key-seg
+          (ident)))
+      (rbracket)))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (string))))
+  (item
+    (key-value
+      key: (dotted-key
+        (key-seg
+          (ident)))
+      (eq)
+      value: (value
+        (number)))))
+=== highlights
+comment: "# server config"
+type: "server"
+property: "host"
+string: ""localhost""
+property: "port"
+number: "8080"
+=== folds
+2..4 region

@@ -9,7 +9,9 @@ use serde::Serialize;
 use crate::apg::ApgArtifact;
 use crate::compile_grammar;
 use crate::error::{CoreError, Result};
+use crate::fold::{compile_folds, fold_session, FoldProgram};
 use crate::format::{format_sexpr_diff, normalize_sexpr, render_structural_sexpr};
+use crate::highlight::{compile_highlights, highlight_session, HighlightProgram};
 use crate::session::{ParserSession, TextEditSpec};
 
 /// Header format remembered so `--update` preserves original file style cleanly.
@@ -30,6 +32,8 @@ pub struct CorpusCase {
     pub expected_sexpr: String,
     pub expect_error: bool,
     pub expected_outline: Option<Vec<String>>,
+    pub expected_highlights: Option<Vec<(String, String)>>,
+    pub expected_folds: Option<Vec<(u64, u64, String)>>,
     pub edits: Vec<TextEditSpec>,
     pub expected_after_sexpr: Option<String>,
 }
@@ -174,12 +178,16 @@ pub fn parse_corpus(raw: &str) -> Result<CorpusFile> {
         enum PostSection {
             Sexpr,
             Outline,
+            Highlights,
+            Folds,
             After,
         }
         let mut section = PostSection::Sexpr;
         let mut sexpr_lines: Vec<&str> = Vec::new();
         let mut expect_error = false;
         let mut expected_outline: Option<Vec<String>> = None;
+        let mut expected_highlights: Option<Vec<(String, String)>> = None;
+        let mut expected_folds: Option<Vec<(u64, u64, String)>> = None;
         let mut edits: Vec<TextEditSpec> = Vec::new();
         let mut after_lines: Vec<&str> = Vec::new();
         let mut has_after = false;
@@ -197,6 +205,18 @@ pub fn parse_corpus(raw: &str) -> Result<CorpusFile> {
             if trimmed == "=== outline" {
                 section = PostSection::Outline;
                 expected_outline.get_or_insert_with(Vec::new);
+                cursor += 1;
+                continue;
+            }
+            if trimmed == "=== highlights" {
+                section = PostSection::Highlights;
+                expected_highlights.get_or_insert_with(Vec::new);
+                cursor += 1;
+                continue;
+            }
+            if trimmed == "=== folds" {
+                section = PostSection::Folds;
+                expected_folds.get_or_insert_with(Vec::new);
                 cursor += 1;
                 continue;
             }
@@ -220,6 +240,18 @@ pub fn parse_corpus(raw: &str) -> Result<CorpusFile> {
                         expected_outline
                             .get_or_insert_with(Vec::new)
                             .push(trimmed.to_string());
+                    }
+                }
+                PostSection::Highlights => {
+                    if !trimmed.is_empty() {
+                        let item = parse_highlight_expectation(trimmed, &title)?;
+                        expected_highlights.get_or_insert_with(Vec::new).push(item);
+                    }
+                }
+                PostSection::Folds => {
+                    if !trimmed.is_empty() {
+                        let item = parse_fold_expectation(trimmed, &title)?;
+                        expected_folds.get_or_insert_with(Vec::new).push(item);
                     }
                 }
                 PostSection::After => after_lines.push(lines[cursor]),
@@ -246,6 +278,8 @@ pub fn parse_corpus(raw: &str) -> Result<CorpusFile> {
             expected_sexpr,
             expect_error,
             expected_outline,
+            expected_highlights,
+            expected_folds,
             edits,
             expected_after_sexpr,
         });
@@ -299,6 +333,18 @@ pub fn format_corpus(file: &CorpusFile) -> String {
                 out.push('\n');
             }
         }
+        if let Some(hls) = &case.expected_highlights {
+            out.push_str("=== highlights\n");
+            for (cap, text) in hls {
+                out.push_str(&format!("{cap}: \"{text}\"\n"));
+            }
+        }
+        if let Some(flds) = &case.expected_folds {
+            out.push_str("=== folds\n");
+            for (sl, el, kind) in flds {
+                out.push_str(&format!("{sl}..{el} {kind}\n"));
+            }
+        }
         for edit in &case.edits {
             out.push_str(&format!(
                 "=== edit {}:{}= {}\n",
@@ -346,6 +392,18 @@ pub fn run_corpus_file(
     filter: Option<&str>,
     update: bool,
 ) -> Result<FileRunReport> {
+    run_corpus_file_with_queries(program, None, None, path, filter, update)
+}
+
+/// Runs a single corpus file with optional compiled highlight and fold query programs.
+pub fn run_corpus_file_with_queries(
+    program: &GrammarProgram,
+    highlights: Option<&HighlightProgram>,
+    folds: Option<&FoldProgram>,
+    path: &Path,
+    filter: Option<&str>,
+    update: bool,
+) -> Result<FileRunReport> {
     let raw = fs::read_to_string(path).map_err(|e| CoreError::io(path.display().to_string(), e))?;
     let mut corpus = parse_corpus(&raw)?;
     let mut outcomes = Vec::new();
@@ -361,7 +419,7 @@ pub fn run_corpus_file(
             }
         }
 
-        let outcome = execute_case(program, case, update);
+        let outcome = execute_case(program, highlights, folds, case, update);
         if outcome.updated {
             file_dirty = true;
             updated_count += 1;
@@ -388,7 +446,13 @@ pub fn run_corpus_file(
     })
 }
 
-fn execute_case(program: &GrammarProgram, case: &mut CorpusCase, update: bool) -> CaseOutcome {
+fn execute_case(
+    program: &GrammarProgram,
+    highlights: Option<&HighlightProgram>,
+    folds: Option<&FoldProgram>,
+    case: &mut CorpusCase,
+    update: bool,
+) -> CaseOutcome {
     let mut session = match ParserSession::new(program.clone(), &case.source) {
         Ok(s) => s,
         Err(err) => {
@@ -552,6 +616,124 @@ fn execute_case(program: &GrammarProgram, case: &mut CorpusCase, update: bool) -
         }
     }
 
+    if let Some(expected_hl) = &case.expected_highlights {
+        let Some(hl_prog) = highlights else {
+            return CaseOutcome {
+                title: case.title.clone(),
+                passed: false,
+                updated,
+                lossless_verified: true,
+                eq_fresh_verified: true,
+                error_count,
+                message: Some(
+                    "case declares `=== highlights` but no `highlights.at` or `.apg` highlights payload was loaded".into(),
+                ),
+                diff: None,
+            };
+        };
+        let spans = match highlight_session(&session, hl_prog, None) {
+            Ok(s) => s,
+            Err(err) => {
+                return CaseOutcome {
+                    title: case.title.clone(),
+                    passed: false,
+                    updated,
+                    lossless_verified: true,
+                    eq_fresh_verified: true,
+                    error_count,
+                    message: Some(format!("highlight execution failed: {err}")),
+                    diff: None,
+                };
+            }
+        };
+        let actual_pairs: Vec<(String, String)> = spans
+            .iter()
+            .filter_map(|sp| {
+                let s = sp.start as usize;
+                let e = sp.end as usize;
+                case.source
+                    .get(s..e)
+                    .map(|slice| (sp.capture.as_str().to_string(), slice.to_string()))
+            })
+            .collect();
+        let mut ai = 0usize;
+        for (exp_cap, exp_text) in expected_hl {
+            let mut found = false;
+            while ai < actual_pairs.len() {
+                if &actual_pairs[ai].0 == exp_cap && &actual_pairs[ai].1 == exp_text {
+                    found = true;
+                    ai += 1;
+                    break;
+                }
+                ai += 1;
+            }
+            if !found {
+                return CaseOutcome {
+                    title: case.title.clone(),
+                    passed: false,
+                    updated,
+                    lossless_verified: true,
+                    eq_fresh_verified: true,
+                    error_count,
+                    message: Some(format!(
+                        "highlight assertion mismatch: missing `{exp_cap}: \"{exp_text}\"` in {actual_pairs:?}"
+                    )),
+                    diff: None,
+                };
+            }
+        }
+    }
+
+    if let Some(expected_flds) = &case.expected_folds {
+        let Some(fld_prog) = folds else {
+            return CaseOutcome {
+                title: case.title.clone(),
+                passed: false,
+                updated,
+                lossless_verified: true,
+                eq_fresh_verified: true,
+                error_count,
+                message: Some(
+                    "case declares `=== folds` but no `folds.at` or `.apg` folds payload was loaded".into(),
+                ),
+                diff: None,
+            };
+        };
+        let actual_regions = match fold_session(&session, fld_prog) {
+            Ok(r) => r,
+            Err(err) => {
+                return CaseOutcome {
+                    title: case.title.clone(),
+                    passed: false,
+                    updated,
+                    lossless_verified: true,
+                    eq_fresh_verified: true,
+                    error_count,
+                    message: Some(format!("fold execution failed: {err}")),
+                    diff: None,
+                };
+            }
+        };
+        let actual_tuples: Vec<(u64, u64, String)> = actual_regions
+            .iter()
+            .map(|r| (r.start_line, r.end_line, r.kind.as_str().to_string()))
+            .collect();
+        if &actual_tuples != expected_flds {
+            return CaseOutcome {
+                title: case.title.clone(),
+                passed: false,
+                updated,
+                lossless_verified: true,
+                eq_fresh_verified: true,
+                error_count,
+                message: Some(format!(
+                    "fold mismatch: expected {expected_flds:?}, got {actual_tuples:?}"
+                )),
+                diff: None,
+            };
+        }
+    }
+
     let mut eq_fresh_verified = true;
     if !case.edits.is_empty() {
         for edit in &case.edits {
@@ -635,6 +817,30 @@ pub fn discover_and_run_corpus(
     filter: Option<&str>,
     update: bool,
 ) -> Result<CorpusRunSummary> {
+    discover_and_run_corpus_with_queries(
+        target,
+        grammar_override,
+        apg_override,
+        None,
+        None,
+        profile,
+        filter,
+        update,
+    )
+}
+
+/// Discovers and executes corpus tests with optional explicit `highlights.at` / `folds.at` paths.
+#[allow(clippy::too_many_arguments)]
+pub fn discover_and_run_corpus_with_queries(
+    target: &Path,
+    grammar_override: Option<&Path>,
+    apg_override: Option<&Path>,
+    highlights_override: Option<&Path>,
+    folds_override: Option<&Path>,
+    profile: Option<&str>,
+    filter: Option<&str>,
+    update: bool,
+) -> Result<CorpusRunSummary> {
     if grammar_override.is_some() && apg_override.is_some() {
         return Err(CoreError::InvalidInput(
             "pass either `--grammar` or `--apg`, not both".into(),
@@ -643,8 +849,22 @@ pub fn discover_and_run_corpus(
 
     let mut packs = Vec::new();
     if target.is_file() {
-        let program = resolve_program_for_file(target, grammar_override, apg_override, profile)?;
-        let report = run_corpus_file(&program, target, filter, update)?;
+        let (program, hl_prog, fld_prog) = resolve_program_and_queries_for_file(
+            target,
+            grammar_override,
+            apg_override,
+            highlights_override,
+            folds_override,
+            profile,
+        )?;
+        let report = run_corpus_file_with_queries(
+            &program,
+            hl_prog.as_ref(),
+            fld_prog.as_ref(),
+            target,
+            filter,
+            update,
+        )?;
         packs.push(PackRunReport {
             grammar_name: program.name.clone(),
             root_path: target.display().to_string(),
@@ -656,7 +876,16 @@ pub fn discover_and_run_corpus(
     } else if target.is_dir() {
         let direct_grammar = target.join("grammar.at");
         if grammar_override.is_some() || apg_override.is_some() || direct_grammar.is_file() {
-            let pack = run_single_pack(target, grammar_override, apg_override, profile, filter, update)?;
+            let pack = run_single_pack(
+                target,
+                grammar_override,
+                apg_override,
+                highlights_override,
+                folds_override,
+                profile,
+                filter,
+                update,
+            )?;
             packs.push(pack);
         } else {
             let mut subdirs: Vec<PathBuf> = fs::read_dir(target)
@@ -672,7 +901,9 @@ pub fn discover_and_run_corpus(
                 )));
             }
             for dir in subdirs {
-                packs.push(run_single_pack(&dir, None, None, profile, filter, update)?);
+                packs.push(run_single_pack(
+                    &dir, None, None, None, None, profile, filter, update,
+                )?);
             }
         }
     } else {
@@ -698,27 +929,65 @@ pub fn discover_and_run_corpus(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_single_pack(
     pack_dir: &Path,
     grammar_override: Option<&Path>,
     apg_override: Option<&Path>,
+    highlights_override: Option<&Path>,
+    folds_override: Option<&Path>,
     profile: Option<&str>,
     filter: Option<&str>,
     update: bool,
 ) -> Result<PackRunReport> {
-    let program = if let Some(apg) = apg_override {
+    let (program, embedded_hl, embedded_fld) = if let Some(apg) = apg_override {
         if profile.is_some() {
             return Err(CoreError::InvalidInput(
                 "`--profile` cannot be combined with `--apg`".into(),
             ));
         }
-        ApgArtifact::read_from_file(apg)?.program
+        let art = ApgArtifact::read_from_file(apg)?;
+        let hl = art.decode_highlights()?;
+        let fld = art.decode_folds()?;
+        (art.program, hl, fld)
     } else {
         let default_grammar = pack_dir.join("grammar.at");
         let gpath = grammar_override.unwrap_or(&default_grammar);
         let src = fs::read_to_string(gpath)
             .map_err(|e| CoreError::io(gpath.display().to_string(), e))?;
-        compile_grammar(&src, profile)?
+        (compile_grammar(&src, profile)?, None, None)
+    };
+
+    let hl_prog = if let Some(hp) = highlights_override {
+        let hsrc = fs::read_to_string(hp).map_err(|e| CoreError::io(hp.display().to_string(), e))?;
+        Some(compile_highlights(&hsrc, &program)?)
+    } else if embedded_hl.is_some() {
+        embedded_hl
+    } else {
+        let sibling = pack_dir.join("highlights.at");
+        if sibling.is_file() {
+            let hsrc = fs::read_to_string(&sibling)
+                .map_err(|e| CoreError::io(sibling.display().to_string(), e))?;
+            Some(compile_highlights(&hsrc, &program)?)
+        } else {
+            None
+        }
+    };
+
+    let fld_prog = if let Some(fp) = folds_override {
+        let fsrc = fs::read_to_string(fp).map_err(|e| CoreError::io(fp.display().to_string(), e))?;
+        Some(compile_folds(&fsrc, &program)?)
+    } else if embedded_fld.is_some() {
+        embedded_fld
+    } else {
+        let sibling = pack_dir.join("folds.at");
+        if sibling.is_file() {
+            let fsrc = fs::read_to_string(&sibling)
+                .map_err(|e| CoreError::io(sibling.display().to_string(), e))?;
+            Some(compile_folds(&fsrc, &program)?)
+        } else {
+            None
+        }
     };
 
     let corpus_dir = pack_dir.join("corpus");
@@ -745,7 +1014,14 @@ fn run_single_pack(
     let mut failed = 0usize;
     let mut updated_total = 0usize;
     for txt in txt_files {
-        let rep = run_corpus_file(&program, &txt, filter, update)?;
+        let rep = run_corpus_file_with_queries(
+            &program,
+            hl_prog.as_ref(),
+            fld_prog.as_ref(),
+            &txt,
+            filter,
+            update,
+        )?;
         passed += rep.passed;
         failed += rep.failed;
         updated_total += rep.updated;
@@ -762,44 +1038,144 @@ fn run_single_pack(
     })
 }
 
-fn resolve_program_for_file(
+fn resolve_program_and_queries_for_file(
     corpus_file: &Path,
     grammar_override: Option<&Path>,
     apg_override: Option<&Path>,
+    highlights_override: Option<&Path>,
+    folds_override: Option<&Path>,
     profile: Option<&str>,
-) -> Result<GrammarProgram> {
-    if let Some(apg) = apg_override {
+) -> Result<(GrammarProgram, Option<HighlightProgram>, Option<FoldProgram>)> {
+    let (program, embedded_hl, embedded_fld, base_dir) = if let Some(apg) = apg_override {
         if profile.is_some() {
             return Err(CoreError::InvalidInput(
                 "`--profile` cannot be combined with `--apg`".into(),
             ));
         }
-        return Ok(ApgArtifact::read_from_file(apg)?.program);
-    }
-    if let Some(gpath) = grammar_override {
+        let art = ApgArtifact::read_from_file(apg)?;
+        let hl = art.decode_highlights()?;
+        let fld = art.decode_folds()?;
+        (art.program, hl, fld, None)
+    } else if let Some(gpath) = grammar_override {
         let src = fs::read_to_string(gpath)
             .map_err(|e| CoreError::io(gpath.display().to_string(), e))?;
-        return compile_grammar(&src, profile);
-    }
-    // Look in parent dir (`corpus/../grammar.at`) or same dir (`./grammar.at`).
-    let candidates = [
-        corpus_file.parent().map(|p| p.join("grammar.at")),
-        corpus_file
-            .parent()
-            .and_then(|p| p.parent())
-            .map(|p| p.join("grammar.at")),
-    ];
-    for cand in candidates.into_iter().flatten() {
-        if cand.is_file() {
-            let src = fs::read_to_string(&cand)
-                .map_err(|e| CoreError::io(cand.display().to_string(), e))?;
-            return compile_grammar(&src, profile);
+        (
+            compile_grammar(&src, profile)?,
+            None,
+            None,
+            gpath.parent().map(Path::to_path_buf),
+        )
+    } else {
+        let candidates = [
+            corpus_file.parent().map(|p| p.join("grammar.at")),
+            corpus_file
+                .parent()
+                .and_then(|p| p.parent())
+                .map(|p| p.join("grammar.at")),
+        ];
+        let mut found = None;
+        for cand in candidates.into_iter().flatten() {
+            if cand.is_file() {
+                let src = fs::read_to_string(&cand)
+                    .map_err(|e| CoreError::io(cand.display().to_string(), e))?;
+                found = Some((
+                    compile_grammar(&src, profile)?,
+                    None,
+                    None,
+                    cand.parent().map(Path::to_path_buf),
+                ));
+                break;
+            }
         }
-    }
-    Err(CoreError::InvalidInput(format!(
-        "could not locate `grammar.at` for corpus file `{}` (pass `--grammar` or `--apg`)",
-        corpus_file.display()
-    )))
+        found.ok_or_else(|| {
+            CoreError::InvalidInput(format!(
+                "could not locate `grammar.at` for corpus file `{}` (pass `--grammar` or `--apg`)",
+                corpus_file.display()
+            ))
+        })?
+    };
+
+    let hl = if let Some(hp) = highlights_override {
+        let hsrc = fs::read_to_string(hp).map_err(|e| CoreError::io(hp.display().to_string(), e))?;
+        Some(compile_highlights(&hsrc, &program)?)
+    } else if embedded_hl.is_some() {
+        embedded_hl
+    } else if let Some(dir) = &base_dir {
+        let sib = dir.join("highlights.at");
+        if sib.is_file() {
+            let hsrc = fs::read_to_string(&sib)
+                .map_err(|e| CoreError::io(sib.display().to_string(), e))?;
+            Some(compile_highlights(&hsrc, &program)?)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let fld = if let Some(fp) = folds_override {
+        let fsrc = fs::read_to_string(fp).map_err(|e| CoreError::io(fp.display().to_string(), e))?;
+        Some(compile_folds(&fsrc, &program)?)
+    } else if embedded_fld.is_some() {
+        embedded_fld
+    } else if let Some(dir) = &base_dir {
+        let sib = dir.join("folds.at");
+        if sib.is_file() {
+            let fsrc = fs::read_to_string(&sib)
+                .map_err(|e| CoreError::io(sib.display().to_string(), e))?;
+            Some(compile_folds(&fsrc, &program)?)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    Ok((program, hl, fld))
+}
+
+fn parse_highlight_expectation(trimmed: &str, title: &str) -> Result<(String, String)> {
+    let Some((cap, rest)) = trimmed.split_once(':') else {
+        return Err(CoreError::InvalidInput(format!(
+            "invalid `=== highlights` line `{trimmed}` in corpus case `{title}` (expected `<capture>: \"<text>\"`)"
+        )));
+    };
+    let cap = cap.trim().to_string();
+    let val = rest.trim();
+    let unquoted = if val.starts_with('"') && val.ends_with('"') && val.len() >= 2 {
+        val[1..val.len() - 1]
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+    } else {
+        val.to_string()
+    };
+    Ok((cap, unquoted))
+}
+
+fn parse_fold_expectation(trimmed: &str, title: &str) -> Result<(u64, u64, String)> {
+    let mut parts = trimmed.split_whitespace();
+    let Some(range_part) = parts.next() else {
+        return Err(CoreError::InvalidInput(format!(
+            "empty `=== folds` line in corpus case `{title}`"
+        )));
+    };
+    let Some(kind_part) = parts.next() else {
+        return Err(CoreError::InvalidInput(format!(
+            "invalid `=== folds` line `{trimmed}` in `{title}` (expected `<start>..<end> <kind>`)"
+        )));
+    };
+    let Some((s_str, e_str)) = range_part.split_once("..") else {
+        return Err(CoreError::InvalidInput(format!(
+            "invalid `=== folds` line range `{range_part}` in `{title}`"
+        )));
+    };
+    let start_line = s_str.parse::<u64>().map_err(|e| {
+        CoreError::InvalidInput(format!("invalid fold start_line `{s_str}` in `{title}`: {e}"))
+    })?;
+    let end_line = e_str.parse::<u64>().map_err(|e| {
+        CoreError::InvalidInput(format!("invalid fold end_line `{e_str}` in `{title}`: {e}"))
+    })?;
+    Ok((start_line, end_line, kind_part.to_string()))
 }
 
 #[cfg(test)]

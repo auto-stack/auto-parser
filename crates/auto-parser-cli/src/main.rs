@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use auto_parser_core::{
-    check_grammar_file, compile_grammar, compile_grammar_file, discover_and_run_corpus,
-    init_project, render_parse_output, run_benchmark, ApgArtifact, CoreError, GrammarProgram,
-    OutputFormat, ParserSession, RenderOptions, Result, TextEditSpec,
+    check_grammar_file_with_queries, compile_folds, compile_grammar,
+    compile_grammar_file_with_queries, compile_highlights, discover_and_run_corpus_with_queries,
+    fold_session, highlight_session, init_project, render_ansi_highlights, render_parse_output,
+    ApgArtifact, CoreError, FoldRegion, GrammarProgram, HighlightSpan, LineRange, OutputFormat,
+    ParserSession, RenderOptions, Result, TextEditSpec,
 };
 use serde::Serialize;
 
@@ -52,6 +54,24 @@ struct JsonOutlineEnvelope {
     items: Vec<auto_parser_core::OutlineEntry>,
 }
 
+#[derive(Serialize)]
+struct JsonHighlightEnvelope {
+    grammar: String,
+    grammar_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lines: Option<LineRange>,
+    span_count: usize,
+    spans: Vec<HighlightSpan>,
+}
+
+#[derive(Serialize)]
+struct JsonFoldEnvelope {
+    grammar: String,
+    grammar_id: String,
+    region_count: usize,
+    regions: Vec<FoldRegion>,
+}
+
 fn run(args: &[String]) -> Result<()> {
     let Some(first) = args.first() else {
         print_help();
@@ -74,6 +94,8 @@ fn run(args: &[String]) -> Result<()> {
         "outline" => cmd_outline(&args[1..]),
         "test" => cmd_test(&args[1..]),
         "bench" => cmd_bench(&args[1..]),
+        "highlight" => cmd_highlight(&args[1..]),
+        "fold" => cmd_fold(&args[1..]),
         other => Err(CoreError::InvalidInput(format!(
             "unknown subcommand `{other}` (run `auto-parser --help`)"
         ))),
@@ -147,6 +169,8 @@ fn cmd_init(args: &[String]) -> Result<()> {
 
 fn cmd_check(args: &[String]) -> Result<()> {
     let mut grammar_path: Option<PathBuf> = None;
+    let mut highlights_path: Option<PathBuf> = None;
+    let mut folds_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut json = false;
 
@@ -154,8 +178,18 @@ fn cmd_check(args: &[String]) -> Result<()> {
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" => {
-                println!("Usage: auto-parser check <grammar.at> [--profile <name>] [--json]");
+                println!(
+                    "Usage: auto-parser check <grammar.at> [--highlights <h.at>] [--folds <f.at>] [--profile <name>] [--json]"
+                );
                 return Ok(());
+            }
+            "--highlights" => {
+                i += 1;
+                highlights_path = Some(PathBuf::from(require_value(args, i, "--highlights")?));
+            }
+            "--folds" => {
+                i += 1;
+                folds_path = Some(PathBuf::from(require_value(args, i, "--folds")?));
             }
             "--profile" => {
                 i += 1;
@@ -180,17 +214,24 @@ fn cmd_check(args: &[String]) -> Result<()> {
     let path = grammar_path.ok_or_else(|| {
         CoreError::InvalidInput("missing required `<grammar.at>` argument for `check`".into())
     })?;
-    let summary = check_grammar_file(&path, profile.as_deref())?;
+    let summary = check_grammar_file_with_queries(
+        &path,
+        profile.as_deref(),
+        highlights_path.as_deref(),
+        folds_path.as_deref(),
+    )?;
     if json {
         print_json(&summary)?;
     } else {
         println!(
-            "ok: grammar `{}` (id: {}, tokens: {}, rules: {}, pratt: {})",
+            "ok: grammar `{}` (id: {}, tokens: {}, rules: {}, pratt: {}, highlights: {}, folds: {})",
             summary.grammar_name,
             summary.grammar_id,
             summary.token_count,
             summary.rule_count,
-            summary.pratt_count
+            summary.pratt_count,
+            summary.has_highlights,
+            summary.has_folds
         );
     }
     Ok(())
@@ -199,6 +240,8 @@ fn cmd_check(args: &[String]) -> Result<()> {
 fn cmd_compile(args: &[String]) -> Result<()> {
     let mut grammar_path: Option<PathBuf> = None;
     let mut out_path: Option<PathBuf> = None;
+    let mut highlights_path: Option<PathBuf> = None;
+    let mut folds_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut json = false;
 
@@ -207,13 +250,21 @@ fn cmd_compile(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser compile <grammar.at> [-o <out.apg>] [--profile <name>] [--json]"
+                    "Usage: auto-parser compile <grammar.at> [-o <out.apg>] [--highlights <h.at>] [--folds <f.at>] [--profile <name>] [--json]"
                 );
                 return Ok(());
             }
             "-o" | "--out" => {
                 i += 1;
                 out_path = Some(PathBuf::from(require_value(args, i, "-o/--out")?));
+            }
+            "--highlights" => {
+                i += 1;
+                highlights_path = Some(PathBuf::from(require_value(args, i, "--highlights")?));
+            }
+            "--folds" => {
+                i += 1;
+                folds_path = Some(PathBuf::from(require_value(args, i, "--folds")?));
             }
             "--profile" => {
                 i += 1;
@@ -241,17 +292,25 @@ fn cmd_compile(args: &[String]) -> Result<()> {
         CoreError::InvalidInput("missing required `<grammar.at>` argument for `compile`".into())
     })?;
     let resolved_out = out_path.unwrap_or_else(|| default_apg_output(&gpath, profile.as_deref()));
-    let summary = compile_grammar_file(&gpath, &resolved_out, profile.as_deref())?;
+    let summary = compile_grammar_file_with_queries(
+        &gpath,
+        &resolved_out,
+        profile.as_deref(),
+        highlights_path.as_deref(),
+        folds_path.as_deref(),
+    )?;
     if json {
         print_json(&summary)?;
     } else {
         println!(
-            "compiled `{}` -> `{}` ({} bytes, grammar_id={}, blake3={})",
+            "compiled `{}` -> `{}` ({} bytes, grammar_id={}, blake3={}, highlights={}, folds={})",
             summary.grammar_name,
             summary.output_path,
             summary.output_bytes,
             summary.grammar_id,
-            &summary.blake3[..16]
+            &summary.blake3[..16],
+            summary.has_highlights,
+            summary.has_folds
         );
     }
     Ok(())
@@ -465,6 +524,8 @@ fn cmd_test(args: &[String]) -> Result<()> {
     let mut target: Option<PathBuf> = None;
     let mut grammar_path: Option<PathBuf> = None;
     let mut apg_path: Option<PathBuf> = None;
+    let mut highlights_path: Option<PathBuf> = None;
+    let mut folds_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut filter: Option<String> = None;
     let mut update = false;
@@ -475,7 +536,7 @@ fn cmd_test(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser test [<path>] [--grammar <g.at> | --apg <p.apg>] [--profile <name>] [--filter <substr>] [--update] [--json]"
+                    "Usage: auto-parser test [<path>] [--grammar <g.at> | --apg <p.apg>] [--highlights <h.at>] [--folds <f.at>] [--profile <name>] [--filter <substr>] [--update] [--json]"
                 );
                 return Ok(());
             }
@@ -486,6 +547,14 @@ fn cmd_test(args: &[String]) -> Result<()> {
             "--apg" => {
                 i += 1;
                 apg_path = Some(PathBuf::from(require_value(args, i, "--apg")?));
+            }
+            "--highlights" => {
+                i += 1;
+                highlights_path = Some(PathBuf::from(require_value(args, i, "--highlights")?));
+            }
+            "--folds" => {
+                i += 1;
+                folds_path = Some(PathBuf::from(require_value(args, i, "--folds")?));
             }
             "--profile" => {
                 i += 1;
@@ -515,10 +584,12 @@ fn cmd_test(args: &[String]) -> Result<()> {
     }
 
     let resolved_target = target.unwrap_or_else(|| PathBuf::from("."));
-    let summary = discover_and_run_corpus(
+    let summary = discover_and_run_corpus_with_queries(
         &resolved_target,
         grammar_path.as_deref(),
         apg_path.as_deref(),
+        highlights_path.as_deref(),
+        folds_path.as_deref(),
         profile.as_deref(),
         filter.as_deref(),
         update,
@@ -667,7 +738,7 @@ fn cmd_bench(args: &[String]) -> Result<()> {
     })?;
     let source_text = read_source_input(Some(&src_path))?;
 
-    let report = run_benchmark(
+    let report = auto_parser_core::run_benchmark(
         grammar_source.as_deref(),
         apg_bytes.as_deref(),
         profile.as_deref(),
@@ -714,6 +785,282 @@ fn cmd_bench(args: &[String]) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn cmd_highlight(args: &[String]) -> Result<()> {
+    let mut apg_path: Option<PathBuf> = None;
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut highlights_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut source_path: Option<String> = None;
+    let mut lines: Option<LineRange> = None;
+    let mut format: Option<String> = None;
+    let mut json = false;
+    let mut edits = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser highlight (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--highlights <h.at>] [--profile <name>] [--lines <start..end>] [--edit <start:end=text>]... [--format ansi|json] [--json]"
+                );
+                return Ok(());
+            }
+            "--apg" => {
+                i += 1;
+                apg_path = Some(PathBuf::from(require_value(args, i, "--apg")?));
+            }
+            "--grammar" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(require_value(args, i, "--grammar")?));
+            }
+            "--highlights" => {
+                i += 1;
+                highlights_path = Some(PathBuf::from(require_value(args, i, "--highlights")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--lines" => {
+                i += 1;
+                lines = Some(LineRange::parse(&require_value(args, i, "--lines")?)?);
+            }
+            "--format" => {
+                i += 1;
+                let fmt = require_value(args, i, "--format")?;
+                if fmt != "ansi" && fmt != "json" {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unsupported highlight `--format` `{fmt}` (expected `ansi` or `json`)"
+                    )));
+                }
+                format = Some(fmt);
+            }
+            "--json" => json = true,
+            "--edit" => {
+                i += 1;
+                edits.push(TextEditSpec::parse(&require_value(args, i, "--edit")?)?);
+            }
+            flag if flag.starts_with('-') && flag != "-" => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `highlight`"
+                )));
+            }
+            pos => {
+                if source_path.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `highlight`"
+                    )));
+                }
+                source_path = Some(pos.to_string());
+            }
+        }
+        i += 1;
+    }
+
+    let (program, artifact_opt) = load_program_with_artifact(
+        apg_path.as_deref(),
+        grammar_path.as_deref(),
+        profile.as_deref(),
+    )?;
+
+    let hl_prog = if let Some(hp) = &highlights_path {
+        let hsrc =
+            fs::read_to_string(hp).map_err(|e| CoreError::io(hp.display().to_string(), e))?;
+        compile_highlights(&hsrc, &program)?
+    } else if let Some(art) = &artifact_opt {
+        art.decode_highlights()?.ok_or_else(|| {
+            CoreError::InvalidInput(
+                "`.apg` bundle has no embedded highlight query (pass `--highlights <h.at>`)"
+                    .into(),
+            )
+        })?
+    } else if let Some(sibling) = grammar_path
+        .as_deref()
+        .and_then(|g| g.parent())
+        .map(|d| d.join("highlights.at"))
+        .filter(|p| p.is_file())
+    {
+        let hsrc = fs::read_to_string(&sibling)
+            .map_err(|e| CoreError::io(sibling.display().to_string(), e))?;
+        compile_highlights(&hsrc, &program)?
+    } else {
+        return Err(CoreError::InvalidInput(
+            "no highlight rules found (pass `--highlights <h.at>` or embed highlights into `.apg`)"
+                .into(),
+        ));
+    };
+
+    let source = read_source_input(source_path.as_deref())?;
+    let mut session = ParserSession::new(program, &source)?;
+    for edit in edits {
+        session.apply_edits_verified(&[edit])?;
+    }
+    let final_source = session.source_text()?;
+    let spans = highlight_session(&session, &hl_prog, lines)?;
+
+    let emit_json = format.as_deref() == Some("json") || (format.is_none() && json);
+    if emit_json {
+        let envelope = JsonHighlightEnvelope {
+            grammar: session.program().name.clone(),
+            grammar_id: session.program().grammar_id().as_str().to_string(),
+            lines,
+            span_count: spans.len(),
+            spans,
+        };
+        print_json(&envelope)?;
+    } else {
+        print!("{}", render_ansi_highlights(&final_source, &spans, lines));
+    }
+    Ok(())
+}
+
+fn cmd_fold(args: &[String]) -> Result<()> {
+    let mut apg_path: Option<PathBuf> = None;
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut folds_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut source_path: Option<String> = None;
+    let mut json = false;
+    let mut edits = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser fold (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--folds <f.at>] [--profile <name>] [--edit <start:end=text>]... [--json]"
+                );
+                return Ok(());
+            }
+            "--apg" => {
+                i += 1;
+                apg_path = Some(PathBuf::from(require_value(args, i, "--apg")?));
+            }
+            "--grammar" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(require_value(args, i, "--grammar")?));
+            }
+            "--folds" => {
+                i += 1;
+                folds_path = Some(PathBuf::from(require_value(args, i, "--folds")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--json" => json = true,
+            "--edit" => {
+                i += 1;
+                edits.push(TextEditSpec::parse(&require_value(args, i, "--edit")?)?);
+            }
+            flag if flag.starts_with('-') && flag != "-" => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `fold`"
+                )));
+            }
+            pos => {
+                if source_path.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `fold`"
+                    )));
+                }
+                source_path = Some(pos.to_string());
+            }
+        }
+        i += 1;
+    }
+
+    let (program, artifact_opt) = load_program_with_artifact(
+        apg_path.as_deref(),
+        grammar_path.as_deref(),
+        profile.as_deref(),
+    )?;
+
+    let fld_prog = if let Some(fp) = &folds_path {
+        let fsrc =
+            fs::read_to_string(fp).map_err(|e| CoreError::io(fp.display().to_string(), e))?;
+        compile_folds(&fsrc, &program)?
+    } else if let Some(art) = &artifact_opt {
+        art.decode_folds()?.ok_or_else(|| {
+            CoreError::InvalidInput(
+                "`.apg` bundle has no embedded fold query (pass `--folds <f.at>`)"
+                    .into(),
+            )
+        })?
+    } else if let Some(sibling) = grammar_path
+        .as_deref()
+        .and_then(|g| g.parent())
+        .map(|d| d.join("folds.at"))
+        .filter(|p| p.is_file())
+    {
+        let fsrc = fs::read_to_string(&sibling)
+            .map_err(|e| CoreError::io(sibling.display().to_string(), e))?;
+        compile_folds(&fsrc, &program)?
+    } else {
+        return Err(CoreError::InvalidInput(
+            "no fold rules found (pass `--folds <f.at>` or embed folds into `.apg`)".into(),
+        ));
+    };
+
+    let source = read_source_input(source_path.as_deref())?;
+    let mut session = ParserSession::new(program, &source)?;
+    for edit in edits {
+        session.apply_edits_verified(&[edit])?;
+    }
+    let regions = fold_session(&session, &fld_prog)?;
+
+    if json {
+        let envelope = JsonFoldEnvelope {
+            grammar: session.program().name.clone(),
+            grammar_id: session.program().grammar_id().as_str().to_string(),
+            region_count: regions.len(),
+            regions,
+        };
+        print_json(&envelope)?;
+    } else {
+        for r in regions {
+            println!(
+                "{}..{} [{}] ({})",
+                r.start_line,
+                r.end_line,
+                r.kind.as_str(),
+                r.rule
+            );
+        }
+    }
+    Ok(())
+}
+
+fn load_program_with_artifact(
+    apg_path: Option<&Path>,
+    grammar_path: Option<&Path>,
+    profile: Option<&str>,
+) -> Result<(GrammarProgram, Option<ApgArtifact>)> {
+    match (apg_path, grammar_path) {
+        (Some(_), Some(_)) => Err(CoreError::InvalidInput(
+            "pass either `--apg` or `--grammar`, not both".into(),
+        )),
+        (None, None) => Err(CoreError::InvalidInput(
+            "missing grammar input: pass `--apg <file.apg>` or `--grammar <grammar.at>`".into(),
+        )),
+        (Some(apg), None) => {
+            if profile.is_some() {
+                return Err(CoreError::InvalidInput(
+                    "`--profile` cannot be combined with `--apg` (profile is already baked into the .apg artifact)".into(),
+                ));
+            }
+            let art = ApgArtifact::read_from_file(apg)?;
+            let prog = art.program.clone();
+            Ok((prog, Some(art)))
+        }
+        (None, Some(gpath)) => {
+            let src = fs::read_to_string(gpath)
+                .map_err(|e| CoreError::io(gpath.display().to_string(), e))?;
+            Ok((compile_grammar(&src, profile)?, None))
+        }
+    }
 }
 
 fn load_program(
@@ -799,7 +1146,9 @@ fn print_help() {
             parse      Parse a source file or stdin using a `.apg` or `.at` grammar\n    \
             outline    Extract structural outline entries defined by the grammar\n    \
             test       Run declarative corpus regression tests (`corpus/*.txt`)\n    \
-            bench      Measure compile, full parse throughput, and incremental edit P95\n\n\
+            bench      Measure compile, full parse throughput, and incremental edit P95\n    \
+            highlight  Apply declarative highlight queries (`--format ansi|json`, `--lines`)\n    \
+            fold       Extract declarative multiline code folding regions\n\n\
         OPTIONS:\n    \
             -h, --help       Print help information\n    \
             -V, --version    Print version information"

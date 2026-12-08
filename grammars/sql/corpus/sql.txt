@@ -317,3 +317,55 @@ UPDATE users SET name = 'ok' WHERE id = 1;
           (atom-expr
             (number))))))
   (semi))
+
+==================
+SQL highlights keywords, types, columns, comments and multiline folds
+==================
+/* header
+ * note */
+-- init
+CREATE TABLE items (
+    id INT PRIMARY KEY,
+    label TEXT NOT NULL
+);
+---
+(program
+  (stmt
+    (create-table
+      kw: (kw-create)
+      (kw-table)
+      name: (ident)
+      (lparen)
+      params: (col-defs
+        (col-def
+          name: (ident)
+          type: (sql-type
+            (kw-int))
+          (col-constraint
+            (primary-key
+              (kw-primary)
+              (kw-key))))
+        (comma-col-def
+          (comma)
+          (col-def
+            name: (ident)
+            type: (sql-type
+              (kw-text))
+            (col-constraint
+              (not-null
+                (kw-not)
+                (kw-null))))))
+      (rparen)))
+  (semi))
+=== highlights
+comment: "-- init"
+keyword: "CREATE"
+keyword: "TABLE"
+type: "items"
+property: "id"
+type: "INT"
+property: "label"
+type: "TEXT"
+=== folds
+1..2 comment
+4..7 region

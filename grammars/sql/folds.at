@@ -1,0 +1,6 @@
+folds(version: 1) {
+    rule(of: "create-table", kind: "region", min-lines: 2)
+    rule(of: "create-view", kind: "region", min-lines: 2)
+    rule(of: "select-stmt", kind: "region", min-lines: 2)
+    token(of: "block-comment", kind: "comment", min-lines: 2)
+}

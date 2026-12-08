@@ -2,7 +2,9 @@ pub mod apg;
 pub mod bench;
 pub mod corpus;
 pub mod error;
+pub mod fold;
 pub mod format;
+pub mod highlight;
 pub mod scaffold;
 pub mod session;
 
@@ -16,20 +18,26 @@ pub use ace_syntax_runtime::program::GrammarProgram;
 pub use crate::apg::{AbiVersions, ApgArtifact, ApgHeader, APG_CONTAINER_VERSION, APG_MAGIC};
 pub use crate::bench::{run_benchmark, BenchReport};
 pub use crate::corpus::{
-    discover_and_run_corpus, format_corpus, parse_corpus, run_corpus_file, CaseOutcome,
-    CorpusCase, CorpusFile, CorpusRunSummary, FileRunReport, HeaderStyle, PackRunReport,
+    discover_and_run_corpus, discover_and_run_corpus_with_queries, format_corpus, parse_corpus,
+    run_corpus_file, run_corpus_file_with_queries, CaseOutcome, CorpusCase, CorpusFile,
+    CorpusRunSummary, FileRunReport, HeaderStyle, PackRunReport,
 };
 pub use crate::error::{CoreError, Diagnostic, Result};
+pub use crate::fold::{compile_folds, fold_session, FoldKind, FoldProgram, FoldRegion, FoldRule};
 pub use crate::format::{
     format_sexpr_diff, normalize_sexpr, render_parse_output, render_structural_sexpr,
     safe_kind_name, OutputFormat, RenderOptions,
+};
+pub use crate::highlight::{
+    compile_highlights, highlight_session, render_ansi_highlights, HighlightKind,
+    HighlightProgram, HighlightRule, HighlightSpan, LineRange,
 };
 pub use crate::scaffold::{init_project, starter_grammar_source, starter_sample_source, InitReport};
 pub use crate::session::{
     AppliedEdit, IncrementalStats, OutlineEntry, ParserSession, TextEditSpec,
 };
 
-/// Summary returned after validating a `.at` grammar source.
+/// Summary returned after validating a `.at` grammar source (and optional queries).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CheckSummary {
     pub grammar_name: String,
@@ -39,6 +47,8 @@ pub struct CheckSummary {
     pub token_count: usize,
     pub rule_count: usize,
     pub pratt_count: usize,
+    pub has_highlights: bool,
+    pub has_folds: bool,
     pub abi: AbiVersions,
 }
 
@@ -52,6 +62,8 @@ pub struct CompileSummary {
     pub output_path: String,
     pub output_bytes: u64,
     pub blake3: String,
+    pub has_highlights: bool,
+    pub has_folds: bool,
     pub abi: AbiVersions,
 }
 
@@ -70,8 +82,33 @@ pub fn compile_grammar(source: &str, profile: Option<&str>) -> Result<GrammarPro
 
 /// Validates an Atom grammar file on disk without emitting a binary artifact.
 pub fn check_grammar_file(path: &Path, profile: Option<&str>) -> Result<CheckSummary> {
+    check_grammar_file_with_queries(path, profile, None, None)
+}
+
+/// Validates a grammar file plus optional `highlights.at` / `folds.at` query files.
+pub fn check_grammar_file_with_queries(
+    path: &Path,
+    profile: Option<&str>,
+    highlights_path: Option<&Path>,
+    folds_path: Option<&Path>,
+) -> Result<CheckSummary> {
     let source = fs::read_to_string(path).map_err(|e| CoreError::io(path.display().to_string(), e))?;
     let program = compile_grammar(&source, profile)?;
+    let has_highlights = if let Some(hp) = highlights_path {
+        let hsrc = fs::read_to_string(hp).map_err(|e| CoreError::io(hp.display().to_string(), e))?;
+        compile_highlights(&hsrc, &program)?;
+        true
+    } else {
+        false
+    };
+    let has_folds = if let Some(fp) = folds_path {
+        let fsrc = fs::read_to_string(fp).map_err(|e| CoreError::io(fp.display().to_string(), e))?;
+        compile_folds(&fsrc, &program)?;
+        true
+    } else {
+        false
+    };
+
     Ok(CheckSummary {
         grammar_name: program.name.clone(),
         profile: profile.map(str::to_string),
@@ -79,6 +116,8 @@ pub fn check_grammar_file(path: &Path, profile: Option<&str>) -> Result<CheckSum
         token_count: program.tokens.len(),
         rule_count: program.rules.len(),
         pratt_count: program.pratt.len(),
+        has_highlights,
+        has_folds,
         abi: AbiVersions::current(),
     })
 }
@@ -89,10 +128,34 @@ pub fn compile_grammar_file(
     out_path: &Path,
     profile: Option<&str>,
 ) -> Result<CompileSummary> {
+    compile_grammar_file_with_queries(grammar_path, out_path, profile, None, None)
+}
+
+/// Compiles a `.at` grammar file with optional `highlights.at` and `folds.at` payloads.
+pub fn compile_grammar_file_with_queries(
+    grammar_path: &Path,
+    out_path: &Path,
+    profile: Option<&str>,
+    highlights_path: Option<&Path>,
+    folds_path: Option<&Path>,
+) -> Result<CompileSummary> {
     let source = fs::read_to_string(grammar_path)
         .map_err(|e| CoreError::io(grammar_path.display().to_string(), e))?;
     let program = compile_grammar(&source, profile)?;
-    let artifact = ApgArtifact::new(program, profile.map(str::to_string), None, None);
+    let hl_bytes = if let Some(hp) = highlights_path {
+        let hsrc = fs::read_to_string(hp).map_err(|e| CoreError::io(hp.display().to_string(), e))?;
+        Some(compile_highlights(&hsrc, &program)?.encode_canonical()?)
+    } else {
+        None
+    };
+    let fld_bytes = if let Some(fp) = folds_path {
+        let fsrc = fs::read_to_string(fp).map_err(|e| CoreError::io(fp.display().to_string(), e))?;
+        Some(compile_folds(&fsrc, &program)?.encode_canonical()?)
+    } else {
+        None
+    };
+
+    let artifact = ApgArtifact::new(program, profile.map(str::to_string), hl_bytes, fld_bytes);
     let encoded = artifact.encode()?;
     artifact.write_to_file(out_path)?;
     Ok(CompileSummary {
@@ -102,6 +165,8 @@ pub fn compile_grammar_file(
         output_path: out_path.display().to_string(),
         output_bytes: encoded.len() as u64,
         blake3: artifact.content_blake3_hex()?,
+        has_highlights: artifact.highlight_payload.is_some(),
+        has_folds: artifact.fold_payload.is_some(),
         abi: artifact.header.abi.clone(),
     })
 }
