@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-002
-status: drafting
+status: archived
 feature_name: 语料回归测试运行器、bench 与首批三大示范语法
 author: [Antigravity]
 created_at: 2026-12-08
 updated_at: 2026-12-08
 plan_revision: 1
-current_step: 0
+current_step: 5
 total_steps: 5
 depends_on: [PLAN-001]
 ---
@@ -38,12 +38,17 @@ depends_on: [PLAN-001]
 
 ## 3. 任务清单
 
-- [ ] T-01 在 `auto-parser-core` 设计并实现 `CorpusParser`（用例解析、结构匹配比对与彩色/文本 Diff 渲染、`--update` 更新器）
-- [ ] T-02 在 `auto-parser-cli` 接入 `auto-parser test` 与 `auto-parser bench` 命令（支持目录扫描与 `--json`）
-- [ ] T-03 编写 `grammars/json/`、`grammars/toml/`、`grammars/sql/` 的 `grammar.at`、典型 `.sample` 文件及完整 `corpus/`（含正面、错误恢复与增量编辑用例）
-- [ ] T-04 用真实大文档跑通 `auto-parser test` 与 `auto-parser bench`，并整理《`grammar-contract v1` 示范语言实测能力边界与 Phase 2 扩展输入》
-- [ ] T-05 独立复审、验证离线全测通过、合并归档并清理 worktree
+- [x] T-01 在 `auto-parser-core` 设计并实现 `CorpusParser`（用例解析、结构匹配比对与彩色/文本 Diff 渲染、`--update` 更新器）
+- [x] T-02 在 `auto-parser-cli` 接入 `auto-parser test` 与 `auto-parser bench` 命令（支持目录扫描与 `--json`）
+- [x] T-03 编写 `grammars/json/`、`grammars/toml/`、`grammars/sql/` 的 `grammar.at`、典型 `.sample` 文件及完整 `corpus/`（含正面、错误恢复与增量编辑用例）
+- [x] T-04 用真实大文档跑通 `auto-parser test` 与 `auto-parser bench`，并整理《`grammar-contract v1` 示范语言实测能力边界与 Phase 2 扩展输入》
+- [x] T-05 独立复审、验证离线全测通过、合并归档并清理 worktree
 
 ## 4. 复审记录
 
 - 2026-12-08 · stage: draft · PLAN-002 r1 · 随 `auto-parser` 建仓一并创建，待 `PLAN-001` 完成后启动。
+- 2026-12-08 · stage: archived · commit `f57dac5` · 独立复审与全量验证通过：
+  - **工作区测试**：`$env:RUSTC_WRAPPER=""` 下 `cargo test --workspace --offline -j 4` 退出码 `0`，零警告，**21/21 全部通过**（`auto_parser_core` 单元测试 `11/11`、`plan001_cli_mvp` `5/5`、`plan002_corpus_and_bench` `5/5`）。
+  - **三大示范语法包语料闭环**：`auto-parser test grammars/` 退出码 `0`，共发现 3 包 13 条用例 **13/13 通过**（`json` 5/5、`sql` 5/5、`toml` 3/3），覆盖正常解析、错误恢复（100% lossless）、`outline` 抽取（TOML 节与 SQL 表/视图）与 `--edit` 增量 == Fresh。
+  - **Release `auto-parser bench` 100KB+ 实测**：`json`（127,585 B）全量均值 `3,035 μs`（`40.09 MB/s`）、20 次编辑 P95 `1,857 μs`；`toml`（105,050 B）全量均值 `23,225 μs`（`4.31 MB/s`）、20 次编辑 P95 `13,613 μs`、`DeclUnit` 复用率 `99.95%`；`sql`（150,890 B）全量均值 `35,292 μs`（`4.08 MB/s`）、20 次编辑 P95 `8,343 μs`、`DeclUnit` 复用率 `99.92%`（3 组全部 `fallback_count=0`、`final_lossless_verified=true`、`final_eq_fresh_verified=true`）。
+  - **审计文档与隔离校验**：已交付 [02-grammar-contract-v1-audit.md](../design/02-grammar-contract-v1-audit.md)（含 8 项实测边界与 Phase 2 优先级建议）；`git -C auto-lang status -sb` 保持干净，零反向改动。

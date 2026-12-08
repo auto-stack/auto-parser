@@ -26,7 +26,7 @@
    - 实现 `init` / `check` / `compile` / `parse`（S-expr / JSON / Tree 输出、`--verify-lossless`、`--edit` 增量演示）/ `outline`；
    - 用 `interface-mini` 与最小 `json` 语法完成配置反控与二进制往返验证。
 
-2. **[PLAN-002 · 语料回归测试运行器、`bench` 与首批三大示范语法](../plans/002-corpus-test-runner-and-starter-grammars.md)**
+2. ✅ **[PLAN-002 · 语料回归测试运行器、`bench` 与首批三大示范语法](../plans/archived/002-corpus-test-runner-and-starter-grammars.md)**（实测审计见 [02-grammar-contract-v1-audit.md](02-grammar-contract-v1-audit.md)）
    - 实现类似 `tree-sitter test` 的声明式语料运行器（支持正面 CST S-expr、Outline 断言、错误恢复与多步 `--edit` 增量等价 Oracle）；
    - 实现 `auto-parser bench`（冷编译 + 首次全量 + 增量热编辑延迟与子树/扫描复用统计）；
    - 编写并全量验证首批 3 个实用语言 Grammar 包：`grammars/json/`、`grammars/toml/`、`grammars/sql/`；
