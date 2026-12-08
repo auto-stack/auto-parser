@@ -12,6 +12,7 @@
 |---|---|---|---|
 | **Phase 1 · 独立工具 MVP 与示范语言库（✅ 已完成）** | 定位对标 Tree-sitter CLI：可用 Atom Schema 编写、检查、编译、测试、基准评测任意语言语法，并产出高亮与折叠查询 | `auto-lang` 已有 `ace-syntax-grammar` + `ace-syntax-runtime` + `auto-atom`（**已全部就绪**） | `PLAN-001` ～ `PLAN-003`（全部已归档） |
 | **Phase 2 · APE 插件化、AutoEdit/WASM 适配与语言注入（✅ 已完成）** | 一键导出 `.apepkg` 热插拔进 AutoEdit（桌面/浏览器同构）与 AutoDown；产品化混排语言注入并补齐语法 Schema 扩展特性 | Phase 1 完成（**已就绪**）+ APE Wave VI 底座（**已就绪**） | `PLAN-004` ～ `PLAN-006`（全部已归档） |
+| **Phase 2.5 · 深度查询、主流语言库与真实宿主闭环（进行中）** | 层级化树状 `outline.at`（`OUT1`）、`yaml`/`tsmini`/`css`/`html`（混合注入）示范库、`pack-all` 发行流水线，及 AutoDown / AutoEdit 真实宿主 E2E 联调 | Phase 2 完成（**已就绪**） | `PLAN-007`（进行中）、`PLAN-008`（待执行） |
 | **Phase 3 · HIR 方言降落与生态独立发行** | 在稳定 CST 之上挂接 `CST → HIR` 方言映射器，评估核心库 crates.io 独立发布 | `auto-lang` v0.6 / ACE M2 HIR 契约冻结 | v0.7+ 独立排程 |
 
 ---
@@ -50,6 +51,17 @@
    - 支持父子文档局部编辑的跨边界重判定与 `Rc` 未变子语法树复用，并支持 `auto-parser highlight` / `parse` 输出联合父子视图。
 3. ✅ **[PLAN-006 · Schema 表达力扩展（缩进敏感 / 多行字符串 / 容器复用）](../plans/archived/006-schema-expressiveness-extensions.md)**
    - 消化 [02-grammar-contract-v1-audit.md](02-grammar-contract-v1-audit.md) 中发现的 `grammar-contract v1` 边界：协同上游落地 `grammar-schema/2`（`scanner/3`, `parser/4`），补齐大小写不敏感关键字、`delim` 多行字符串、容器 `@reuse`（100KB+ JSON `>=80%` 复用）与 `INDENT`/`DEDENT` 缩进栈（`grammars/pymini/` 验证）。
+
+---
+
+## Phase 2.5：深度查询、主流语言库与真实宿主闭环（进行中）
+
+1. **[PLAN-007 · 层级化树状 Outline、主流示范语言库与多语言打包流水线](../plans/007-hierarchical-outline-grammars-and-pack-all.md)**（执行中）
+   - 新增声明式 `outline.at`（`OUT1`）支持 CST 嵌套自动建树与 `section` 按级折树，扩充 `corpus.rs` (`=== outline-tree`) 与 `auto-parser outline --tree`；
+   - 新增 `grammars/{yaml,tsmini,css,html}`（`<style>`/`<script>` 非围栏式混合注入）及 `autodown`/`toml` 的 `outline.at`；
+   - 新增 `auto-parser pack-all` 与 `verify-dist` 多语言 `.apepkg` + `manifest.json` 批量打包与完整性校验流水线。
+2. **[PLAN-008 · AutoEdit / AutoDown 真实宿主端到端联调与投影闭环](../plans/008-real-host-autoedit-autodown-e2e.md)**（待执行）
+   - 对接真实宿主 [jade-garden](../../auto-down/jade-garden/back/server/src/ape.rs)（升级至 `ape.plugin/v2`）与 [auto-ui-runtime CodeEditor](../../auto-ui/crates/auto-ui-runtime/src/ui/ace_widget_host.rs)，闭环验证 `.apepkg` 视口高亮、折叠、大纲与混合注入落地。
 
 ---
 

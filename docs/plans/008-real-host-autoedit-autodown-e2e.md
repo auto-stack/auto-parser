@@ -1,0 +1,43 @@
+---
+plan_id: PLAN-008
+status: draft
+feature_name: AutoEdit / AutoDown 真实宿主端到端联调与投影闭环
+author: [Antigravity]
+created_at: 2026-12-09
+updated_at: 2026-12-09
+plan_revision: 1
+current_step: 0
+total_steps: 4
+depends_on: [PLAN-007]
+---
+
+# PLAN-008: AutoEdit / AutoDown 真实宿主端到端联调与投影闭环
+
+## 1. 目标
+
+把 `auto-parser pack-all`（[PLAN-007](007-hierarchical-outline-grammars-and-pack-all.md)）产出的真实 `.apepkg` 插件家族（覆盖 Schema v2 `pymini` / `sql` / `toml` / `json` / `yaml` / `tsmini` / `css` / `html` / `autodown` 与 `injections.at` / `outline.at`）接入真实产品宿主做端到端闭环验证：
+
+1. **AutoDown（`D:/autostack/auto-down/jade-garden`）真实宿主接入**：
+   - 升级 `jade-garden/back/server/src/ape.rs`，兼容 `ape.plugin/v2` 多贡献包（通过 `select_contribution` / `read_contribution_payload` 读取 `editor.outline`、`editor.syntax/v2` 与 `auto-parser` `.apg`/`injections` 扩展）；
+   - 验证通过 `auto-parser pack grammars/autodown --host autodown` 安装后，真实 `/api/ape/status`、`/api/ape/outline/{path}` 返回完整多级大纲。
+2. **AutoEdit（`auto-ui-runtime` CodeEditor）真实宿主联调**：
+   - 将全套 9 门语言 `.apepkg` 接入 `auto_ape::PackageStore::for_host("autoedit")` 及 `auto-ui-runtime` CodeEditor 真实宿主路径；
+   - 端到端验证 `code_editor_ape_state`、`code_editor_ape_syntax_viewport`、`code_editor_ape_folding` 与 `code_editor_ape_outline` 在真实源码与 `100KB+` 视口滚动、热更新切换下的表现。
+3. **投影契约与大小写语义回补**：
+   - 针对真实宿主联调中发现的投影边界（如 `outline.json` 多级层级、`syntax_v2.json` 对 SQL `ignore-case` 大小写关键字在视口高亮器的处理）完成上游/打包侧闭环修复。
+
+## 2. 验收标准（V-01..V-03）
+
+- **V-01**：`jade-garden` 真实宿主可通过 `PackageStore::for_host("autodown")` 加载 `auto-parser` 产出的 `ape.plugin/v2` `.apepkg` 并提供多级 `/api/ape/outline` 响应。
+- **V-02**：`auto-ui-runtime` CodeEditor 对 `pymini` / `yaml` / `tsmini` / `html` / `sql` / `toml` / `json` 真实文件的 `ape_syntax_viewport`、`ape_folding`、`ape_outline` 全绿且支持热替换。
+- **V-03**：真实宿主联调中发现的 `pack` 投影或 `ape.plugin/v2` 契约差距全部固化为自动化回归测试。
+
+## 3. 任务清单
+
+- [ ] T-01 升级 `jade-garden/back/server/src/ape.rs` 支持 `ape.plugin/v2` 与 `auto-parser` 插件包加载
+- [ ] T-02 将 `pack-all` 全套语言包接入 `auto-ui-runtime` CodeEditor 宿主链路并跑通视口高亮/折叠/大纲验证
+- [ ] T-03 修复联调暴露的投影细节（如 SQL 大小写关键字视口规则与层级大纲映射），补全端到端回归测试并归档
+
+## 4. 复审记录
+
+- 2026-12-09 · stage: draft · PLAN-008 r1 · 规划为 `PLAN-007` 完成后的跨仓真实宿主 E2E 联调计划。
