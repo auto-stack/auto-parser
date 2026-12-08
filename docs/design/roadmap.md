@@ -11,7 +11,7 @@
 | 阶段 | 定位 | 关键前置依赖 | 对应计划范围 |
 |---|---|---|---|
 | **Phase 1 · 独立工具 MVP 与示范语言库（✅ 已完成）** | 定位对标 Tree-sitter CLI：可用 Atom Schema 编写、检查、编译、测试、基准评测任意语言语法，并产出高亮与折叠查询 | `auto-lang` 已有 `ace-syntax-grammar` + `ace-syntax-runtime` + `auto-atom`（**已全部就绪**） | `PLAN-001` ～ `PLAN-003`（全部已归档） |
-| **Phase 2 · APE 插件化、AutoEdit/WASM 适配与语言注入** | 一键导出 `.apepkg` 热插拔进 AutoEdit（桌面/浏览器同构）与 AutoDown；产品化混排语言注入并补齐语法 Schema 扩展特性 | Phase 1 完成（**已就绪**）+ APE Wave VI 底座（**已就绪**） | 拟 `PLAN-004` ～ `PLAN-006` |
+| **Phase 2 · APE 插件化、AutoEdit/WASM 适配与语言注入（✅ 已完成）** | 一键导出 `.apepkg` 热插拔进 AutoEdit（桌面/浏览器同构）与 AutoDown；产品化混排语言注入并补齐语法 Schema 扩展特性 | Phase 1 完成（**已就绪**）+ APE Wave VI 底座（**已就绪**） | `PLAN-004` ～ `PLAN-006`（全部已归档） |
 | **Phase 3 · HIR 方言降落与生态独立发行** | 在稳定 CST 之上挂接 `CST → HIR` 方言映射器，评估核心库 crates.io 独立发布 | `auto-lang` v0.6 / ACE M2 HIR 契约冻结 | v0.7+ 独立排程 |
 
 ---
@@ -40,7 +40,7 @@
 
 ---
 
-## Phase 2：APE 插件化与高阶语法能力（Phase 1 收口后立项）
+## Phase 2：APE 插件化与高阶语法能力（✅ 已全部完成并封板）
 
 1. ✅ **[PLAN-004 · `auto-parser pack` 与 APE `.apepkg` 语言插件打包及宿主接入](../plans/archived/004-ape-pack-and-host-integration.md)**
    - 增加 `auto-parser pack <dir> -o <lang.apepkg>` 与 `inspect-pkg`：将 `grammar.at` / `highlights.at` / `folds.at` / `outline` 编译投影为遵循 `ape.plugin/v2` 的 `.apepkg` 包（内含 `syntax_v2.json`、`folding.json`、`outline.json` 及完整 `grammar.apg`）；
@@ -48,8 +48,8 @@
 2. ✅ **[PLAN-005 · 通用父子语言注入引擎（泛化 `PLAN-1058`）](../plans/archived/005-multi-language-injection-engine.md)**
    - 从 `ace-syntax-runtime::autodown` 抽离/泛化出配置化的 `injections.at`（围栏语言标签、HTML script/style、模板内联表达式匹配）；
    - 支持父子文档局部编辑的跨边界重判定与 `Rc` 未变子语法树复用，并支持 `auto-parser highlight` / `parse` 输出联合父子视图。
-3. **[PLAN-006 · Schema 表达力扩展（缩进敏感 / 多行字符串 / 容器复用）](../plans/006-schema-expressiveness-extensions.md)**
-   - 消化 [02-grammar-contract-v1-audit.md](02-grammar-contract-v1-audit.md) 中发现的 `grammar-contract v1` 边界：补齐大小写不敏感关键字、多行字符串定界、Python/YAML `INDENT`/`DEDENT` 模式与容器局部复用。
+3. ✅ **[PLAN-006 · Schema 表达力扩展（缩进敏感 / 多行字符串 / 容器复用）](../plans/archived/006-schema-expressiveness-extensions.md)**
+   - 消化 [02-grammar-contract-v1-audit.md](02-grammar-contract-v1-audit.md) 中发现的 `grammar-contract v1` 边界：协同上游落地 `grammar-schema/2`（`scanner/3`, `parser/4`），补齐大小写不敏感关键字、`delim` 多行字符串、容器 `@reuse`（100KB+ JSON `>=80%` 复用）与 `INDENT`/`DEDENT` 缩进栈（`grammars/pymini/` 验证）。
 
 ---
 
