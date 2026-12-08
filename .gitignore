@@ -1,9 +1,28 @@
+# Rust / Cargo build outputs
 /target/
 **/*.rs.bk
+
+# Generated grammar bundles, packages & compiled binaries
 *.apg
 *.apepkg
+*.exe
+*.dll
+*.lib
+*.exp
 *.pdb
 *.obj
+
+# Worktrees, plan evidence & scratch outputs
+.worktree/
+.worktrees/
+docs/plans/attachments/
+*.log
+*.tmp
+
+# OS & IDE files
 .DS_Store
 Thumbs.db
-docs/plans/attachments/
+.vscode/
+.idea/
+*.swp
+*.swo
