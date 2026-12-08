@@ -10,13 +10,13 @@
 
 | 阶段 | 定位 | 关键前置依赖 | 对应计划范围 |
 |---|---|---|---|
-| **Phase 1 · 独立工具 MVP 与示范语言库** | 定位对标 Tree-sitter CLI：可用 Atom Schema 编写、检查、编译、测试、基准评测任意语言语法，并产出高亮与折叠查询 | `auto-lang` 已有 `ace-syntax-grammar` + `ace-syntax-runtime` + `auto-atom`（**已全部就绪**） | `PLAN-001` ～ `PLAN-003` |
-| **Phase 2 · APE 插件化、AutoEdit/WASM 适配与语言注入** | 一键导出 `.apepkg` 热插拔进 AutoEdit（桌面/浏览器同构）与 AutoDown；产品化混排语言注入并补齐语法 Schema 扩展特性 | Phase 1 完成 + APE Wave VI 底座（**已就绪**） | 拟 `PLAN-004` ～ `PLAN-006` |
+| **Phase 1 · 独立工具 MVP 与示范语言库（✅ 已完成）** | 定位对标 Tree-sitter CLI：可用 Atom Schema 编写、检查、编译、测试、基准评测任意语言语法，并产出高亮与折叠查询 | `auto-lang` 已有 `ace-syntax-grammar` + `ace-syntax-runtime` + `auto-atom`（**已全部就绪**） | `PLAN-001` ～ `PLAN-003`（全部已归档） |
+| **Phase 2 · APE 插件化、AutoEdit/WASM 适配与语言注入** | 一键导出 `.apepkg` 热插拔进 AutoEdit（桌面/浏览器同构）与 AutoDown；产品化混排语言注入并补齐语法 Schema 扩展特性 | Phase 1 完成（**已就绪**）+ APE Wave VI 底座（**已就绪**） | 拟 `PLAN-004` ～ `PLAN-006` |
 | **Phase 3 · HIR 方言降落与生态独立发行** | 在稳定 CST 之上挂接 `CST → HIR` 方言映射器，评估核心库 crates.io 独立发布 | `auto-lang` v0.6 / ACE M2 HIR 契约冻结 | v0.7+ 独立排程 |
 
 ---
 
-## Phase 1：独立工具 MVP（当前首批立项）
+## Phase 1：独立工具 MVP（✅ 已全部完成并封板）
 
 目标：不改或尽量零侵入 `auto-lang`，让开发者完全通过 `auto-parser` CLI 完成语言语法的创作、验证与性能测量。
 
@@ -32,7 +32,7 @@
    - 编写并全量验证首批 3 个实用语言 Grammar 包：`grammars/json/`、`grammars/toml/`、`grammars/sql/`；
    - 基于三大真实语法实测产出 `grammar-contract v1` 表达力与性能差距审计报告，指导 Phase 2 语法扩展优先级。
 
-3. **[PLAN-003 · 声明式高亮与折叠查询及编辑器扩展语义封板](../plans/003-highlight-and-fold-queries.md)**
+3. ✅ **[PLAN-003 · 声明式高亮与折叠查询及编辑器扩展语义封板](../plans/archived/003-highlight-and-fold-queries.md)**
    - 定义独立、简洁的 `highlights.at`（映射规则/字段/Token 到语义着色类，兼容行视口增量切片）与 `folds.at`（区域折叠规则）；
    - 将可选的高亮/折叠字节段无缝封装进 `.apg` 容器，做到零运行时正则回溯；
    - 实现 CLI `auto-parser highlight`（终端 ANSI 着色 / 视口 JSON）与 `auto-parser fold`；

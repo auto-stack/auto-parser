@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-003
-status: drafting
+status: archived
 feature_name: 声明式高亮与折叠查询及编辑器扩展语义封板
 author: [Antigravity]
 created_at: 2026-12-08
 updated_at: 2026-12-08
 plan_revision: 1
-current_step: 0
+current_step: 5
 total_steps: 5
 depends_on: [PLAN-001, PLAN-002]
 ---
@@ -39,12 +39,19 @@ depends_on: [PLAN-001, PLAN-002]
 
 ## 3. 任务清单
 
-- [ ] T-01 在 `auto-parser-core` 定义 `HighlightQuery` / `HighlightProgram`（Atom 解析、与 `GrammarProgram` 名称校验、冲突消解与视口行过滤）
-- [ ] T-02 在 `auto-parser-core` 定义 `FoldQuery` / `FoldProgram` 及增量编辑后的折叠范围计算器，并将两类可选表接回 `.apg`（`APG1`）容器与 BLAKE3 验签
-- [ ] T-03 在 `auto-parser-cli` 实现 `highlight`（ANSI 终端高亮预览 / JSON）与 `fold` 命令，并将 `--highlights` / `--folds` 参数接入 `compile` / `check` / `test`
-- [ ] T-04 为 `grammars/json/`、`grammars/toml/`、`grammars/sql/` 编写 `highlights.at` 与 `folds.at` 及端到端回归测试（覆盖 V-01..V-05）
-- [ ] T-05 独立复审、合并归档并确认 Phase 1 全套文档与 Phase 2（`PLAN-004`）衔接无阻塞
+- [x] T-01 在 `auto-parser-core` 定义 `HighlightQuery` / `HighlightProgram`（Atom 解析、与 `GrammarProgram` 名称校验、冲突消解与视口行过滤）
+- [x] T-02 在 `auto-parser-core` 定义 `FoldQuery` / `FoldProgram` 及增量编辑后的折叠范围计算器，并将两类可选表接回 `.apg`（`APG1`）容器与 BLAKE3 验签
+- [x] T-03 在 `auto-parser-cli` 实现 `highlight`（ANSI 终端高亮预览 / JSON）与 `fold` 命令，并将 `--highlights` / `--folds` 参数接入 `compile` / `check` / `test`
+- [x] T-04 为 `grammars/json/`、`grammars/toml/`、`grammars/sql/` 编写 `highlights.at` 与 `folds.at` 及端到端回归测试（覆盖 V-01..V-05）
+- [x] T-05 独立复审、合并归档并确认 Phase 1 全套文档与 Phase 2（`PLAN-004`）衔接无阻塞
 
 ## 4. 复审记录
 
 - 2026-12-08 · stage: draft · PLAN-003 r1 · 随 `auto-parser` 建仓一并创建，待 `PLAN-002` 完成后启动。
+- 2026-12-08 · stage: archived · commit `71f117c` · 独立复审、全量验证与 Phase 1 封板通过：
+  - **工作区全量构建与静态检查**：`$env:RUSTC_WRAPPER=""` 下 `cargo build --workspace --offline -j 4` 与 `cargo check --workspace --all-targets --offline -j 4` 退出码 `0`，零警告。
+  - **全仓测试**：`cargo test --workspace --offline -j 4` 退出码 `0`，**30/30 全部通过**：
+    - `auto_parser_core` 单元测试 `15/15 passed`（含 `highlights_compile_roundtrip_and_negative_validation`、`highlights_viewport_and_incremental_match_full_doc`、`folds_compile_roundtrip_and_negative_validation`、`folds_extract_multiline_regions_and_match_after_edit`、`apg_roundtrip_is_deterministic_and_verified`）；
+    - `plan001_cli_mvp` `5/5 passed`、`plan002_corpus_and_bench` `5/5 passed`、`plan003_queries_and_apg` `5/5 passed`（覆盖 V-01 负控定位、V-02 `--lines 50..120` 视口一致性与 `--edit` 增量等价、V-03 删源 `.apg` 离线独立 `highlight`/`fold` + BLAKE3 1 字节篡改拒载、V-04 三大语法查询断言、V-05 Phase 1 → Phase 2 Rust API 契约）。
+  - **三大示范语法包**：`auto-parser test grammars/` 退出码 `0`，**3 pack(s), 16/16 passed**（`json` 6/6、`sql` 6/6、`toml` 4/4），全面覆盖 `=== highlights` 与 `=== folds`。
+  - **隔离与文档**：`git -C auto-lang status -sb` 干净无改动；`README.md` 与 `docs/design/roadmap.md` 已同步封板 Phase 1。
