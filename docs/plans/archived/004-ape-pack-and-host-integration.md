@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-004
-status: executing
+status: archived
 feature_name: auto-parser pack 与 APE .apepkg 语言插件打包及宿主接入
 author: [Antigravity]
 created_at: 2026-12-08
 updated_at: 2026-12-08
 plan_revision: 1
-current_step: 1
+current_step: 5
 total_steps: 5
 depends_on: [PLAN-001, PLAN-002, PLAN-003]
 ---
@@ -41,12 +41,17 @@ depends_on: [PLAN-001, PLAN-002, PLAN-003]
 
 ## 3. 任务清单
 
-- [ ] T-01 引入 `auto-ape` 单向兄弟仓路径依赖并验证离线编译
-- [ ] T-02 在 `auto-parser-core` 实现 `pack.rs`（`pack.at` 解析、`syntax_v2`/`folding`/`outline` 投影、`pack_apepkg` + `grammar.apg` 嵌入 + `sign_apepkg` + `inspect_apepkg_file`）
-- [ ] T-03 在 `auto-parser-cli` 接入 `pack` 与 `inspect-pkg` 子命令，为 `grammars/{json,toml,sql}/` 添加 `pack.at`
-- [ ] T-04 编写 `plan004_ape_pack.rs` 端到端宿主集成测试覆盖 `V-01..V-05`
-- [ ] T-05 独立复审、合并归档、推送远端并清理 worktree
+- [x] T-01 引入 `auto-ape` 单向兄弟仓路径依赖并验证离线编译
+- [x] T-02 在 `auto-parser-core` 实现 `pack.rs`（`pack.at` 解析、`syntax_v2`/`folding`/`outline` 投影、`pack_apepkg` + `grammar.apg` 嵌入 + `sign_apepkg` + `inspect_apepkg_file`）
+- [x] T-03 在 `auto-parser-cli` 接入 `pack` 与 `inspect-pkg` 子命令，为 `grammars/{json,toml,sql}/` 添加 `pack.at`
+- [x] T-04 编写 `plan004_ape_pack.rs` 端到端宿主集成测试覆盖 `V-01..V-05`
+- [x] T-05 独立复审、合并归档、推送远端并清理 worktree
 
 ## 4. 复审记录
 
 - 2026-12-08 · stage: executing · PLAN-004 r1 · 随 Phase 2 启动正式立项实施。
+- 2026-12-08 · stage: archived · PLAN-004 r1 · 独立复审与全量验证通过（合并提交 `360c0dd`）：
+  - `cargo build --workspace --offline -j 4`、`cargo check --workspace --all-targets --offline -j 4` 全部退出 `0`，`auto-parser-core` / `auto-parser-cli` 零编译器警告；
+  - `cargo test --workspace --offline -j 4` 37 项测试全部通过（`auto-parser-core` 17 项单元测试 + `plan001_cli_mvp` 5 项 + `plan002_corpus_and_bench` 5 项 + `plan003_queries_and_apg` 5 项 + `plan004_ape_pack` 5 项），验证 `PackageStore::for_host` / `sideload_apepkg` / `Command::Update` 热重载升级 / `TrustConfig::add_publisher_key` Ed25519 签名验证 / 1-byte 篡改拒绝 / 100KB+ `ViewportSyntaxRules` 视口切片连续性与 `FoldingRules` / `OutlineRules`；
+  - `auto-parser test grammars` 3 个语言包共计 16/16 条语料测试全部通过；
+  - `D:\autostack\.wt\parser-004\auto-lang` 工作区确认零改动（clean）。

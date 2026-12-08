@@ -42,7 +42,7 @@
 
 ## Phase 2：APE 插件化与高阶语法能力（Phase 1 收口后立项）
 
-1. **[PLAN-004 · `auto-parser pack` 与 APE `.apepkg` 语言插件打包及宿主接入](../plans/004-ape-pack-and-host-integration.md)**
+1. ✅ **[PLAN-004 · `auto-parser pack` 与 APE `.apepkg` 语言插件打包及宿主接入](../plans/archived/004-ape-pack-and-host-integration.md)**
    - 增加 `auto-parser pack <dir> -o <lang.apepkg>` 与 `inspect-pkg`：将 `grammar.at` / `highlights.at` / `folds.at` / `outline` 编译投影为遵循 `ape.plugin/v2` 的 `.apepkg` 包（内含 `syntax_v2.json`、`folding.json`、`outline.json` 及完整 `grammar.apg`）；
    - 通过真实 `auto_ape::PackageStore::for_host("autoedit")` 与 `sideload_apepkg` 完成 `json`/`toml`/`sql` 插件热插拔、100KB+ 视口增量高亮、折叠、大纲与免重编升级验证。
 2. **[PLAN-005 · 通用父子语言注入引擎（泛化 `PLAN-1058`）](../plans/005-multi-language-injection-engine.md)**
