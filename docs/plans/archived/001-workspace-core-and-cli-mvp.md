@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-001
-status: drafting
+status: archived
 feature_name: 工作区骨架、.apg 容器与 CLI MVP
 author: [Antigravity]
 created_at: 2026-12-08
 updated_at: 2026-12-08
 plan_revision: 1
-current_step: 0
+current_step: 5
 total_steps: 5
 depends_on: []
 ---
@@ -36,12 +36,17 @@ depends_on: []
 
 ## 3. 任务清单
 
-- [ ] T-01 在独立 worktree 创建根 `Cargo.toml`、`crates/auto-parser-core`、`crates/auto-parser-cli` 骨架并验证与 `../auto-lang` 的离线单向编译
-- [ ] T-02 在 `auto-parser-core` 实现 `ApgContainer`（`APG1` 编解码、BLAKE3 校验、ABI 与 `GrammarId` 核对）及 `Error`/`Budget` 封装
-- [ ] T-03 在 `auto-parser-core` 实现无损 CST 遍历/S-expr/JSON 格式化、无损还原校验器与 `--edit` 增量重构校验器及 `outline` 适配
-- [ ] T-04 在 `auto-parser-cli` 实现 `init` / `check` / `compile` / `parse` / `outline`（支持文本与 `--json`）
-- [ ] T-05 编写集成测试套件（基于 `interface-mini` 与最小 `json` 语法覆盖 V-01..V-05），独立复审、合并归档并清理 worktree
+- [x] T-01 在独立 worktree 创建根 `Cargo.toml`、`crates/auto-parser-core`、`crates/auto-parser-cli` 骨架并验证与 `../auto-lang` 的离线单向编译
+- [x] T-02 在 `auto-parser-core` 实现 `ApgContainer`（`APG1` 编解码、BLAKE3 校验、ABI 与 `GrammarId` 核对）及 `Error`/`Budget` 封装
+- [x] T-03 在 `auto-parser-core` 实现无损 CST 遍历/S-expr/JSON 格式化、无损还原校验器与 `--edit` 增量重构校验器及 `outline` 适配
+- [x] T-04 在 `auto-parser-cli` 实现 `init` / `check` / `compile` / `parse` / `outline`（支持文本与 `--json`）
+- [x] T-05 编写集成测试套件（基于 `interface-mini` 与最小 `json` 语法覆盖 V-01..V-05），独立复审、合并归档并清理 worktree
 
 ## 4. 复审记录
 
 - 2026-12-08 · stage: draft · PLAN-001 r1 · 随 `auto-parser` 建仓一并创建，待立项实施。
+- 2026-12-08 · stage: archived · commit `7534482` · 独立复审与全量验证通过：
+  - **V-01（单向路径依赖 & 离线构建）**：在 `D:\autostack\.wt\parser-001\{auto-parser, auto-lang}` 组内设置 `$env:RUSTC_WRAPPER=""` 执行 `cargo build --workspace --offline -j 4` 与 `cargo check --workspace --all-targets --offline -j 4` 均以 exit 0 通过，零警告；`git -C D:\autostack\.wt\parser-001\auto-lang status -sb` 为干净 `HEAD (no branch)`，对 `auto-lang` 零写入/零反向依赖。
+  - **V-02 ~ V-05 & 核心单元测试**：`cargo test --workspace --offline -j 4` 退出码 0，12/12 全部通过：
+    - `auto_parser_core` 单元测试 7/7 passed（`APG1` 确定性编解码、1 字节篡改 BLAKE3 拦截、ABI 版本失配拦截、坏 magic/截断拦截、多格式渲染与 `--trivia` 切换、`TextEditSpec` 解析、增量编辑 lossless + Canonical == Fresh）。
+    - `plan001_cli_mvp` 端到端 CLI 测试 5/5 passed（`p001_v01` 覆盖 `--help`/`--version`/`init <name> --dir`/左递归+未知引用+空 scanner 负控 `check --json`；`p001_v02` 覆盖确定性 `.apg`、删除 `grammar.at` 后独立 `parse --apg`、BLAKE3 与 ABI 篡改拒绝；`p001_v03` 覆盖 `sexpr`/`tree`/`json`/`--trivia`/stdin/`--verify-lossless` 及最小 `mini-json` 语法；`p001_v04` 覆盖关键字与 Pratt 优先级配置反控、`--edit` 增量 == Fresh + 偏移/复用指标与 `interface-mini` `outline`；`p001_v05` 覆盖不完整输入无损恢复、`ERROR`/`MISSING` 标记与幸存声明 `outline` 抽取及零额外残留文件）。

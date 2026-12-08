@@ -20,7 +20,7 @@
 
 目标：不改或尽量零侵入 `auto-lang`，让开发者完全通过 `auto-parser` CLI 完成语言语法的创作、验证与性能测量。
 
-1. **[PLAN-001 · 工作区骨架、`.apg` 容器与 CLI MVP](../plans/001-workspace-core-and-cli-mvp.md)**
+1. ✅ **[PLAN-001 · 工作区骨架、`.apg` 容器与 CLI MVP](../plans/archived/001-workspace-core-and-cli-mvp.md)**
    - 建立 `crates/auto-parser-core` 与 `crates/auto-parser-cli` Workspace；
    - 实现 `.apg`（`APG1` + BLAKE3 校验 + ABI 版本头 + canonical `GrammarProgram`）；
    - 实现 `init` / `check` / `compile` / `parse`（S-expr / JSON / Tree 输出、`--verify-lossless`、`--edit` 增量演示）/ `outline`；
