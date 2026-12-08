@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-005
-status: executing
+status: archived
 feature_name: 通用父子语言注入引擎（泛化 PLAN-1058）
 author: [Antigravity]
 created_at: 2026-12-08
-updated_at: 2026-12-08
+updated_at: 2026-12-09
 plan_revision: 1
-current_step: 1
+current_step: 5
 total_steps: 5
 depends_on: [PLAN-003, PLAN-004]
 ---
@@ -34,13 +34,18 @@ depends_on: [PLAN-003, PLAN-004]
 
 ## 3. 任务清单
 
-- [ ] T-01 设计并校验 `injections.at` Atom Schema 与二进制序列化格式
-- [ ] T-02 实现基于 `ParserSession` 的通用 `InjectionSession` 与 `Rc` 子树复用缓存
-- [ ] T-03 实现联合 CST 投影与联合视口高亮合并器
-- [ ] T-04 接入 `parse`/`highlight` CLI 参数并编写 AutoDown + 多子语言端到端回归测试
-- [ ] T-05 独立复审、合并归档并清理 worktree
+- [x] T-01 设计并校验 `injections.at` Atom Schema 与二进制序列化格式
+- [x] T-02 实现基于 `ParserSession` 的通用 `InjectionSession` 与 `Rc` 子树复用缓存
+- [x] T-03 实现联合 CST 投影与联合视口高亮合并器
+- [x] T-04 接入 `parse`/`highlight` CLI 参数并编写 AutoDown + 多子语言端到端回归测试
+- [x] T-05 独立复审、合并归档并清理 worktree
 
 ## 4. 复审记录
 
 - 2026-12-08 · stage: draft · PLAN-005 r1 · 随 Phase 2 启动创建，待 `PLAN-004` 完成后按需启动。
 - 2026-12-08 · stage: executing · PLAN-005 r1 · `PLAN-004` 已完成归档，正式启动通用父子语言注入引擎开发。
+- 2026-12-09 · stage: archived · PLAN-005 r1 · 独立复审与全量验证通过（合并提交 `2caeaf0`）：
+  - `cargo build --workspace --offline -j 4`、`cargo check --workspace --all-targets --offline -j 4` 全部退出 `0`，`auto-parser-core` / `auto-parser-cli` 零编译器警告；
+  - `cargo test --workspace --offline -j 4` 43 项测试全部通过（`auto-parser-core` 19 项单元测试 + `plan001` 5 项 + `plan002` 5 项 + `plan003` 5 项 + `plan004` 5 项 + `plan005_injection_engine` 4 项），验证声明式 `injections.at` / `INJ1` 校验与 `.apg` 扩展、无硬编码 Markdown 的通用注入引擎、编辑父层段落时 `Rc::ptr_eq` 100% 子树复用、单围栏增量重解析等价性、联合高亮严格升序无重叠与父标签剥离、以及 `.apepkg` 携带 `injections.at` 侧载与负控拦截；
+  - `auto-parser test grammars` 全量 4 个语言包（`autodown` / `json` / `sql` / `toml`）18/18 条语料测试全部通过；
+  - `D:\autostack\.wt\parser-005\auto-lang` 工作区确认零改动（clean）。
