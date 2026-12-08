@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-006
-status: executing
+status: archived
 feature_name: Schema 表达力扩展与上游运行时边界消化
 author: [Antigravity]
 created_at: 2026-12-08
-updated_at: 2026-12-08
+updated_at: 2026-12-09
 plan_revision: 1
-current_step: 1
+current_step: 5
 total_steps: 5
 depends_on: [PLAN-002, PLAN-003]
 ---
@@ -35,12 +35,15 @@ depends_on: [PLAN-002, PLAN-003]
 
 ## 3. 任务清单
 
-- [ ] T-01 协同上游制定 `grammar-schema/2` 与 `scanner/3` 版本迁移方案
-- [ ] T-02 落地大小写折叠字面量、多字符字符串定界与 `self.pending` 无损修复
-- [ ] T-03 落地容器级局部 `@reuse` 边界并在 `grammars/json/` 实测复用提升
-- [ ] T-04 落地缩进栈钩子与新增示范语法包，独立复审并归档
+- [x] T-01 协同上游制定 `grammar-schema/2` 与 `scanner/3` 版本迁移方案
+- [x] T-02 落地大小写折叠字面量、多字符字符串定界与 `self.pending` 无损修复
+- [x] T-03 落地容器级局部 `@reuse` 边界并在 `grammars/json/` 实测复用提升
+- [x] T-04 落地缩进栈钩子与新增示范语法包，独立复审并归档
 
 ## 4. 复审记录
 
 - 2026-12-08 · stage: draft · PLAN-006 r1 · 基于 `PLAN-002` 审计报告随 Phase 2 启动创建，待 `PLAN-005` 完成后评估协同实施。
 - 2026-12-09 · stage: executing · PLAN-006 r1 · `PLAN-005` 已完成归档，启动跨仓协同（`auto-lang` `plan-1310-dev` + `auto-parser` `plan-006-dev`）。
+- 2026-12-09 · stage: archived · PLAN-006 完成并独立复审通过：
+  - 上游 `auto-lang` (`experimental/ace/crates/syntax-{runtime,grammar,artifacts}/`, commit `19cd7fb9e0`)：实现 `grammar-schema/2` (`scanner/3`, `parser/4`) 双版本 codec（v1 保持 codec v5 零回归，v2 使用 codec v6）、`LiteralIgnoreCase`、`DelimitedString`、`IndentSpec` 确定性缩进栈（`INDENT`/`DEDENT`/空白与注释行降级）、容器元素级 `RuleSpec.reuse` + `ReuseUnit` POD 平移拷贝及 `parse/mod.rs::finish()` `self.pending` 排空与 `tail_error` 诊断修复；`cargo test --offline -p ace-syntax-runtime -p ace-syntax-grammar -p ace-syntax-artifacts` 全绿（`60 + 48 + 32 + 7 = 147` passed, `0` failed，新增测试零告警）。
+  - 下游 `auto-parser` (commit `a1eb17b`)：`apg.rs`（`AbiVersions::v1/v2/for_program` 与强 ABI 版本门禁）、`pack.rs`、`grammars/sql`（大小写不敏感关键字 + `$$...$$`）、`grammars/toml`（`"""..."""` / `'''...'''`）、`grammars/json`（`pair`/`comma-pair`/`comma-elem` `reuse: true`，100KB+ 单根编辑实现 `>=80%` 子树复用且 Incremental == Fresh）、新增 `grammars/pymini/` 缩进敏感示范包与 `plan006_schema_extensions.rs` (`p006_v01`..`p006_v04`)；`cargo test --workspace --offline`（47 passed, 0 failed）与 `auto-parser.exe test grammars`（5 packs, 22 total, 22 passed, 0 failed）全绿。
