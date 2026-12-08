@@ -5,6 +5,7 @@ pub mod error;
 pub mod fold;
 pub mod format;
 pub mod highlight;
+pub mod pack;
 pub mod scaffold;
 pub mod session;
 
@@ -31,6 +32,10 @@ pub use crate::format::{
 pub use crate::highlight::{
     compile_highlights, highlight_session, render_ansi_highlights, HighlightKind,
     HighlightProgram, HighlightRule, HighlightSpan, LineRange,
+};
+pub use crate::pack::{
+    extract_apg_from_apepkg, inspect_apepkg_file, pack_grammar_dir, ApgEmbeddedInfo,
+    PackContributionSummary, PackMetadata, PackOptions, PackSummary, PkgInspectReport,
 };
 pub use crate::scaffold::{init_project, starter_grammar_source, starter_sample_source, InitReport};
 pub use crate::session::{

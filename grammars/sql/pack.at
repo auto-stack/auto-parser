@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.sql",
+    version: "0.1.0",
+    language: "sql",
+    suffixes: [".sql"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

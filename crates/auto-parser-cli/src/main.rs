@@ -7,9 +7,10 @@ use std::process;
 use auto_parser_core::{
     check_grammar_file_with_queries, compile_folds, compile_grammar,
     compile_grammar_file_with_queries, compile_highlights, discover_and_run_corpus_with_queries,
-    fold_session, highlight_session, init_project, render_ansi_highlights, render_parse_output,
-    ApgArtifact, CoreError, FoldRegion, GrammarProgram, HighlightSpan, LineRange, OutputFormat,
-    ParserSession, RenderOptions, Result, TextEditSpec,
+    fold_session, highlight_session, init_project, inspect_apepkg_file, pack_grammar_dir,
+    render_ansi_highlights, render_parse_output, ApgArtifact, CoreError, FoldRegion,
+    GrammarProgram, HighlightSpan, LineRange, OutputFormat, PackOptions, ParserSession,
+    RenderOptions, Result, TextEditSpec,
 };
 use serde::Serialize;
 
@@ -96,6 +97,8 @@ fn run(args: &[String]) -> Result<()> {
         "bench" => cmd_bench(&args[1..]),
         "highlight" => cmd_highlight(&args[1..]),
         "fold" => cmd_fold(&args[1..]),
+        "pack" => cmd_pack(&args[1..]),
+        "inspect-pkg" => cmd_inspect_pkg(&args[1..]),
         other => Err(CoreError::InvalidInput(format!(
             "unknown subcommand `{other}` (run `auto-parser --help`)"
         ))),
@@ -1033,6 +1036,198 @@ fn cmd_fold(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+fn cmd_pack(args: &[String]) -> Result<()> {
+    let mut grammar_dir: Option<PathBuf> = None;
+    let mut out_path: Option<PathBuf> = None;
+    let mut id: Option<String> = None;
+    let mut version: Option<String> = None;
+    let mut language: Option<String> = None;
+    let mut suffixes: Vec<String> = Vec::new();
+    let mut has_suffix_flag = false;
+    let mut host: Option<String> = None;
+    let mut host_api: Option<String> = None;
+    let mut publisher: Option<String> = None;
+    let mut sign_key: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut embed_apg = true;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Usage: auto-parser pack <pack-dir> [-o <out.apepkg>] [--id <id>] [--version <ver>] [--language <lang>] [--suffix <ext>[,<ext>...]] [--host <host>] [--host-api <ver>] [--publisher <id>] [--sign-key <key.json>] [--profile <name>] [--no-apg] [--json]"
+                );
+                return Ok(());
+            }
+            "-o" | "--out" => {
+                i += 1;
+                out_path = Some(PathBuf::from(require_value(args, i, "--out")?));
+            }
+            "--id" => {
+                i += 1;
+                id = Some(require_value(args, i, "--id")?);
+            }
+            "--version" => {
+                i += 1;
+                version = Some(require_value(args, i, "--version")?);
+            }
+            "--language" => {
+                i += 1;
+                language = Some(require_value(args, i, "--language")?);
+            }
+            "--suffix" | "--suffixes" => {
+                i += 1;
+                has_suffix_flag = true;
+                let raw = require_value(args, i, "--suffix")?;
+                for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    suffixes.push(part.to_string());
+                }
+            }
+            "--host" => {
+                i += 1;
+                host = Some(require_value(args, i, "--host")?);
+            }
+            "--host-api" => {
+                i += 1;
+                host_api = Some(require_value(args, i, "--host-api")?);
+            }
+            "--publisher" => {
+                i += 1;
+                publisher = Some(require_value(args, i, "--publisher")?);
+            }
+            "--sign-key" => {
+                i += 1;
+                sign_key = Some(PathBuf::from(require_value(args, i, "--sign-key")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(require_value(args, i, "--profile")?);
+            }
+            "--no-apg" => embed_apg = false,
+            "--json" => json = true,
+            flag if flag.starts_with('-') => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `pack`"
+                )));
+            }
+            pos => {
+                if grammar_dir.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `pack`"
+                    )));
+                }
+                grammar_dir = Some(PathBuf::from(pos));
+            }
+        }
+        i += 1;
+    }
+
+    let gdir = grammar_dir.ok_or_else(|| {
+        CoreError::InvalidInput("missing required `<pack-dir>` argument for `pack`".into())
+    })?;
+    let summary = pack_grammar_dir(&PackOptions {
+        grammar_dir: &gdir,
+        out_path: out_path.as_deref(),
+        id: id.as_deref(),
+        version: version.as_deref(),
+        language: language.as_deref(),
+        suffixes: has_suffix_flag.then_some(suffixes.as_slice()),
+        host: host.as_deref(),
+        host_api: host_api.as_deref(),
+        publisher: publisher.as_deref(),
+        sign_key: sign_key.as_deref(),
+        embed_apg,
+        profile: profile.as_deref(),
+    })?;
+
+    if json {
+        print_json(&summary)?;
+    } else {
+        println!(
+            "packed {} {} ({}) -> {} ({} bytes, digest={}{}{})",
+            summary.id,
+            summary.version,
+            summary.language,
+            summary.output_path,
+            summary.output_bytes,
+            summary.digest,
+            if summary.embedded_apg { ", apg=yes" } else { ", apg=no" },
+            if summary.signed { ", signed=yes" } else { "" },
+        );
+        for c in &summary.contributions {
+            println!("  + {} [{}] -> {} ({} bytes)", c.id, c.point, c.file, c.bytes);
+        }
+    }
+    Ok(())
+}
+
+fn cmd_inspect_pkg(args: &[String]) -> Result<()> {
+    let mut pkg_path: Option<PathBuf> = None;
+    let mut json = false;
+
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                println!("Usage: auto-parser inspect-pkg <file.apepkg> [--json]");
+                return Ok(());
+            }
+            "--json" => json = true,
+            flag if flag.starts_with('-') => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `inspect-pkg`"
+                )));
+            }
+            pos => {
+                if pkg_path.is_some() {
+                    return Err(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `inspect-pkg`"
+                    )));
+                }
+                pkg_path = Some(PathBuf::from(pos));
+            }
+        }
+    }
+
+    let path = pkg_path.ok_or_else(|| {
+        CoreError::InvalidInput(
+            "missing required `<file.apepkg>` argument for `inspect-pkg`".into(),
+        )
+    })?;
+    let report = inspect_apepkg_file(&path)?;
+    if json {
+        print_json(&report)?;
+    } else {
+        println!(
+            "package {} {} [schema={}] language={} suffixes={:?} host={:?} signed={} digest={}",
+            report.id,
+            report.version,
+            report.schema,
+            report.language,
+            report.suffixes,
+            report.host,
+            report.signed,
+            report.digest
+        );
+        if let Some(ref apg) = report.apg_info {
+            println!(
+                "  embedded grammar.apg: {} id={} rev={} highlights={} folds={} blake3={}",
+                apg.grammar_name,
+                apg.grammar_id,
+                apg.revision,
+                apg.has_highlights,
+                apg.has_folds,
+                apg.blake3
+            );
+        }
+        for c in &report.contributions {
+            println!("  contrib {} [{}] {} ({} bytes)", c.id, c.point, c.file, c.bytes);
+        }
+    }
+    Ok(())
+}
+
 fn load_program_with_artifact(
     apg_path: Option<&Path>,
     grammar_path: Option<&Path>,
@@ -1147,8 +1342,10 @@ fn print_help() {
             outline    Extract structural outline entries defined by the grammar\n    \
             test       Run declarative corpus regression tests (`corpus/*.txt`)\n    \
             bench      Measure compile, full parse throughput, and incremental edit P95\n    \
-            highlight  Apply declarative highlight queries (`--format ansi|json`, `--lines`)\n    \
-            fold       Extract declarative multiline code folding regions\n\n\
+            highlight    Apply declarative highlight queries (`--format ansi|json`, `--lines`)\n    \
+            fold         Extract declarative multiline code folding regions\n    \
+            pack         Compile & package a grammar directory into an APE `.apepkg`\n    \
+            inspect-pkg  Verify and inspect an APE `.apepkg` archive\n\n\
         OPTIONS:\n    \
             -h, --help       Print help information\n    \
             -V, --version    Print version information"

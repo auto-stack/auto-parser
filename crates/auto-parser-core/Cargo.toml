@@ -8,8 +8,10 @@ description = "Core grammar compilation, .apg artifact container, CST session, a
 [dependencies]
 ace-syntax-grammar.workspace = true
 ace-syntax-runtime.workspace = true
+auto-ape.workspace = true
 auto-atom.workspace = true
 auto-val.workspace = true
 blake3.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true

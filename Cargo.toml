@@ -13,8 +13,10 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 ace-syntax-grammar = { path = "../auto-lang/experimental/ace/crates/syntax-grammar" }
 ace-syntax-runtime = { path = "../auto-lang/experimental/ace/crates/syntax-runtime" }
+auto-ape = { path = "../auto-lang/crates/auto-ape" }
 auto-atom = { path = "../auto-lang/crates/auto-atom" }
 auto-val = { path = "../auto-lang/crates/auto-val" }
 blake3 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"

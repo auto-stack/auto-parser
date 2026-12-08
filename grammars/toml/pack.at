@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.toml",
+    version: "0.1.0",
+    language: "toml",
+    suffixes: [".toml"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

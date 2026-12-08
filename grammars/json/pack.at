@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.json",
+    version: "0.1.0",
+    language: "json",
+    suffixes: [".json"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)
