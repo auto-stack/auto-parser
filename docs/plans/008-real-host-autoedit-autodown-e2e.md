@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-008
-status: draft
+status: executing
 feature_name: AutoEdit / AutoDown 真实宿主端到端联调与投影闭环
 author: [Antigravity]
 created_at: 2026-12-09
 updated_at: 2026-12-09
 plan_revision: 1
-current_step: 0
+current_step: 1
 total_steps: 4
 depends_on: [PLAN-007]
 ---
@@ -41,3 +41,4 @@ depends_on: [PLAN-007]
 ## 4. 复审记录
 
 - 2026-12-09 · stage: draft · PLAN-008 r1 · 规划为 `PLAN-007` 完成后的跨仓真实宿主 E2E 联调计划。
+- 2026-12-09 · stage: executing · PLAN-008 r1 · 建立跨仓四 worktree 组（`auto-parser` / `auto-lang` / `auto-down` / `auto-ui`）启动实施。

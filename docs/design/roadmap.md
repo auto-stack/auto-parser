@@ -60,7 +60,7 @@
    - 新增声明式 `outline.at`（`OUT1`）支持 CST 嵌套自动建树与 `section` 按级折树，扩充 `corpus.rs` (`=== outline-tree`) 与 `auto-parser outline --tree`；
    - 新增 `grammars/{yaml,tsmini,css,html}`（`<style>`/`<script>` 非围栏式混合注入）及 `autodown`/`toml` 的 `outline.at`；
    - 新增 `auto-parser pack-all` 与 `verify-dist` 多语言 `.apepkg` + `manifest.json` 批量打包与完整性校验流水线。
-2. **[PLAN-008 · AutoEdit / AutoDown 真实宿主端到端联调与投影闭环](../plans/008-real-host-autoedit-autodown-e2e.md)**（待执行）
+2. **[PLAN-008 · AutoEdit / AutoDown 真实宿主端到端联调与投影闭环](../plans/008-real-host-autoedit-autodown-e2e.md)**（执行中）
    - 对接真实宿主 [jade-garden](../../auto-down/jade-garden/back/server/src/ape.rs)（升级至 `ape.plugin/v2`）与 [auto-ui-runtime CodeEditor](../../auto-ui/crates/auto-ui-runtime/src/ui/ace_widget_host.rs)，闭环验证 `.apepkg` 视口高亮、折叠、大纲与混合注入落地。
 
 ---
