@@ -9,7 +9,7 @@
 - **无损容错 + 增量解析**：完整保留源文字节、空白与注释 trivia、错误与缺失节点，并支持编辑后局部重扫/重解析（`incremental_lex` + `incremental_reparse`）。
 - **分期演进、边界清晰**：
   - **Phase 1（已完成）**：独立 CLI 工具（`init` / `check` / `compile` / `parse` / `outline` / `test` / `bench` / `highlight` / `fold`）、`.apg`（`APG1` + `HLQ1` + `FLD1` + `BLAKE3`）二进制容器与 `json` / `toml` / `sql` 三大示范语言包；
-  - **Phase 2（已完成）**：`auto-parser pack` + `inspect-pkg`（PLAN-004 已交付）、声明式通用父子语言注入引擎与 AutoDown 示范包（PLAN-005 已交付：`injections.at` / `INJ1` / `InjectionSession` `Rc` 子树复用 / `--inject` & `--inject-dir` 联合 parse & highlight）、Schema v2 表达力扩展（PLAN-006 已交付：`ignore-case` / `delim` 多字符字符串 / 容器 `@reuse` / 确定性缩进栈与 `pymini` 示范语言包）、以及**Phase 2.5（PLAN-007 已交付）**：声明式层级 `outline.at`（`OUT1` / `--tree` / CST 与章节分级折叠）、`yaml` / `tsmini` / `css` / `html`（`<style>`/`<script>` 混合注入）示范语言包，与 `pack-all` / `verify-dist` 批量发行流水线；
+  - **Phase 2 & 2.5（已完成）**：`auto-parser pack` + `inspect-pkg`（PLAN-004）、声明式父子语言注入引擎（PLAN-005）、Schema v2 表达力扩展（PLAN-006）、层级 `outline.at` + `yaml`/`tsmini`/`css`/`html` + `pack-all`/`verify-dist`（PLAN-007），以及 **PLAN-008（已归档）** 完成 `jade-garden`（AutoDown）与 `auto-ui-runtime` CodeEditor（AutoEdit）全套 9 门语言真实 `.apepkg` 宿主端到端联调与投影闭环；
   - **Phase 3**：在 `auto-lang` v0.6 / ACE M2 HIR 稳定后接入声明式 `CST → HIR` 方言映射器。
 
 ## 通用多语言注入与宿主打包（`parse --inject` / `highlight --inject` / `pack`）
@@ -48,7 +48,7 @@ auto-parser/
 │   │   ├── 01-architecture.md               # 总体架构、依赖拓扑、.apg/.inj 格式与 CLI/APE 契约
 │   │   ├── 02-grammar-contract-v1-audit.md  # 三大示范语法实测基准与 Phase 2 扩展审计
 │   │   └── roadmap.md                       # Phase 1–3 分期实施路线
-│   └── plans/archived/                      # 已归档计划 (PLAN-001 ~ PLAN-007)
+│   └── plans/archived/                      # 已归档计划 (PLAN-001 ~ PLAN-008)
 ├── crates/
 │   ├── auto-parser-core/                    # .apg/.hlq/.fld/.inj/.out 编解码、CST 查询、Highlight/Fold/Outline/Injection、APE pack/pack-all/verify-dist、语料回归、Benchmark
 │   └── auto-parser-cli/                     # `auto-parser` 命令行入口
@@ -70,3 +70,4 @@ auto-parser/
   - [PLAN-005: 通用父子语言注入引擎（泛化 `PLAN-1058`，已归档）](docs/plans/archived/005-multi-language-injection-engine.md)
   - [PLAN-006: Schema 表达力扩展与上游运行时边界消化（已归档）](docs/plans/archived/006-schema-expressiveness-extensions.md)
   - [PLAN-007: 层级化 `outline.at`、主流语言包（`yaml`/`tsmini`/`css`/`html` 混合注入）与 `pack-all` 发行流水线（已归档）](docs/plans/archived/007-hierarchical-outline-grammars-and-pack-all.md)
+  - [PLAN-008: AutoEdit / AutoDown 真实宿主端到端联调与投影闭环（已归档）](docs/plans/archived/008-real-host-autoedit-autodown-e2e.md)
