@@ -231,6 +231,8 @@ struct ViewportSyntaxRulesWire {
     block_comment: Option<BlockCommentWire>,
     string_delimiters: Vec<char>,
     highlight_numbers: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    ignore_case: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -794,11 +796,15 @@ fn project_syntax_v2_json(
     let mut block_comment: Option<BlockCommentWire> = None;
     let mut string_delimiters: Vec<char> = Vec::new();
     let mut has_number_token = false;
+    let mut has_ignore_case = false;
 
     for scan in &program.scanner.rules {
+        let is_comment_token =
+            scan.trivia || token_capture.get(&scan.token) == Some(&HighlightKind::Comment);
         match &scan.matcher {
             Matcher::LineComment(prefix) => {
-                if !prefix.is_empty()
+                if is_comment_token
+                    && !prefix.is_empty()
                     && prefix.len() <= 16
                     && !has_control_chars(prefix)
                     && !line_comments.contains(prefix)
@@ -849,6 +855,7 @@ fn project_syntax_v2_json(
                 }
             }
             Matcher::Literal(lit) | Matcher::LiteralIgnoreCase(lit) => {
+                let lit_ignore_case = matches!(&scan.matcher, Matcher::LiteralIgnoreCase(_));
                 if !lit.is_empty()
                     && lit.len() <= 64
                     && lit.chars().all(is_ape_word_char)
@@ -866,6 +873,9 @@ fn project_syntax_v2_json(
                             continue;
                         }
                     };
+                    if lit_ignore_case {
+                        has_ignore_case = true;
+                    }
                     if word_map.len() < MAX_APE_SYNTAX_WORDS || word_map.contains_key(lit) {
                         word_map.entry(lit.clone()).or_insert(category);
                     }
@@ -874,10 +884,21 @@ fn project_syntax_v2_json(
         }
     }
 
-    let words = word_map
-        .into_iter()
-        .map(|(word, category)| SyntaxWordWire { word, category })
-        .collect();
+    let words = if has_ignore_case {
+        let mut ci_map: BTreeMap<String, &'static str> = BTreeMap::new();
+        for (word, category) in word_map {
+            ci_map.entry(word.to_ascii_lowercase()).or_insert(category);
+        }
+        ci_map
+            .into_iter()
+            .map(|(word, category)| SyntaxWordWire { word, category })
+            .collect()
+    } else {
+        word_map
+            .into_iter()
+            .map(|(word, category)| SyntaxWordWire { word, category })
+            .collect()
+    };
 
     let wire = ViewportSyntaxRulesWire {
         words,
@@ -885,6 +906,7 @@ fn project_syntax_v2_json(
         block_comment,
         string_delimiters,
         highlight_numbers: has_number_capture || has_number_token,
+        ignore_case: has_ignore_case,
     };
 
     let json = serde_json::to_vec_pretty(&wire)
@@ -917,12 +939,29 @@ fn project_folding_v1_json(
         })
         .collect();
 
+    let delim_string_of_token: HashMap<u32, (String, String)> = program
+        .scanner
+        .rules
+        .iter()
+        .filter_map(|r| match &r.matcher {
+            Matcher::DelimitedString { start, end, .. } if !start.is_empty() && !end.is_empty() && start != end => {
+                Some((r.token, (start.clone(), end.clone())))
+            }
+            _ => None,
+        })
+        .collect();
+
     let line_comments: Vec<String> = program
         .scanner
         .rules
         .iter()
         .filter_map(|r| match &r.matcher {
-            Matcher::LineComment(p) if !p.is_empty() && p.len() <= 16 && !has_control_chars(p) => {
+            Matcher::LineComment(p)
+                if r.trivia
+                    && !p.is_empty()
+                    && p.len() <= 16
+                    && !has_control_chars(p) =>
+            {
                 Some(p.clone())
             }
             _ => None,
@@ -945,6 +984,14 @@ fn project_folding_v1_json(
                             open,
                             close,
                             FoldingKind::Comment,
+                        );
+                    } else if let Some((open, close)) = delim_string_of_token.get(&tid) {
+                        push_delim_rule(
+                            &mut rules,
+                            &mut seen_delims,
+                            open,
+                            close,
+                            ape_kind,
                         );
                     }
                 }
@@ -975,6 +1022,15 @@ fn project_folding_v1_json(
                 }
             }
         }
+    }
+
+    if program.indent.is_some() && rules.len() < MAX_APE_FOLDING_RULES {
+        rules.push(FoldingRule::IndentBlock {
+            min_indent_step: 2,
+            ignore_blank_lines: true,
+            comment_prefixes: line_comments.clone(),
+            kind: FoldingKind::Block,
+        });
     }
 
     if rules.is_empty() {
@@ -1078,6 +1134,16 @@ fn project_outline_v1_json(
         })
         .collect();
 
+    let line_prefix_of_token: HashMap<u32, String> = program
+        .scanner
+        .rules
+        .iter()
+        .filter_map(|r| match &r.matcher {
+            Matcher::LineComment(s) if !r.trivia => Some((r.token, s.clone())),
+            _ => None,
+        })
+        .collect();
+
     let mut prefixes: Vec<(String, u8)> = Vec::new();
     if let Some(op) = outline {
         for r in &op.rules {
@@ -1087,6 +1153,7 @@ fn project_outline_v1_json(
                 collect_outline_prefixes(
                     program,
                     &literal_of_token,
+                    &line_prefix_of_token,
                     r.rule_id,
                     fid,
                     &[],
@@ -1098,6 +1165,14 @@ fn project_outline_v1_json(
             for (pref, auto_lvl) in sub_prefixes {
                 let lvl = match r.level {
                     LevelSpec::Fixed(n) => n,
+                    LevelSpec::PrefixChar(ch) => {
+                        let count = pref.trim_start().bytes().take_while(|&b| b == ch).count();
+                        if count > 0 {
+                            count.clamp(1, 6) as u8
+                        } else {
+                            auto_lvl
+                        }
+                    }
                     _ => auto_lvl,
                 };
                 prefixes.push((pref, lvl));
@@ -1119,6 +1194,7 @@ fn project_outline_v1_json(
                 collect_outline_prefixes(
                     program,
                     &literal_of_token,
+                    &line_prefix_of_token,
                     decl_rule_id,
                     name_field_id,
                     &[],
@@ -1141,9 +1217,8 @@ fn project_outline_v1_json(
         }
     }
 
-    let rules: Vec<OutlineRuleWire> = dedup
+    let mut rules: Vec<OutlineRuleWire> = dedup
         .into_iter()
-        .take(MAX_APE_OUTLINE_RULES)
         .map(|(prefix, level)| {
             let strip_prefix = prefix.ends_with(char::is_whitespace);
             OutlineRuleWire {
@@ -1153,6 +1228,13 @@ fn project_outline_v1_json(
             }
         })
         .collect();
+    rules.sort_by(|a, b| {
+        b.prefix
+            .len()
+            .cmp(&a.prefix.len())
+            .then_with(|| a.prefix.cmp(&b.prefix))
+    });
+    rules.truncate(MAX_APE_OUTLINE_RULES);
 
     if rules.is_empty() {
         return Ok(None);
@@ -1168,6 +1250,7 @@ fn project_outline_v1_json(
 fn collect_outline_prefixes(
     program: &GrammarProgram,
     literal_of_token: &HashMap<u32, String>,
+    line_prefix_of_token: &HashMap<u32, String>,
     rule_id: RuleId,
     name_field_id: u32,
     leading: &[String],
@@ -1186,11 +1269,17 @@ fn collect_outline_prefixes(
     for alt in &rule.alts {
         let mut prefix_tokens: Vec<String> = leading.to_vec();
         let mut hit_name_directly = false;
+        let mut line_prefix_hit: Option<String> = None;
         let mut first_subrule: Option<RuleId> = None;
 
         for step in &alt.steps {
             if step.field == Some(name_field_id) {
                 hit_name_directly = true;
+                if prefix_tokens.is_empty() {
+                    if let Atom::Tok(tid) | Atom::TokAdjacent(tid) = step.atom {
+                        line_prefix_hit = line_prefix_of_token.get(&tid).cloned();
+                    }
+                }
                 break;
             }
             match step.atom {
@@ -1211,14 +1300,19 @@ fn collect_outline_prefixes(
             }
         }
 
-        if hit_name_directly && !prefix_tokens.is_empty() {
-            let prefix = join_outline_prefix(&prefix_tokens);
-            let level = if prefix == "[[" { 2 } else { 1 };
-            out.push((prefix, level));
+        if hit_name_directly {
+            if !prefix_tokens.is_empty() {
+                let prefix = join_outline_prefix(&prefix_tokens);
+                let level = if prefix == "[[" { 2 } else { 1 };
+                out.push((prefix, level));
+            } else if let Some(lp) = line_prefix_hit {
+                out.push((lp, 1));
+            }
         } else if let Some(sub_id) = first_subrule {
             collect_outline_prefixes(
                 program,
                 literal_of_token,
+                line_prefix_of_token,
                 sub_id,
                 name_field_id,
                 &prefix_tokens,
