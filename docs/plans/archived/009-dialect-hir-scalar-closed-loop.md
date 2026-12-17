@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-009
-status: executing
+status: archived
 feature_name: 上游毕业路径迁移、dialect.at 声明式映射与 scalar-i32 三后端闭环
 author: [Antigravity]
 created_at: 2026-12-17
 updated_at: 2026-12-17
 plan_revision: 1
-current_step: 1
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-008]
 ---
@@ -34,13 +34,17 @@ depends_on: [PLAN-008]
 
 ## 3. 任务清单
 
-- [ ] **T-01**：迁移 `Cargo.toml` 路径至 `../auto-lang/crates/*`，注册 `crates/auto-parser-dialect` 并回归既有 `auto-parser-core`/`cli` 测试
-- [ ] **T-02**：实现 `crates/auto-parser-dialect`（`error.rs`、`schema.rs`、`project.rs`、`pipeline.rs`、`lib.rs`）
-- [ ] **T-03**：在 `crates/auto-parser-cli` 接入 `dialect` feature 与 `dialect {check, hir, run, emit}` 子命令
-- [ ] **T-04**：编写 `grammars/pymini/dialect.at` 与 `grammars/tsmini/dialect.at`
-- [ ] **T-05**：编写 `plan009_dialect.rs` 与 `plan009_cli.rs` 集成测试（覆盖正例、负例、Span 保真、跨方言同源一致性、Layer A 隔离及 `rustc` 真机编译运行验证）
-- [ ] **T-06**：全量运行验证门禁、独立复审、合入 `main` 并清理 `parser-009` worktree 组
+- [x] **T-01**：迁移 `Cargo.toml` 路径至 `../auto-lang/crates/*`，注册 `crates/auto-parser-dialect` 并回归既有 `auto-parser-core`/`cli` 测试
+- [x] **T-02**：实现 `crates/auto-parser-dialect`（`error.rs`、`schema.rs`、`project.rs`、`pipeline.rs`、`lib.rs`）
+- [x] **T-03**：在 `crates/auto-parser-cli` 接入 `dialect` feature 与 `dialect {check, hir, run, emit}` 子命令
+- [x] **T-04**：编写 `grammars/pymini/dialect.at` 与 `grammars/tsmini/dialect.at`
+- [x] **T-05**：编写 `plan009_dialect.rs` 与 `plan009_cli.rs` 集成测试（覆盖正例、负例、Span 保真、跨方言同源一致性、Layer A 隔离及 `rustc` 真机编译运行验证）
+- [x] **T-06**：全量运行验证门禁、独立复审、合入 `main` 并清理 `parser-009` worktree 组
 
 ## 4. 复审记录
 
 - 2026-12-17 · stage: executing · PLAN-009 r1 · 完成 `03-dialect-hir-architecture.md` 架构设计与 `PLAN-009` 立项，启动 `parser-009` 独立 worktree 组实施。
+- 2026-12-17 · stage: archived · PLAN-009 r1 · 独立复审与全量验证通过后合入 `main`（实现提交 `7f428e7`）：
+  - Layer A 隔离核查：`crates/auto-parser-core/Cargo.toml`、`grammars/pymini/grammar.at`、`grammars/tsmini/grammar.at` 与上游 `auto-lang` 零改动；`cargo check --offline -j 4 -p auto-parser-cli --no-default-features` 编译通过；
+  - 工作区全量测试：`cargo test --offline -j 4 --workspace` **60/60** 通过（`auto-parser-core` 21 单元测试 + `auto-parser-cli` 35 集成测试含 `plan001`..`plan009_cli` + `auto-parser-dialect` 4 集成测试 `plan009_dialect`），零 `auto-parser-*` 编译警告；
+  - 跨方言与原生真机 Oracle：`pymini` 与 `tsmini` 递归 `fib(10)` 在 AV VM（`value_i32 = 55`）与生成 Rust 源码经 `rustc --edition 2021` 原生编译运行（`value:55`）严格一致，同步输出并核验 `Rust` / `C11` / verified `.abc` 产物集。

@@ -13,7 +13,7 @@
 | **Phase 1 · 独立工具 MVP 与示范语言库（✅ 已完成）** | 定位对标 Tree-sitter CLI：可用 Atom Schema 编写、检查、编译、测试、基准评测任意语言语法，并产出高亮与折叠查询 | `auto-lang` 已有 `ace-syntax-grammar` + `ace-syntax-runtime` + `auto-atom`（**已全部就绪**） | `PLAN-001` ～ `PLAN-003`（全部已归档） |
 | **Phase 2 · APE 插件化、AutoEdit/WASM 适配与语言注入（✅ 已完成）** | 一键导出 `.apepkg` 热插拔进 AutoEdit（桌面/浏览器同构）与 AutoDown；产品化混排语言注入并补齐语法 Schema 扩展特性 | Phase 1 完成（**已就绪**）+ APE Wave VI 底座（**已就绪**） | `PLAN-004` ～ `PLAN-006`（全部已归档） |
 | **Phase 2.5 · 深度查询、主流语言库与真实宿主闭环（✅ 已完成）** | 层级化树状 `outline.at`（`OUT1`）、`yaml`/`tsmini`/`css`/`html`（混合注入）示范库、`pack-all` 发行流水线，及 AutoDown / AutoEdit 真实宿主 E2E 联调 | Phase 2 完成（**已就绪**） | `PLAN-007` ～ `PLAN-008`（全部已归档） |
-| **Phase 3 · HIR 方言降落与生态独立发行（进行中）** | 在稳定 CST 之上挂接独立 `auto-parser-dialect`（`CST → ACE HIR → AV/Rust/C`）映射工具链，评估核心库独立发布 | `auto-lang` ACE M2（`crates/*` 已就绪） | `PLAN-009`（Phase 3A，进行中）、`PLAN-010`（Phase 3B，规划中） |
+| **Phase 3 · HIR 方言降落与生态独立发行（进行中）** | 在稳定 CST 之上挂接独立 `auto-parser-dialect`（`CST → ACE HIR → AV/Rust/C`）映射工具链，评估核心库独立发布 | `auto-lang` ACE M2（`crates/*` 已就绪） | `PLAN-009`（✅ 已归档）、`PLAN-010`（规划中） |
 
 ---
 
@@ -68,7 +68,7 @@
 ## Phase 3：HIR 方言工具链与生态成熟（进行中 · 基准：[03-dialect-hir-architecture.md](03-dialect-hir-architecture.md)）
 
 - 在完全不破坏 Phase 1–2.5 CST / `auto-parser-core` / `.apg` / `.apepkg` 合同的前提下，新增独立 Layer B crate `crates/auto-parser-dialect` 与 `auto-parser dialect` 子管线；
-- 1. 🚀 **[PLAN-009 · 上游毕业路径迁移、`dialect.at` 声明式映射与 `scalar-i32` 三后端闭环](../plans/009-dialect-hir-scalar-closed-loop.md)**（Phase 3A，进行中）
+- 1. ✅ **[PLAN-009 · 上游毕业路径迁移、`dialect.at` 声明式映射与 `scalar-i32` 三后端闭环](../plans/archived/009-dialect-hir-scalar-closed-loop.md)**（Phase 3A，已交付并归档）
    - 迁移 `Cargo.toml` 至 `../auto-lang/crates/*`；
    - 实现 `dialect-schema/1` 静态校验、Span 保留 CST → `ace_core::source::ast::Program` 投影、`check`/`hir`/`run`/`emit` 管线与 CLI；
    - 为 `pymini`（缩进敏感）与 `tsmini`（花括号显式类型）配备 `dialect.at`，完成 AV / Rust / C11 三后端同源闭环与原生 `rustc` 运行验证。

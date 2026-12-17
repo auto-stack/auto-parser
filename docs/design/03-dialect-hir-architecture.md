@@ -54,7 +54,7 @@ dialect(
     implicit-var-on-assign: true
 ) {
     unwrap {
-        rule: "stmt"
+        rule(of: "stmt")
     }
     types {
         map(from: "number", to: "int")
@@ -105,5 +105,5 @@ dialect(
 
 ## 4. 分期交付划分
 
-- **Phase 3A（[PLAN-009](../plans/009-dialect-hir-scalar-closed-loop.md)）**：完成路径毕业迁移、`auto-parser-dialect` `scalar-i32` 闭合、`dialect {check, hir, run, emit}` CLI、以及 `pymini`（缩进敏感）+ `tsmini`（花括号显式类型）双示范方言跨语法同源 HIR/AV/A2R/A2C 闭环。
+- **Phase 3A（[PLAN-009](../plans/archived/009-dialect-hir-scalar-closed-loop.md)，✅ 已归档）**：完成路径毕业迁移、`auto-parser-dialect` `scalar-i32` 闭合、`dialect {check, hir, run, emit}` CLI、以及 `pymini`（缩进敏感）+ `tsmini`（花括号显式类型）双示范方言跨语法同源 HIR/AV/A2R/A2C 闭环。
 - **Phase 3B（`PLAN-010`，规划中）**：扩展 `text`/`record`/`collections` profiles、接入 `AV == Rust == C11` 真机执行差分 Oracle 与方言语料回归支持、完善独立库发布边界文档。
