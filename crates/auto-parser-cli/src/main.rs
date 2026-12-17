@@ -1,3 +1,6 @@
+#[cfg(feature = "dialect")]
+mod dialect_cmd;
+
 use std::env;
 use std::fs;
 use std::io::{self, Read};
@@ -121,6 +124,8 @@ fn run(args: &[String]) -> Result<()> {
         "pack-all" => cmd_pack_all(&args[1..]),
         "verify-dist" => cmd_verify_dist(&args[1..]),
         "inspect-pkg" => cmd_inspect_pkg(&args[1..]),
+        #[cfg(feature = "dialect")]
+        "dialect" => dialect_cmd::cmd_dialect(&args[1..]),
         other => Err(CoreError::InvalidInput(format!(
             "unknown subcommand `{other}` (run `auto-parser --help`)"
         ))),
@@ -1785,7 +1790,8 @@ fn print_help() {
             pack         Compile & package a grammar directory into an APE `.apepkg`\n    \
             pack-all     Batch package all grammar packs into a dist directory + `manifest.json`\n    \
             verify-dist  Verify sizes, BLAKE3 digests, signatures, and integrity of a dist manifest\n    \
-            inspect-pkg  Verify and inspect an APE `.apepkg` archive\n\n\
+            inspect-pkg  Verify and inspect an APE `.apepkg` archive\n    \
+            dialect      Project, check HIR, run on AV, and emit Rust/C/ABC from `dialect.at`\n\n\
         OPTIONS:\n    \
             -h, --help       Print help information\n    \
             -V, --version    Print version information"

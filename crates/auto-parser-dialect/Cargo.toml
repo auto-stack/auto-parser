@@ -1,0 +1,24 @@
+[package]
+name = "auto-parser-dialect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Declarative CST -> ACE HIR dialect projection, AV execution, and A2R/A2C/ABC emission"
+
+[dependencies]
+auto-parser-core = { path = "../auto-parser-core" }
+ace-syntax-runtime.workspace = true
+ace-core.workspace = true
+ace-lowering.workspace = true
+ace-av-core.workspace = true
+ace-a2x-core.workspace = true
+ace-a2x-rust.workspace = true
+ace-a2x-c.workspace = true
+auto-atom.workspace = true
+auto-val.workspace = true
+blake3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/auto-parser-core",
+    "crates/auto-parser-dialect",
     "crates/auto-parser-cli",
 ]
 
@@ -11,8 +12,14 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-ace-syntax-grammar = { path = "../auto-lang/experimental/ace/crates/syntax-grammar" }
-ace-syntax-runtime = { path = "../auto-lang/experimental/ace/crates/syntax-runtime" }
+ace-syntax-grammar = { path = "../auto-lang/crates/syntax-grammar" }
+ace-syntax-runtime = { path = "../auto-lang/crates/syntax-runtime" }
+ace-core = { path = "../auto-lang/crates/core" }
+ace-lowering = { path = "../auto-lang/crates/lowering" }
+ace-av-core = { path = "../auto-lang/crates/av-core" }
+ace-a2x-core = { path = "../auto-lang/crates/a2x-core" }
+ace-a2x-rust = { path = "../auto-lang/crates/a2x-rust" }
+ace-a2x-c = { path = "../auto-lang/crates/a2x-c" }
 auto-ape = { path = "../auto-lang/crates/auto-ape" }
 auto-atom = { path = "../auto-lang/crates/auto-atom" }
 auto-val = { path = "../auto-lang/crates/auto-val" }

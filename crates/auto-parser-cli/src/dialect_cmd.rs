@@ -1,0 +1,511 @@
+use std::fs;
+use std::path::PathBuf;
+use std::process;
+
+use auto_parser_core::{CoreError, Result};
+use auto_parser_dialect::{
+    check_dialect_files, emit_target, load_grammar_any, lower_to_hir, run_av, compile_dialect,
+    DialectDiagnostic, DialectError, EmitTarget, ExecLimits,
+};
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct JsonDialectErrorEnvelope {
+    ok: bool,
+    error: String,
+    diagnostics: Vec<DialectDiagnostic>,
+}
+
+#[derive(Serialize)]
+struct JsonDialectCheckEnvelope {
+    ok: bool,
+    #[serde(flatten)]
+    summary: auto_parser_dialect::DialectCheckSummary,
+}
+
+#[derive(Serialize)]
+struct JsonDialectHirEnvelope {
+    ok: bool,
+    grammar: String,
+    profile: String,
+    module_path: String,
+    input_hash: String,
+    functions: Vec<auto_parser_dialect::HirFnSummary>,
+    atom_text: String,
+}
+
+pub fn cmd_dialect(args: &[String]) -> Result<()> {
+    let Some(sub) = args.first() else {
+        print_dialect_help();
+        return Ok(());
+    };
+    let json = args.iter().any(|a| a == "--json");
+
+    let res = match sub.as_str() {
+        "-h" | "--help" | "help" => {
+            print_dialect_help();
+            return Ok(());
+        }
+        "check" => cmd_dialect_check(&args[1..]),
+        "hir" => cmd_dialect_hir(&args[1..]),
+        "run" => cmd_dialect_run(&args[1..]),
+        "emit" => cmd_dialect_emit(&args[1..]),
+        other => {
+            return Err(CoreError::InvalidInput(format!(
+                "unknown `dialect` subcommand `{other}` (expected `check`, `hir`, `run`, or `emit`)"
+            )))
+        }
+    };
+
+    match res {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            if json {
+                let payload = JsonDialectErrorEnvelope {
+                    ok: false,
+                    error: err.to_string(),
+                    diagnostics: err.diagnostics(),
+                };
+                if let Ok(s) = serde_json::to_string_pretty(&payload) {
+                    eprintln!("{s}");
+                } else {
+                    eprintln!("error: {err}");
+                }
+            } else {
+                eprintln!("error: {err}");
+            }
+            process::exit(1);
+        }
+    }
+}
+
+fn cmd_dialect_check(args: &[String]) -> std::result::Result<(), DialectError> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut dialect_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Validate a `dialect.at` mapping against a `.at` or `.apg` grammar.\n\n\
+                     USAGE:\n    auto-parser dialect check <grammar.at|.apg> --dialect <dialect.at> [--profile <p>] [--json]"
+                );
+                return Ok(());
+            }
+            "--grammar" | "-g" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--dialect" | "-d" => {
+                i += 1;
+                dialect_path = Some(PathBuf::from(req_val(args, i, "--dialect")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(req_val(args, i, "--profile")?);
+            }
+            "--json" => json = true,
+            arg if arg.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{arg}` for `dialect check`"
+                ))));
+            }
+            pos => {
+                if grammar_path.is_none() {
+                    grammar_path = Some(PathBuf::from(pos));
+                } else {
+                    return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `dialect check`"
+                    ))));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let gpath = grammar_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`dialect check` requires `<grammar.at|.apg>`".into(),
+        ))
+    })?;
+    let dpath = dialect_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`dialect check` requires `--dialect <dialect.at>`".into(),
+        ))
+    })?;
+
+    let (_grammar, _dialect, summary) = check_dialect_files(&gpath, &dpath, profile.as_deref())?;
+    if json {
+        print_dialect_json(&JsonDialectCheckEnvelope { ok: true, summary })?;
+    } else {
+        println!(
+            "ok: dialect `{}` (v{}, profile={}, entry={}, default_type={}, implicit_var={}, unwrap={}, types={}, binops={}, rules={})",
+            summary.grammar_name,
+            summary.dialect_version,
+            summary.profile,
+            summary.entry,
+            summary.default_type,
+            summary.implicit_var_on_assign,
+            summary.unwrap_count,
+            summary.type_alias_count,
+            summary.binop_count,
+            summary.rule_count
+        );
+    }
+    Ok(())
+}
+
+fn cmd_dialect_hir(args: &[String]) -> std::result::Result<(), DialectError> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut dialect_path: Option<PathBuf> = None;
+    let mut source_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut module_path = String::from("dialect_main");
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Lower a dialect source file to verified ACE Atom HIR.\n\n\
+                     USAGE:\n    auto-parser dialect hir --grammar <g.at|.apg> --dialect <d.at> <source> [--profile <p>] [--module <m>] [--json]"
+                );
+                return Ok(());
+            }
+            "--grammar" | "-g" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--dialect" | "-d" => {
+                i += 1;
+                dialect_path = Some(PathBuf::from(req_val(args, i, "--dialect")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(req_val(args, i, "--profile")?);
+            }
+            "--module" => {
+                i += 1;
+                module_path = req_val(args, i, "--module")?;
+            }
+            "--json" => json = true,
+            arg if arg.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{arg}` for `dialect hir`"
+                ))));
+            }
+            pos => {
+                if source_path.is_none() {
+                    source_path = Some(PathBuf::from(pos));
+                } else {
+                    return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `dialect hir`"
+                    ))));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let (grammar, dialect, source) =
+        load_inputs(grammar_path, dialect_path, source_path, profile.as_deref())?;
+    let artifact = lower_to_hir(&grammar, &dialect, &source, &module_path)?;
+
+    if json {
+        print_dialect_json(&JsonDialectHirEnvelope {
+            ok: true,
+            grammar: artifact.grammar_name,
+            profile: artifact.profile,
+            module_path: artifact.module_path,
+            input_hash: artifact.input_hash,
+            functions: artifact.functions,
+            atom_text: artifact.atom_text,
+        })?;
+    } else {
+        print!("{}", artifact.atom_text);
+    }
+    Ok(())
+}
+
+fn cmd_dialect_run(args: &[String]) -> std::result::Result<(), DialectError> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut dialect_path: Option<PathBuf> = None;
+    let mut source_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut entry: Option<String> = None;
+    let mut module_path = String::from("dialect_main");
+    let mut max_steps: Option<u64> = None;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Compile a dialect source through verified ACE HIR -> MIR -> ABC and execute on the AV VM.\n\n\
+                     USAGE:\n    auto-parser dialect run --grammar <g.at|.apg> --dialect <d.at> <source> [--entry <fn>] [--max-steps <n>] [--module <m>] [--profile <p>] [--json]"
+                );
+                return Ok(());
+            }
+            "--grammar" | "-g" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--dialect" | "-d" => {
+                i += 1;
+                dialect_path = Some(PathBuf::from(req_val(args, i, "--dialect")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(req_val(args, i, "--profile")?);
+            }
+            "--entry" => {
+                i += 1;
+                entry = Some(req_val(args, i, "--entry")?);
+            }
+            "--module" => {
+                i += 1;
+                module_path = req_val(args, i, "--module")?;
+            }
+            "--max-steps" => {
+                i += 1;
+                let raw = req_val(args, i, "--max-steps")?;
+                let parsed = raw.parse::<u64>().map_err(|e| {
+                    DialectError::Core(CoreError::InvalidInput(format!(
+                        "invalid `--max-steps` `{raw}`: {e}"
+                    )))
+                })?;
+                max_steps = Some(parsed);
+            }
+            "--json" => json = true,
+            arg if arg.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{arg}` for `dialect run`"
+                ))));
+            }
+            pos => {
+                if source_path.is_none() {
+                    source_path = Some(PathBuf::from(pos));
+                } else {
+                    return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `dialect run`"
+                    ))));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let (grammar, dialect, source) =
+        load_inputs(grammar_path, dialect_path, source_path, profile.as_deref())?;
+    let limits = max_steps.map(|s| {
+        let mut l = ExecLimits::default();
+        l.max_steps = s;
+        l
+    });
+    let report = run_av(
+        &grammar,
+        &dialect,
+        &source,
+        &module_path,
+        entry.as_deref(),
+        limits,
+    )?;
+
+    if json {
+        print_dialect_json(&report)?;
+    } else if report.status == "ok" {
+        println!(
+            "value: {} (entry={}, steps={}, abc_bytes={}, peak_slot_bytes={})",
+            report.value_display.as_deref().unwrap_or("<unit>"),
+            report.entry,
+            report.steps,
+            report.abc_bytes,
+            report.peak_slot_bytes
+        );
+    } else {
+        println!(
+            "{}: {} (entry={}, abc_bytes={})",
+            report.status,
+            report.message.as_deref().unwrap_or("unknown"),
+            report.entry,
+            report.abc_bytes
+        );
+    }
+    Ok(())
+}
+
+fn cmd_dialect_emit(args: &[String]) -> std::result::Result<(), DialectError> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut dialect_path: Option<PathBuf> = None;
+    let mut source_path: Option<PathBuf> = None;
+    let mut out_dir: Option<PathBuf> = None;
+    let mut target_raw: Option<String> = None;
+    let mut profile: Option<String> = None;
+    let mut entry: Option<String> = None;
+    let mut module_path = String::from("dialect_main");
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Emit verified Rust, C11, or ABC artifacts from a dialect source.\n\n\
+                     USAGE:\n    auto-parser dialect emit --grammar <g.at|.apg> --dialect <d.at> --target rust|c|abc <source> -o <out_dir> [--entry <fn>] [--module <m>] [--profile <p>] [--json]"
+                );
+                return Ok(());
+            }
+            "--grammar" | "-g" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--dialect" | "-d" => {
+                i += 1;
+                dialect_path = Some(PathBuf::from(req_val(args, i, "--dialect")?));
+            }
+            "--target" | "-t" => {
+                i += 1;
+                target_raw = Some(req_val(args, i, "--target")?);
+            }
+            "-o" | "--out" | "--out-dir" => {
+                i += 1;
+                out_dir = Some(PathBuf::from(req_val(args, i, "-o")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(req_val(args, i, "--profile")?);
+            }
+            "--entry" => {
+                i += 1;
+                entry = Some(req_val(args, i, "--entry")?);
+            }
+            "--module" => {
+                i += 1;
+                module_path = req_val(args, i, "--module")?;
+            }
+            "--json" => json = true,
+            arg if arg.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{arg}` for `dialect emit`"
+                ))));
+            }
+            pos => {
+                if source_path.is_none() {
+                    source_path = Some(PathBuf::from(pos));
+                } else {
+                    return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `dialect emit`"
+                    ))));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let target = EmitTarget::parse(
+        target_raw
+            .as_deref()
+            .ok_or_else(|| DialectError::Emit("`dialect emit` requires `--target rust|c|abc`".into()))?,
+    )?;
+    let out_dir = out_dir.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`dialect emit` requires `-o <out_dir>`".into(),
+        ))
+    })?;
+    let (grammar, dialect, source) =
+        load_inputs(grammar_path, dialect_path, source_path, profile.as_deref())?;
+    let report = emit_target(
+        &grammar,
+        &dialect,
+        &source,
+        &module_path,
+        entry.as_deref(),
+        target,
+        &out_dir,
+    )?;
+
+    if json {
+        print_dialect_json(&report)?;
+    } else {
+        println!(
+            "emitted `{}` target for `{}` (entry={}) into {} ({} file(s))",
+            report.target,
+            report.grammar_name,
+            report.entry,
+            report.output_dir,
+            report.files.len()
+        );
+        for f in &report.files {
+            println!("  - {} ({} bytes)", f.path, f.bytes);
+        }
+    }
+    Ok(())
+}
+
+fn load_inputs(
+    grammar_path: Option<PathBuf>,
+    dialect_path: Option<PathBuf>,
+    source_path: Option<PathBuf>,
+    profile: Option<&str>,
+) -> std::result::Result<
+    (
+        auto_parser_core::GrammarProgram,
+        auto_parser_dialect::DialectProgram,
+        String,
+    ),
+    DialectError,
+> {
+    let gpath = grammar_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "missing required `--grammar <g.at|.apg>`".into(),
+        ))
+    })?;
+    let dpath = dialect_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "missing required `--dialect <dialect.at>`".into(),
+        ))
+    })?;
+    let spath = source_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "missing required `<source>` file path".into(),
+        ))
+    })?;
+
+    let grammar = load_grammar_any(&gpath, profile)?;
+    let dialect_src = fs::read_to_string(&dpath)
+        .map_err(|e| DialectError::io(dpath.display().to_string(), e))?;
+    let dialect = compile_dialect(&dialect_src, &grammar)?;
+    let source = fs::read_to_string(&spath)
+        .map_err(|e| DialectError::io(spath.display().to_string(), e))?;
+    Ok((grammar, dialect, source))
+}
+
+fn req_val(args: &[String], idx: usize, flag: &str) -> std::result::Result<String, DialectError> {
+    args.get(idx).cloned().ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(format!(
+            "flag `{flag}` requires a value"
+        )))
+    })
+}
+
+fn print_dialect_json<T: Serialize>(val: &T) -> std::result::Result<(), DialectError> {
+    let s = serde_json::to_string_pretty(val).map_err(|e| DialectError::Emit(e.to_string()))?;
+    println!("{s}");
+    Ok(())
+}
+
+fn print_dialect_help() {
+    println!(
+        "auto-parser dialect - Layer B CST -> ACE HIR / AV / Rust / C11 toolchain\n\n\
+         SUBCOMMANDS:\n    \
+             check    Validate `dialect.at` against a `.at` or `.apg` grammar\n    \
+             hir      Lower dialect source through verified ACE HIR\n    \
+             run      Lower and execute dialect source in the AV VM\n    \
+             emit     Emit verified Rust (`--target rust`), C11 (`--target c`), or `.abc` (`--target abc`)"
+    );
+}

@@ -1,0 +1,90 @@
+dialect(
+    version: 1,
+    grammar: "tsmini",
+    profile: "scalar-i32",
+    entry: "main",
+    default-type: "int",
+    implicit-var-on-assign: false
+) {
+    unwrap {
+        rule(of: "item")
+        rule(of: "stmt")
+        rule(of: "atom-expr")
+        rule(of: "postfix-op")
+    }
+
+    types {
+        map(from: "number", to: "int")
+        map(from: "int", to: "int")
+        map(from: "i32", to: "int")
+        map(from: "boolean", to: "bool")
+        map(from: "bool", to: "bool")
+    }
+
+    binops {
+        op(token: "eq", to: "assign")
+        op(token: "plus", to: "add")
+        op(token: "minus", to: "sub")
+        op(token: "star", to: "mul")
+        op(token: "slash", to: "div")
+        op(token: "lt", to: "lt")
+        op(token: "lte", to: "le")
+        op(token: "gt", to: "gt")
+        op(token: "gte", to: "ge")
+        op(token: "eq-eq", to: "eq")
+        op(token: "eq-eq-eq", to: "eq")
+        op(token: "neq", to: "ne")
+        op(token: "neq-eq", to: "ne")
+    }
+
+    rules {
+        fn(
+            rule: "fn-decl",
+            name: "name",
+            params: "params",
+            ret-type-rule: "type-ann",
+            ret-type-field: "type",
+            body: "body"
+        )
+        param-list(
+            rule: "param-list",
+            item-rule: "param",
+            name: "name",
+            type-rule: "type-ann",
+            type-field: "type"
+        )
+        block(rule: "block")
+        let(
+            rule: "var-decl",
+            name: "name",
+            init: "init",
+            type-rule: "type-ann",
+            type-field: "type",
+            kw-field: "kw",
+            mutable-token: "kw-let",
+            immutable-token: "kw-const"
+        )
+        if(
+            rule: "if-stmt",
+            cond: "cond",
+            then: "then",
+            else-rule: "else-clause",
+            else-body: "body"
+        )
+        return(rule: "return-stmt", value: "value")
+        expr-stmt(rule: "expr-stmt")
+        int-lit(token: "number")
+        bool-true(token: "kw-true")
+        bool-false(token: "kw-false")
+        unary(rule: "neg-expr", op: "neg")
+        unary(rule: "not-expr", op: "not")
+        call-or-var(
+            rule: "postfix-expr",
+            ident-token: "ident",
+            call-rule: "call-args",
+            args-rule: "arg-list",
+            arg-sep-rule: "comma-arg"
+        )
+        group(open-token: "lparen", close-token: "rparen")
+    }
+}

@@ -3,6 +3,91 @@
 version = 4
 
 [[package]]
+name = "ace-a2x-c"
+version = "0.1.0"
+dependencies = [
+ "ace-a2x-core",
+ "ace-core",
+ "ace-foreign-contract",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ace-a2x-core"
+version = "0.1.0"
+dependencies = [
+ "ace-core",
+ "ace-foreign-contract",
+]
+
+[[package]]
+name = "ace-a2x-rust"
+version = "0.1.0"
+dependencies = [
+ "ace-a2x-core",
+ "ace-core",
+ "ace-foreign-contract",
+]
+
+[[package]]
+name = "ace-av-core"
+version = "0.1.0"
+dependencies = [
+ "ace-foreign-contract",
+ "ace-stdlib-native",
+ "serde_json",
+]
+
+[[package]]
+name = "ace-core"
+version = "0.1.0"
+dependencies = [
+ "ace-foreign-contract",
+ "ace-syntax-grammar",
+ "ace-syntax-runtime",
+ "anyhow",
+ "serde",
+ "serde_json",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "ace-foreign-contract"
+version = "0.1.0"
+dependencies = [
+ "ace-semantics-contract",
+ "blake3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ace-lowering"
+version = "0.1.0"
+dependencies = [
+ "ace-av-core",
+ "ace-core",
+]
+
+[[package]]
+name = "ace-semantics-contract"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ace-stdlib-native"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ace-syntax-grammar"
 version = "0.1.0"
 dependencies = [
@@ -27,6 +112,12 @@ checksum = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "anyhow"
+version = "1.0.105"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "arrayvec"
@@ -67,6 +158,7 @@ version = "0.1.0"
 dependencies = [
  "auto-ape",
  "auto-parser-core",
+ "auto-parser-dialect",
  "serde",
  "serde_json",
  "tempfile",
@@ -80,6 +172,26 @@ dependencies = [
  "ace-syntax-runtime",
  "auto-ape",
  "auto-atom",
+ "auto-val",
+ "blake3",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "auto-parser-dialect"
+version = "0.1.0"
+dependencies = [
+ "ace-a2x-c",
+ "ace-a2x-core",
+ "ace-a2x-rust",
+ "ace-av-core",
+ "ace-core",
+ "ace-lowering",
+ "ace-syntax-runtime",
+ "auto-atom",
+ "auto-parser-core",
  "auto-val",
  "blake3",
  "serde",
@@ -840,6 +952,15 @@ name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+dependencies = [
+ "windows-targets",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.59.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
 dependencies = [
  "windows-targets",
 ]

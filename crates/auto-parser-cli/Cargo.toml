@@ -3,14 +3,19 @@ name = "auto-parser-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Standalone CLI for auto-parser (init, check, compile, parse, outline)"
+description = "Standalone CLI for auto-parser (init, check, compile, parse, outline, dialect)"
 
 [[bin]]
 name = "auto-parser"
 path = "src/main.rs"
 
+[features]
+default = ["dialect"]
+dialect = ["dep:auto-parser-dialect"]
+
 [dependencies]
 auto-parser-core = { path = "../auto-parser-core" }
+auto-parser-dialect = { path = "../auto-parser-dialect", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 
