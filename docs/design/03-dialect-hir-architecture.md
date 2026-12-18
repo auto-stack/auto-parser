@@ -101,9 +101,19 @@ dialect(
 3. **AV 虚拟机执行（`ace-lowering` + `ace-av-core`）**：`lower_checked` → `verify_mir` → `encode_abc` → `verify_abc_bytes` → `execute`，输出 `ExecOutcome` 与预算/栈深指标。
 4. **多后端降落（`ace-a2x-*` / ABC）**：经 `SemanticView::from_checked` + `RustTargetProvider::v1()` / `CTargetProvider::v1()` 生成 `Family::Scalar` 的 Rust（`main.rs`, `a2x_runtime.rs`, `generated.rs`, `manifest.json`）、C11（`main.c`, `a2x_c_runtime.h`, `generated.c`, `manifest.json`）或已验证 `.abc` 字节码文件集。
 
+### 3.4 Phase 3B 扩展：富类型 Profile、三后端差分 Oracle 与 `.dtest` 语料（PLAN-010）
+
+1. **Profile 分级扩展（`DialectProfile`）**：
+   - `scalar-i32` 之外新增 `text`、`record`、`text-record` 与 `collections` 四档 Profile，静态校验期间对 `str`/`Str`/`char`、`str-lit`、`record`、`member-rule`/`member-token`、`list-lit`、`for-in` 严格按 Profile 能力门控（fail-closed `dialect.type-outside-profile` / `dialect.clause-outside-profile`）；
+   - `pipeline.rs` 按 Profile 对称路由至 `verify_{text,record,text_record,collections}`、`lower_checked_{data,owned,collections}` 与 `Family::{RecordText, Collections}`（自动采集 `capture_prelude_seed` 与 `Collections` `source_sha256`）。
+2. **三后端真机差分 Oracle（`oracle.rs`）**：
+   - 统一规范化 `AV VM`、`rustc --edition 2021` 原生产物与本机 C11 编译器（优先探测 `clang`/`gcc`/`cc`/`zig cc`）产物的退出状态、返回值（`value:<i32>`）与 Trap 分类（如 `DivByZero`、`Overflow`），对应 CLI 命令 `auto-parser dialect diff`。
+3. **声明式方言语料运行器（`corpus.rs`）**：
+   - 支持 `.dtest` 用例格式（`expect: value | trap | error`、`code`、`line`、`entry`、`diff`），对应 CLI 命令 `auto-parser dialect test`。
+
 ---
 
 ## 4. 分期交付划分
 
 - **Phase 3A（[PLAN-009](../plans/archived/009-dialect-hir-scalar-closed-loop.md)，✅ 已归档）**：完成路径毕业迁移、`auto-parser-dialect` `scalar-i32` 闭合、`dialect {check, hir, run, emit}` CLI、以及 `pymini`（缩进敏感）+ `tsmini`（花括号显式类型）双示范方言跨语法同源 HIR/AV/A2R/A2C 闭环。
-- **Phase 3B（`PLAN-010`，规划中）**：扩展 `text`/`record`/`collections` profiles、接入 `AV == Rust == C11` 真机执行差分 Oracle 与方言语料回归支持、完善独立库发布边界文档。
+- **Phase 3B（[PLAN-010](../plans/010-dialect-rich-profiles-diff-oracle-and-release.md)，进行中）**：扩展 `text`/`record`/`text-record`/`collections` profiles、接入 `AV == Rust == C11` 真机执行差分 Oracle 与 `.dtest` 方言语料回归，完成独立库发布元数据与文档对齐。
