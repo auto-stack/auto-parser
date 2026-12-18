@@ -65,12 +65,12 @@
 
 ---
 
-## Phase 3：HIR 方言工具链与生态成熟（进行中 · 基准：[03-dialect-hir-architecture.md](03-dialect-hir-architecture.md)）
+## Phase 3：HIR 方言工具链与生态成熟（✅ 已完成 · 基准：[03-dialect-hir-architecture.md](03-dialect-hir-architecture.md)）
 
 - 在完全不破坏 Phase 1–2.5 CST / `auto-parser-core` / `.apg` / `.apepkg` 合同的前提下，新增独立 Layer B crate `crates/auto-parser-dialect` 与 `auto-parser dialect` 子管线；
 - 1. ✅ **[PLAN-009 · 上游毕业路径迁移、`dialect.at` 声明式映射与 `scalar-i32` 三后端闭环](../plans/archived/009-dialect-hir-scalar-closed-loop.md)**（Phase 3A，已交付并归档）
    - 迁移 `Cargo.toml` 至 `../auto-lang/crates/*`；
    - 实现 `dialect-schema/1` 静态校验、Span 保留 CST → `ace_core::source::ast::Program` 投影、`check`/`hir`/`run`/`emit` 管线与 CLI；
    - 为 `pymini`（缩进敏感）与 `tsmini`（花括号显式类型）配备 `dialect.at`，完成 AV / Rust / C11 三后端同源闭环与原生 `rustc` 运行验证。
-- 2. 🚀 **[PLAN-010 · 富类型 Profile 扩展、`AV == Rust == C11` 真机差分 Oracle 与生态发布准备](../plans/010-dialect-rich-profiles-diff-oracle-and-release.md)**（Phase 3B，进行中）
+- 2. ✅ **[PLAN-010 · 富类型 Profile 扩展、`AV == Rust == C11` 真机差分 Oracle 与生态发布准备](../plans/archived/010-dialect-rich-profiles-diff-oracle-and-release.md)**（Phase 3B，已交付并归档）
    - 扩展 `text` / `record` / `text-record` / `collections` 映射、三后端真机差分 CLI `dialect diff` 与 `.dtest` 语料命令 `dialect test`。

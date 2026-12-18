@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-010
-status: executing
+status: archived
 feature_name: Phase 3B：富类型 Profile 扩展、AV == Rust == C11 三后端差分 Oracle 与生态发布就绪
 author: [Antigravity]
 created_at: 2026-12-18
 updated_at: 2026-12-18
 plan_revision: 1
-current_step: 1
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-009]
 ---
@@ -41,13 +41,16 @@ depends_on: [PLAN-009]
 
 ## 3. 任务清单
 
-- [ ] **T-01**：扩展 `crates/auto-parser-dialect`（`schema.rs` / `project.rs` / `pipeline.rs`）支持 `text` / `record` / `text-record` / `collections`
-- [ ] **T-02**：实现 `oracle.rs`（`AV == rustc == C11` 差分）与 `corpus.rs`（`.dtest` 声明式语料运行器）
-- [ ] **T-03**：在 `auto-parser-cli` 接入 `dialect diff` 与 `dialect test` 子命令
-- [ ] **T-04**：编写 `dialect-text-record.at` / `dialect-collections.at` 与五组 `.dtest` 语料套件
-- [ ] **T-05**：完善 workspace 发布元数据与 `README.md` 文档
-- [ ] **T-06**：编写 `plan010_rich_profiles_and_oracle.rs` 与 `plan010_cli.rs` 测试，完成全量验证、独立复审、合入 `main` 并清理 `parser-010` worktree 组
+- [x] **T-01**：扩展 `crates/auto-parser-dialect`（`schema.rs` / `project.rs` / `pipeline.rs`）支持 `text` / `record` / `text-record` / `collections`
+- [x] **T-02**：实现 `oracle.rs`（`AV == rustc == C11` 差分）与 `corpus.rs`（`.dtest` 声明式语料运行器）
+- [x] **T-03**：在 `auto-parser-cli` 接入 `dialect diff` 与 `dialect test` 子命令
+- [x] **T-04**：编写 `dialect-text-record.at` / `dialect-collections.at` 与五组 `.dtest` 语料套件
+- [x] **T-05**：完善 workspace 发布元数据与 `README.md` 文档
+- [x] **T-06**：编写 `plan010_rich_profiles_and_oracle.rs` 与 `plan010_cli.rs` 测试，完成全量验证、独立复审、合入 `main` 并清理 `parser-010` worktree 组
 
 ## 4. 复审记录
 
 - 2026-12-18 · stage: executing · PLAN-010 r1 · 完成 `PLAN-010` 立项与架构补充设计，启动 `parser-010` 独立 worktree 组实施。
+- 2026-12-18 · stage: reviewed -> archived · commit `3ee21e4` · 独立复审通过（V-01..V-05 全量满足）：
+  - Layer A 隔离审计：`crates/auto-parser-core/Cargo.toml` 仅增 4 行包发布元数据、零源码修改、`--no-default-features` 编译零错误零警告；`grammars/{pymini,tsmini}/{grammar,dialect}.at` 零改动；`auto-lang` 上游 worktree 保持纯净。
+  - 验证实测：`cargo test --offline -j 4 --workspace` 全套 65/65 测试通过（0 failed / 0 ignored / 0 `auto-parser-*` warnings）；`AV == rustc == zig cc (-std=c11)` 在 `scalar-i32`（含 `DivByZero` 规范化 Trap）、`text-record`（`interface` 记录构造/字段读写 + 字符串 `.len()`/比较 + HIR 行号报错）与 `collections`（`pymini` `for-in` 与 `tsmini` `.push()`/`.len()`）全数一致通过；全部 5 组 `.dtest` 语料经 `auto-parser dialect test --diff --require-c --json` 全绿。

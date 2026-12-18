@@ -10,7 +10,7 @@
 - **分期演进、边界清晰**：
   - **Phase 1（已完成）**：独立 CLI 工具（`init` / `check` / `compile` / `parse` / `outline` / `test` / `bench` / `highlight` / `fold`）、`.apg`（`APG1` + `HLQ1` + `FLD1` + `BLAKE3`）二进制容器与 `json` / `toml` / `sql` 三大示范语言包；
   - **Phase 2 & 2.5（已完成）**：`auto-parser pack` + `inspect-pkg`（PLAN-004）、声明式父子语言注入引擎（PLAN-005）、Schema v2 表达力扩展（PLAN-006）、层级 `outline.at` + `yaml`/`tsmini`/`css`/`html` + `pack-all`/`verify-dist`（PLAN-007），以及 **PLAN-008（已归档）** 完成 `jade-garden`（AutoDown）与 `auto-ui-runtime` CodeEditor（AutoEdit）全套 9 门语言真实 `.apepkg` 宿主端到端联调与投影闭环；
-  - **Phase 3（PLAN-009 已归档 + PLAN-010 实施中）**：独立 Layer B 方言投影器 `crates/auto-parser-dialect`（`CST → ACE HIR`）、`auto-parser dialect {check,hir,run,emit,diff,test}`（支持 `scalar-i32` / `text` / `record` / `text-record` / `collections` 五档 profile、`AV VM == rustc == C11` 三后端差分 Oracle 与 `.dtest` 语料回归）、并通过 `cargo check -p auto-parser-cli --no-default-features` 保持 Layer A 零污染纯语法边界。
+  - **Phase 3（PLAN-009 / PLAN-010 已归档）**：独立 Layer B 方言投影器 `crates/auto-parser-dialect`（`CST → ACE HIR`）、`auto-parser dialect {check,hir,run,emit,diff,test}`（支持 `scalar-i32` / `text` / `record` / `text-record` / `collections` 五档 profile、`AV VM == rustc == C11` 三后端差分 Oracle 与 `.dtest` 语料回归）、并通过 `cargo check -p auto-parser-cli --no-default-features` 保持 Layer A 零污染纯语法边界。
 
 ## 通用多语言注入与宿主打包（`parse --inject` / `highlight --inject` / `pack`）
 
@@ -72,7 +72,7 @@ auto-parser/
 │   │   ├── 02-grammar-contract-v1-audit.md  # 三大示范语法实测基准与 Phase 2 扩展审计
 │   │   ├── 03-dialect-hir-architecture.md   # Layer B 声明式 CST -> ACE HIR 方言映射与三后端架构
 │   │   └── roadmap.md                       # Phase 1–3 分期实施路线
-│   └── plans/archived/                      # 已归档计划 (PLAN-001 ~ PLAN-009)
+│   └── plans/archived/                      # 已归档计划 (PLAN-001 ~ PLAN-010)
 ├── crates/
 │   ├── auto-parser-core/                    # .apg/.hlq/.fld/.inj/.out 编解码、CST 查询、Highlight/Fold/Outline/Injection、APE pack/pack-all/verify-dist、语料回归、Benchmark
 │   ├── auto-parser-dialect/                 # Layer B dialect.at 校验、CST -> HIR 投影、AV 执行、A2R/A2C/ABC 发射、三后端差分 Oracle 与 .dtest 运行器
@@ -99,4 +99,4 @@ auto-parser/
   - [PLAN-008: AutoEdit / AutoDown 真实宿主端到端联调与投影闭环（已归档）](docs/plans/archived/008-real-host-autoedit-autodown-e2e.md)
 - Phase 3 计划：
   - [PLAN-009: Phase 3A — 声明式 CST → HIR 方言架构与 `scalar-i32` 全后端闭环（已归档）](docs/plans/archived/009-dialect-hir-scalar-closed-loop.md)
-  - [PLAN-010: Phase 3B — 富类型 Profile 扩展、`AV == Rust == C11` 差分 Oracle 与发布就绪（进行中）](docs/plans/010-dialect-rich-profiles-diff-oracle-and-release.md)
+  - [PLAN-010: Phase 3B — 富类型 Profile 扩展、`AV == Rust == C11` 差分 Oracle 与发布就绪（已归档）](docs/plans/archived/010-dialect-rich-profiles-diff-oracle-and-release.md)
