@@ -1,0 +1,42 @@
+===
+pymini arithmetic and while loop sum
+===
+def sum_to(n):
+    acc = 0
+    i = 1
+    while i <= n:
+        acc = acc + i
+        i = i + 1
+    return acc
+
+def main():
+    return sum_to(10)
+---
+expect: value 55
+diff: true
+
+===
+pymini recursive fibonacci
+===
+def fib(n):
+    if n <= 1:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+def main():
+    return fib(10)
+---
+expect: value 55
+diff: true
+
+===
+pymini division by zero traps consistently
+===
+def div_by(a, b):
+    return a / b
+
+def main():
+    return div_by(42, 0)
+---
+expect: trap DivByZero
+diff: true

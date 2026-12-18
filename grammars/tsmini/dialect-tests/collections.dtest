@@ -1,0 +1,29 @@
+===
+tsmini array push and len
+===
+function main(): number {
+    let xs = [10, 20, 30];
+    xs.push(40);
+    return xs.len() * 10;
+}
+---
+expect: value 40
+diff: true
+
+===
+tsmini collections array with record helper
+===
+interface Pair {
+    a: number;
+    b: number;
+}
+
+function main(): number {
+    const p: Pair = Pair(6, 7);
+    let xs = [p.a, p.b];
+    xs.push(10);
+    return xs.len() + p.a + p.b;
+}
+---
+expect: value 16
+diff: true

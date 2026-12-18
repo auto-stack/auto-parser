@@ -3,6 +3,10 @@ name = "auto-parser-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
 description = "Standalone CLI for auto-parser (init, check, compile, parse, outline, dialect)"
 
 [[bin]]

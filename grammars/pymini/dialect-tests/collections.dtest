@@ -1,0 +1,28 @@
+===
+pymini for-in list sum
+===
+def main():
+    xs = [10, 20, 30, 40]
+    total = 0
+    for x in xs:
+        total = total + x
+    return total
+---
+expect: value 100
+diff: true
+
+===
+pymini nested list for-in with conditional accumulator
+===
+def main():
+    nums = [3, 7, 11, 4, 9]
+    acc = 0
+    for x in nums:
+        if x >= 7:
+            acc = acc + x
+        else:
+            acc = acc + 1
+    return acc
+---
+expect: value 29
+diff: true

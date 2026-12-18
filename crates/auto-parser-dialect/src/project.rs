@@ -2,8 +2,8 @@ use std::collections::HashSet;
 
 use ace_core::atom_text::Span;
 use ace_core::source::ast::{
-    Arg, AssignTarget, Block, Expr, ExprKind, FnItem, Ident, Item, Param, ParamMode, Program,
-    Receiver, Stmt, TypeAnn, TypeRef, UnaryOp,
+    Arg, AssignTarget, Block, Expr, ExprKind, FieldDecl, FnItem, Ident, Item, Param, ParamMode,
+    Program, Receiver, Stmt, TypeAnn, TypeItem, TypeRef, UnaryOp,
 };
 use ace_syntax_runtime::cst::{CstTree, FLAG_ERROR, FLAG_MISSING, FLAG_TRIVIA, NO_FIELD};
 use ace_syntax_runtime::position::LineIndex;
@@ -62,19 +62,42 @@ pub fn project_cst_to_ast(
         return Err(DialectError::Syntax(diags));
     }
 
-    let ctx = Projector {
+    let mut declared_records = HashSet::new();
+    let mut top_nodes = Vec::new();
+    for raw_child in tree.children(tree.root) {
+        let nd = tree.node(raw_child);
+        if nd.flags & (FLAG_TRIVIA | FLAG_ERROR | FLAG_MISSING) != 0 {
+            continue;
+        }
+        top_nodes.push(raw_child);
+    }
+
+    let mut ctx = Projector {
         grammar,
         tree,
         snap,
         source,
         index: &index,
         dialect,
+        declared_records: HashSet::new(),
     };
+
+    if let Some(rm) = &dialect.record_rule {
+        for &raw_child in &top_nodes {
+            let child = ctx.unwrap_transparent(raw_child);
+            if tree.kind(child) == rm.rule_kind {
+                if let Ok(name) = ctx.find_ident_in_field(child, rm.name_field, "record.name") {
+                    declared_records.insert(name.name);
+                }
+            }
+        }
+    }
+    ctx.declared_records = declared_records;
 
     let mut items = Vec::new();
     let mut diags = Vec::new();
 
-    for raw_child in ctx.non_trivia_children(tree.root) {
+    for raw_child in top_nodes {
         let child = ctx.unwrap_transparent(raw_child);
         let kind = tree.kind(child);
         if ctx.is_token(kind) && dialect.top_skip_tokens.contains(&kind) {
@@ -85,13 +108,23 @@ pub fn project_cst_to_ast(
                 Ok(f) => items.push(Item::Fn(f)),
                 Err(d) => diags.push(d),
             }
+        } else if dialect
+            .record_rule
+            .as_ref()
+            .is_some_and(|rm| rm.rule_kind == kind)
+        {
+            match ctx.project_record(child, dialect.record_rule.as_ref().unwrap()) {
+                Ok(ty_item) => items.push(Item::Type(ty_item)),
+                Err(d) => diags.push(d),
+            }
         } else {
             diags.push(ctx.diag_node(
                 "dialect.unsupported-top-level",
                 child,
                 format!(
-                    "top-level construct `{}` is not mapped to `fn` in `scalar-i32`",
-                    ctx.kind_name(kind)
+                    "top-level construct `{}` is not mapped in `{}` profile",
+                    ctx.kind_name(kind),
+                    dialect.profile_kind.as_str()
                 ),
             ));
         }
@@ -111,6 +144,7 @@ struct Projector<'a> {
     source: &'a str,
     index: &'a LineIndex,
     dialect: &'a DialectProgram,
+    declared_records: HashSet<String>,
 }
 
 impl<'a> Projector<'a> {
@@ -257,24 +291,74 @@ impl<'a> Projector<'a> {
     }
 
     fn map_type_ident(&self, ident: &Ident) -> std::result::Result<TypeAnn, DialectDiagnostic> {
-        match self.dialect.type_aliases.get(&ident.name) {
-            Some(dt) => Ok(TypeAnn {
+        if let Some(dt) = self.dialect.type_aliases.get(&ident.name) {
+            return Ok(TypeAnn {
                 kind: TypeRef::Builtin(dt.to_type_word()),
                 span: ident.span,
-            }),
-            None => Err(DialectDiagnostic::spanned(
-                "dialect.unknown-type",
-                "project",
-                format!(
-                    "type `{}` is outside `scalar-i32` (expected `int` or `bool`)",
-                    ident.name
-                ),
-                self.snap,
-                self.index,
-                ident.span.start as u64,
-                ident.span.end as u64,
-            )),
+            });
         }
+        if self.dialect.profile_kind.allows_records()
+            && self.declared_records.contains(&ident.name)
+        {
+            return Ok(TypeAnn {
+                kind: TypeRef::Record(ident.clone()),
+                span: ident.span,
+            });
+        }
+        Err(DialectDiagnostic::spanned(
+            "dialect.unknown-type",
+            "project",
+            format!(
+                "type `{}` is not mapped under `{}` profile",
+                ident.name,
+                self.dialect.profile_kind.as_str()
+            ),
+            self.snap,
+            self.index,
+            ident.span.start as u64,
+            ident.span.end as u64,
+        ))
+    }
+
+    fn project_record(
+        &self,
+        nid: u32,
+        rm: &crate::schema::RecordMapping,
+    ) -> std::result::Result<TypeItem, DialectDiagnostic> {
+        let name = self.find_ident_in_field(nid, rm.name_field, "record.name")?;
+        let mut fields = Vec::new();
+        for raw_child in self.non_trivia_children(nid) {
+            let child = self.unwrap_transparent(raw_child);
+            if self.tree.kind(child) != rm.field_rule {
+                continue;
+            }
+            let fname = self.find_ident_in_field(child, rm.field_name, "field.name")?;
+            let fty = self
+                .extract_type_ann_child(child, Some(rm.field_type_rule), Some(rm.field_type_field))?
+                .ok_or_else(|| {
+                    self.diag_node(
+                        "dialect.missing-field-type",
+                        child,
+                        format!("record field `{}` missing type annotation", fname.name),
+                    )
+                })?;
+            fields.push(FieldDecl {
+                name: fname,
+                ty: fty,
+                readonly: false,
+                span: self.node_span(child),
+            });
+        }
+        Ok(TypeItem {
+            name,
+            type_params: Vec::new(),
+            instance: None,
+            conforms: Vec::new(),
+            spec_memberships: Vec::new(),
+            fields,
+            methods: Vec::new(),
+            span: self.node_span(nid),
+        })
     }
 
     fn extract_type_ann_child(
@@ -634,6 +718,32 @@ impl<'a> Projector<'a> {
             }
         }
 
+        if let Some(fm) = &self.dialect.for_in_rule {
+            if kind == fm.rule_kind {
+                let var = self.find_ident_in_field(nid, fm.var_field, "for-in.var")?;
+                let iter_nid = self.field_child(nid, fm.iter_field).ok_or_else(|| {
+                    self.diag_node("dialect.missing-for-iter", nid, "`for` loop missing iterable")
+                })?;
+                let iter = self.project_expr(iter_nid)?;
+                let body_nid = self.field_child(nid, fm.body_field).ok_or_else(|| {
+                    self.diag_node("dialect.missing-for-body", nid, "`for` loop missing body")
+                })?;
+                let mut loop_frame = HashSet::new();
+                loop_frame.insert(var.name.clone());
+                scopes.push(loop_frame);
+                let body_res = self.project_block(body_nid, scopes);
+                scopes.pop();
+                let body = body_res?;
+                return Ok(Stmt::ForIn {
+                    var,
+                    value: None,
+                    iter,
+                    body,
+                    span,
+                });
+            }
+        }
+
         if kind == self.dialect.return_rule.rule_kind {
             let rm = &self.dialect.return_rule;
             let val_nid = match rm.value_field {
@@ -650,7 +760,10 @@ impl<'a> Projector<'a> {
                 return Err(self.diag_node(
                     "dialect.missing-return-value",
                     nid,
-                    "bare `return` without a value is not supported in `scalar-i32`",
+                    format!(
+                        "bare `return` without a value is not supported in `{}`",
+                        self.dialect.profile_kind.as_str()
+                    ),
                 ));
             };
             let value = self.project_expr(val_nid)?;
@@ -680,30 +793,21 @@ impl<'a> Projector<'a> {
                     ));
                 }
                 let lhs = self.project_expr(kids[0])?;
-                let target = match lhs.kind {
-                    ExprKind::Var(ref ident) => ident.clone(),
-                    _ => {
-                        return Err(self.diag_node(
-                            "dialect.invalid-assign-target",
-                            kids[0],
-                            "assignment target must be an identifier in `scalar-i32`",
-                        ));
-                    }
-                };
+                let target = self.extract_assign_target(&lhs, kids[0])?;
                 let value = self.project_expr(kids[2])?;
-                return Ok(Stmt::Assign {
-                    target: AssignTarget {
-                        base: target,
-                        path: Vec::new(),
-                    },
-                    value,
-                    span,
-                });
+                return Ok(Stmt::Assign { target, value, span });
+            }
+            if self.dialect.profile_kind.allows_collections() {
+                let value = self.project_expr(expr_child)?;
+                return Ok(Stmt::ExprStmt { value, span });
             }
             return Err(self.diag_node(
                 "dialect.unsupported-expr-stmt",
                 expr_child,
-                "expression statements other than variable assignment are not supported in `scalar-i32`",
+                format!(
+                    "expression statements other than variable assignment are not supported in `{}`",
+                    self.dialect.profile_kind.as_str()
+                ),
             ));
         }
 
@@ -711,10 +815,45 @@ impl<'a> Projector<'a> {
             "dialect.unsupported-stmt",
             nid,
             format!(
-                "statement `{}` is not mapped in `scalar-i32` dialect",
-                self.kind_name(kind)
+                "statement `{}` is not mapped in `{}` dialect",
+                self.kind_name(kind),
+                self.dialect.profile_kind.as_str()
             ),
         ))
+    }
+
+    fn extract_assign_target(
+        &self,
+        lhs: &Expr,
+        lhs_nid: u32,
+    ) -> std::result::Result<AssignTarget, DialectDiagnostic> {
+        let mut rev_path = Vec::new();
+        let mut cur = lhs;
+        loop {
+            match &cur.kind {
+                ExprKind::Var(ident) => {
+                    rev_path.reverse();
+                    return Ok(AssignTarget {
+                        base: ident.clone(),
+                        path: rev_path,
+                    });
+                }
+                ExprKind::Field { base, name } if self.dialect.profile_kind.allows_records() => {
+                    rev_path.push(name.clone());
+                    cur = base;
+                }
+                _ => {
+                    return Err(self.diag_node(
+                        "dialect.invalid-assign-target",
+                        lhs_nid,
+                        format!(
+                            "invalid assignment target under `{}` profile",
+                            self.dialect.profile_kind.as_str()
+                        ),
+                    ));
+                }
+            }
+        }
     }
 
     fn project_expr(&self, nid: u32) -> std::result::Result<Expr, DialectDiagnostic> {
@@ -730,7 +869,11 @@ impl<'a> Projector<'a> {
                     return Err(self.diag_node(
                         "dialect.malformed-binop",
                         nid,
-                        format!("expected 3 children in Pratt binop `{}`, found {}", self.kind_name(kind), kids.len()),
+                        format!(
+                            "expected 3 children in Pratt binop `{}`, found {}",
+                            self.kind_name(kind),
+                            kids.len()
+                        ),
                     ));
                 }
                 let Some(ast_op) = bop.to_ast_binop() else {
@@ -773,7 +916,11 @@ impl<'a> Projector<'a> {
                     !(self.is_token(ck) && um.op_tokens.contains(&ck))
                 })
                 .ok_or_else(|| {
-                    self.diag_node("dialect.missing-unary-operand", nid, "unary expression missing operand")
+                    self.diag_node(
+                        "dialect.missing-unary-operand",
+                        nid,
+                        "unary expression missing operand",
+                    )
                 })?;
 
             // Fold `-2147483648` into `i32::MIN` before positive `i32::parse`.
@@ -799,7 +946,23 @@ impl<'a> Projector<'a> {
             });
         }
 
-        // 4. Call or variable reference (`call-or-var` / `postfix-expr`).
+        // 4. List literal (`[a, b, c]`).
+        if let Some(lm) = &self.dialect.list_lit_rule {
+            if kind == lm.rule_kind {
+                let elems = self.collect_separated_exprs(
+                    nid,
+                    lm.items_rule,
+                    lm.item_sep_rule,
+                    &lm.punct_tokens,
+                )?;
+                return Ok(Expr {
+                    kind: ExprKind::ArrayLit(elems),
+                    span,
+                });
+            }
+        }
+
+        // 5. Call, field access, method call, or variable reference.
         if let Some(cvm) = self.dialect.call_or_var_rules.get(&kind) {
             let ident_nid = kids
                 .iter()
@@ -812,7 +975,7 @@ impl<'a> Projector<'a> {
                         "expected identifier inside call/variable node",
                     )
                 })?;
-            let callee = Ident {
+            let head = Ident {
                 name: self.node_text(ident_nid).trim().to_string(),
                 span: self.node_span(ident_nid),
             };
@@ -822,41 +985,32 @@ impl<'a> Projector<'a> {
                 .map(|c| self.unwrap_transparent(c))
                 .collect();
 
-            if rest.is_empty() {
-                return Ok(Expr {
-                    kind: ExprKind::Var(callee),
-                    span,
-                });
-            }
-            if rest.len() == 1 && self.tree.kind(rest[0]) == cvm.call_rule {
-                let args = self.project_call_args(rest[0], cvm)?;
-                return Ok(Expr {
-                    kind: ExprKind::Call { callee, args },
-                    span,
-                });
-            }
-            return Err(self.diag_node(
-                "dialect.unsupported-postfix",
-                rest[0],
-                format!(
-                    "postfix operation `{}` is not supported in `scalar-i32`",
-                    self.kind_name(self.tree.kind(rest[0]))
-                ),
-            ));
+            return self.project_postfix_chain(head, &rest, cvm, span);
         }
 
-        // 5. Literals (`number`, `True`/`true`, `False`/`false`).
+        // 6. Literals (`number`, `string`, `True`/`true`, `False`/`false`).
         if self.dialect.int_lit_tokens.contains(&kind) {
             let raw = self.node_text(nid).trim();
             let val = raw.parse::<i32>().map_err(|_| {
                 self.diag_node(
                     "dialect.invalid-int-literal",
                     nid,
-                    format!("literal `{raw}` is not a valid signed 32-bit integer in `scalar-i32`"),
+                    format!(
+                        "literal `{raw}` is not a valid signed 32-bit integer in `{}`",
+                        self.dialect.profile_kind.as_str()
+                    ),
                 )
             })?;
             return Ok(Expr {
                 kind: ExprKind::IntLit(val),
+                span,
+            });
+        }
+        if self.dialect.str_lit_tokens.contains(&kind) {
+            let raw = self.node_text(nid);
+            let decoded = self.decode_string_literal(raw, nid)?;
+            return Ok(Expr {
+                kind: ExprKind::StrLit(decoded),
                 span,
             });
         }
@@ -877,9 +1031,118 @@ impl<'a> Projector<'a> {
             "dialect.unsupported-expr",
             nid,
             format!(
-                "expression `{}` is not supported in `scalar-i32` dialect",
-                self.kind_name(kind)
+                "expression `{}` is not supported in `{}` dialect",
+                self.kind_name(kind),
+                self.dialect.profile_kind.as_str()
             ),
+        ))
+    }
+
+    fn project_postfix_chain(
+        &self,
+        head: Ident,
+        rest: &[u32],
+        cvm: &crate::schema::CallOrVarMapping,
+        full_span: Span,
+    ) -> std::result::Result<Expr, DialectDiagnostic> {
+        let mut expr = Expr {
+            kind: ExprKind::Var(head),
+            span: if rest.is_empty() { full_span } else { self.node_span(rest[0]) },
+        };
+        if rest.is_empty() {
+            expr.span = full_span;
+            return Ok(expr);
+        }
+
+        let mut i = 0usize;
+        while i < rest.len() {
+            let cur = rest[i];
+            let cur_kind = self.tree.kind(cur);
+
+            if Some(cur_kind) == cvm.member_rule {
+                let mem_tok = cvm.member_token.expect("validated pair");
+                let member = self.extract_member_ident(cur, mem_tok)?;
+                if let Some(&next) = rest.get(i + 1) {
+                    if self.tree.kind(next) == cvm.call_rule {
+                        let args = self.project_call_args(next, cvm)?;
+                        let call_span = expr.span.join(self.node_span(next));
+                        expr = Expr {
+                            kind: ExprKind::MethodCall {
+                                recv: Box::new(expr),
+                                name: member,
+                                args,
+                                instance: None,
+                            },
+                            span: call_span,
+                        };
+                        i += 2;
+                        continue;
+                    }
+                }
+                let fld_span = expr.span.join(self.node_span(cur));
+                expr = Expr {
+                    kind: ExprKind::Field {
+                        base: Box::new(expr),
+                        name: member,
+                    },
+                    span: fld_span,
+                };
+                i += 1;
+                continue;
+            }
+
+            if cur_kind == cvm.call_rule {
+                if let ExprKind::Var(ref callee) = expr.kind {
+                    let args = self.project_call_args(cur, cvm)?;
+                    let call_span = callee.span.join(self.node_span(cur));
+                    expr = Expr {
+                        kind: ExprKind::Call {
+                            callee: callee.clone(),
+                            args,
+                        },
+                        span: call_span,
+                    };
+                    i += 1;
+                    continue;
+                }
+            }
+
+            return Err(self.diag_node(
+                "dialect.unsupported-postfix",
+                cur,
+                format!(
+                    "postfix operation `{}` is not supported in `{}`",
+                    self.kind_name(cur_kind),
+                    self.dialect.profile_kind.as_str()
+                ),
+            ));
+        }
+
+        expr.span = full_span;
+        Ok(expr)
+    }
+
+    fn extract_member_ident(
+        &self,
+        member_nid: u32,
+        member_token: u32,
+    ) -> std::result::Result<Ident, DialectDiagnostic> {
+        let mut stack = vec![member_nid];
+        while let Some(cur) = stack.pop() {
+            if self.tree.kind(cur) == member_token && self.tree.child_count(cur) == 0 {
+                return Ok(Ident {
+                    name: self.node_text(cur).trim().to_string(),
+                    span: self.node_span(cur),
+                });
+            }
+            for &c in self.non_trivia_children(cur).iter().rev() {
+                stack.push(c);
+            }
+        }
+        Err(self.diag_node(
+            "dialect.missing-member-ident",
+            member_nid,
+            "member access missing identifier token",
         ))
     }
 
@@ -888,32 +1151,105 @@ impl<'a> Projector<'a> {
         call_nid: u32,
         cvm: &crate::schema::CallOrVarMapping,
     ) -> std::result::Result<Vec<Arg>, DialectDiagnostic> {
-        let mut args = Vec::new();
-        let Some(args_nid) = self
-            .non_trivia_children(call_nid)
+        let exprs = self.collect_separated_exprs(
+            call_nid,
+            cvm.args_rule,
+            cvm.arg_sep_rule,
+            &cvm.arg_punct_tokens,
+        )?;
+        Ok(exprs.into_iter().map(Arg::Pos).collect())
+    }
+
+    fn collect_separated_exprs(
+        &self,
+        container_nid: u32,
+        items_rule: u32,
+        sep_rule: Option<u32>,
+        punct_tokens: &HashSet<u32>,
+    ) -> std::result::Result<Vec<Expr>, DialectDiagnostic> {
+        let Some(items_nid) = self
+            .non_trivia_children(container_nid)
             .into_iter()
-            .find(|&c| self.tree.kind(c) == cvm.args_rule)
+            .find(|&c| self.tree.kind(c) == items_rule)
         else {
-            return Ok(args);
+            return Ok(Vec::new());
         };
 
+        let mut exprs = Vec::new();
         let mut stack = Vec::new();
-        for c in self.non_trivia_children(args_nid).into_iter().rev() {
+        for c in self.non_trivia_children(items_nid).into_iter().rev() {
             stack.push(c);
         }
         while let Some(cur) = stack.pop() {
             let ck = self.tree.kind(cur);
-            if self.is_token(ck) && cvm.arg_punct_tokens.contains(&ck) {
+            if self.is_token(ck) && punct_tokens.contains(&ck) {
                 continue;
             }
-            if Some(ck) == cvm.arg_sep_rule {
+            if Some(ck) == sep_rule {
                 for c in self.non_trivia_children(cur).into_iter().rev() {
                     stack.push(c);
                 }
                 continue;
             }
-            args.push(Arg::Pos(self.project_expr(cur)?));
+            exprs.push(self.project_expr(cur)?);
         }
-        Ok(args)
+        Ok(exprs)
+    }
+
+    fn decode_string_literal(
+        &self,
+        raw: &str,
+        nid: u32,
+    ) -> std::result::Result<String, DialectDiagnostic> {
+        let (inner, is_triple) = if raw.starts_with("\"\"\"") && raw.ends_with("\"\"\"") && raw.len() >= 6 {
+            (&raw[3..raw.len() - 3], true)
+        } else if (raw.starts_with('"') && raw.ends_with('"') && raw.len() >= 2)
+            || (raw.starts_with('\'') && raw.ends_with('\'') && raw.len() >= 2)
+        {
+            (&raw[1..raw.len() - 1], false)
+        } else {
+            return Err(self.diag_node(
+                "dialect.invalid-str-literal",
+                nid,
+                format!("malformed string literal `{raw}`"),
+            ));
+        };
+
+        let mut out = String::with_capacity(inner.len());
+        let mut chars = inner.chars();
+        while let Some(ch) = chars.next() {
+            if ch != '\\' {
+                out.push(ch);
+                continue;
+            }
+            match chars.next() {
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('t') => out.push('\t'),
+                Some('\\') => out.push('\\'),
+                Some('"') => out.push('"'),
+                Some('\'') => out.push('\''),
+                Some('0') => out.push('\0'),
+                Some(other) if is_triple => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                Some(other) => {
+                    return Err(self.diag_node(
+                        "dialect.invalid-str-escape",
+                        nid,
+                        format!("unsupported escape `\\{other}` in string literal"),
+                    ));
+                }
+                None => {
+                    return Err(self.diag_node(
+                        "dialect.invalid-str-escape",
+                        nid,
+                        "trailing `\\` in string literal",
+                    ));
+                }
+            }
+        }
+        Ok(out)
     }
 }

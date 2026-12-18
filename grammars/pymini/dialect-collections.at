@@ -1,0 +1,74 @@
+dialect(
+    version: 1,
+    grammar: "pymini",
+    profile: "collections",
+    entry: "main",
+    default-type: "int",
+    implicit-var-on-assign: true
+) {
+    unwrap {
+        rule(of: "stmt")
+        rule(of: "atom-expr")
+    }
+
+    types {
+        map(from: "int", to: "int")
+        map(from: "bool", to: "bool")
+        map(from: "str", to: "str")
+        map(from: "Str", to: "Str")
+        map(from: "char", to: "char")
+    }
+
+    binops {
+        op(token: "plus", to: "add")
+        op(token: "minus", to: "sub")
+        op(token: "star", to: "mul")
+        op(token: "slash", to: "div")
+        op(token: "lt", to: "lt")
+        op(token: "lte", to: "le")
+        op(token: "gt", to: "gt")
+        op(token: "gte", to: "ge")
+        op(token: "eq-eq", to: "eq")
+        op(token: "neq", to: "ne")
+        op(token: "kw-and", to: "and")
+        op(token: "kw-or", to: "or")
+    }
+
+    rules {
+        fn(rule: "def-stmt", name: "name", params: "params", body: "body")
+        param-list(rule: "param-list", item-token: "ident")
+        block(rule: "block")
+        assign(rule: "assign-stmt", target: "target", value: "value")
+        if(
+            rule: "if-stmt",
+            cond: "cond",
+            then: "then",
+            elif-rule: "elif-clause",
+            elif-cond: "cond",
+            elif-body: "body",
+            else-rule: "else-clause",
+            else-body: "body"
+        )
+        while(rule: "while-stmt", cond: "cond", body: "body")
+        for-in(rule: "for-stmt", var: "var", iter: "iter", body: "body")
+        return(rule: "return-stmt")
+        expr-stmt(rule: "expr-stmt")
+        noop(rule: "pass-stmt")
+        int-lit(token: "number")
+        str-lit(token: "string")
+        str-lit(token: "s-string")
+        bool-true(token: "kw-true")
+        bool-false(token: "kw-false")
+        unary(rule: "neg-expr", op: "neg")
+        unary(rule: "not-expr", op: "not")
+        list-lit(rule: "list-lit", items-rule: "arg-list", item-sep-rule: "comma-arg")
+        call-or-var(
+            rule: "call-or-var",
+            ident-token: "ident",
+            call-rule: "call-args",
+            args-rule: "arg-list",
+            arg-sep-rule: "comma-arg"
+        )
+        group(open-token: "lparen", close-token: "rparen")
+    }
+}

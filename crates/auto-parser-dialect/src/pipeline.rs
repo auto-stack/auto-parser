@@ -9,17 +9,19 @@ use ace_av_core::abc_verify::LoadedModule;
 use ace_av_core::contract::{ExecOutcome, Value};
 use ace_av_core::{encode_abc, execute, verify_abc_bytes, verify_mir, CancelFlag, ExecLimits};
 use ace_core::atom_text::Diagnostic as AceDiagnostic;
-use ace_core::source::adapter::compile_program_parts;
+use ace_core::hir::HirDomain;
+use ace_core::source::adapter::{compile_program_parts, RUNTIME_TEXT_CAPABILITY};
 use ace_core::source::ast::{Item, Program, TypeRef};
-use ace_core::source::SourceProfile;
-use ace_core::verify::{verify_scalar, CheckedModule};
+use ace_core::verify::{
+    verify_collections, verify_record, verify_scalar, verify_text, verify_text_record, CheckedModule,
+};
 use ace_syntax_runtime::program::GrammarProgram;
 use auto_parser_core::ParserSession;
 use serde::Serialize;
 
 use crate::error::{DialectDiagnostic, DialectError, Result};
 use crate::project::project_cst_to_ast;
-use crate::schema::DialectProgram;
+use crate::schema::{DialectProfile, DialectProgram};
 
 /// Function summary projected into ACE HIR.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -115,7 +117,7 @@ pub struct EmitReport {
 }
 
 /// Parse `source` under `grammar`, project CST to spanned AST per `dialect`,
-/// bind HIR under `SourceProfile::Scalar`, and verify with `ace_core::verify::verify_scalar`.
+/// bind HIR under the configured profile, and verify with the corresponding `ace_core::verify` gate.
 pub fn lower_to_hir(
     grammar: &GrammarProgram,
     dialect: &DialectProgram,
@@ -126,11 +128,27 @@ pub fn lower_to_hir(
     let program = project_cst_to_ast(&session, source, dialect)?;
     let functions = summarize_ast_functions(&program);
 
-    let parts = compile_program_parts(&program, source, module_path, &[], SourceProfile::Scalar)
-        .map_err(|ds| DialectError::Hir(map_ace_diags(source, ds)))?;
+    let mut capabilities = Vec::new();
+    if dialect.profile_kind.allows_text() {
+        capabilities.push(RUNTIME_TEXT_CAPABILITY.to_string());
+    }
+    let parts = compile_program_parts(
+        &program,
+        source,
+        module_path,
+        &capabilities,
+        dialect.profile_kind.source_profile(),
+    )
+    .map_err(|ds| DialectError::Hir(map_ace_diags(source, ds)))?;
 
-    let checked = verify_scalar(parts.bundle)
-        .map_err(|ds| DialectError::Hir(map_ace_diags(source, ds)))?;
+    let checked = match dialect.profile_kind {
+        DialectProfile::ScalarI32 => verify_scalar(parts.bundle),
+        DialectProfile::Text => verify_text(parts.bundle),
+        DialectProfile::Record => verify_record(parts.bundle),
+        DialectProfile::TextRecord => verify_text_record(parts.bundle),
+        DialectProfile::Collections => verify_collections(parts.bundle),
+    }
+    .map_err(|ds| DialectError::Hir(map_ace_diags(source, ds)))?;
 
     Ok(HirArtifact {
         grammar_name: grammar.name.clone(),
@@ -243,6 +261,7 @@ pub fn emit_target(
     fs::create_dir_all(out_dir)
         .map_err(|e| DialectError::io(out_dir.display().to_string(), e))?;
 
+    let family = dialect.profile_kind.a2x_family();
     let mut written = Vec::new();
     match target {
         EmitTarget::Abc => {
@@ -271,30 +290,24 @@ pub fn emit_target(
             )?);
         }
         EmitTarget::Rust => {
-            let view = SemanticView::from_checked(&hir.checked)
-                .map_err(|e| DialectError::Emit(e.to_string()))?;
-            let fileset = assemble_a2x_fileset(&RustTargetProvider::v1(), &view, entry, &hir.input_hash)?;
-            for (name, body) in &fileset.files {
-                written.push(write_emitted_file(out_dir, name, body.as_bytes())?);
-            }
-            written.push(write_emitted_file(
+            written = emit_with_provider(
+                &RustTargetProvider::v1(),
+                &hir,
+                source,
+                family,
+                entry,
                 out_dir,
-                "manifest.json",
-                fileset.manifest.as_bytes(),
-            )?);
+            )?;
         }
         EmitTarget::C => {
-            let view = SemanticView::from_checked(&hir.checked)
-                .map_err(|e| DialectError::Emit(e.to_string()))?;
-            let fileset = assemble_a2x_fileset(&CTargetProvider::v1(), &view, entry, &hir.input_hash)?;
-            for (name, body) in &fileset.files {
-                written.push(write_emitted_file(out_dir, name, body.as_bytes())?);
-            }
-            written.push(write_emitted_file(
+            written = emit_with_provider(
+                &CTargetProvider::v1(),
+                &hir,
+                source,
+                family,
+                entry,
                 out_dir,
-                "manifest.json",
-                fileset.manifest.as_bytes(),
-            )?);
+            )?;
         }
     }
 
@@ -309,13 +322,51 @@ pub fn emit_target(
     })
 }
 
+fn emit_with_provider<P: TargetProvider>(
+    provider: &P,
+    hir: &HirArtifact,
+    source: &str,
+    family: Family,
+    entry: &str,
+    out_dir: &Path,
+) -> Result<Vec<EmittedFileEntry>> {
+    let view =
+        SemanticView::from_checked(&hir.checked).map_err(|e| DialectError::Emit(e.to_string()))?;
+    let fileset = assemble_a2x_fileset(provider, &view, family, source, entry, &hir.input_hash)?;
+    let mut written = Vec::with_capacity(fileset.files.len() + 1);
+    for (name, body) in &fileset.files {
+        written.push(write_emitted_file(out_dir, name, body.as_bytes())?);
+    }
+    written.push(write_emitted_file(
+        out_dir,
+        "manifest.json",
+        fileset.manifest.as_bytes(),
+    )?);
+    Ok(written)
+}
+
 fn compile_to_verified_abc(
     checked: &CheckedModule,
     entry: &str,
 ) -> Result<(Vec<u8>, LoadedModule)> {
     let mir_entry = resolve_mir_entry_name(checked, entry);
-    let mir = ace_lowering::lower_checked(checked, &mir_entry, 1)
-        .map_err(|e| DialectError::Lower(format!("{e:?}")))?;
+    let mir = match checked.domain() {
+        HirDomain::Scalar | HirDomain::Core | HirDomain::EntryUnit => {
+            ace_lowering::lower_checked(checked, &mir_entry, 1)
+        }
+        HirDomain::Record => ace_lowering::lower_checked_data(checked, &mir_entry, 1),
+        HirDomain::Text | HirDomain::TextRecord => {
+            ace_lowering::lower_checked_owned(checked, &mir_entry, 1)
+        }
+        HirDomain::Collections => ace_lowering::lower_checked_collections(checked, &mir_entry, 1),
+        other => {
+            return Err(DialectError::Lower(format!(
+                "unsupported HIR domain `{}`",
+                other.as_str()
+            )));
+        }
+    }
+    .map_err(|e| DialectError::Lower(format!("{e:?}")))?;
     let checked_mir = verify_mir(&mir).map_err(|e| DialectError::Av(format!("{e:?}")))?;
     let abc = encode_abc(checked_mir.module()).map_err(|e| DialectError::Av(format!("{e:?}")))?;
     let flat = abc.to_flat();
@@ -337,6 +388,8 @@ fn resolve_mir_entry_name(checked: &CheckedModule, entry: &str) -> String {
 fn assemble_a2x_fileset<P: TargetProvider>(
     provider: &P,
     view: &SemanticView<'_>,
+    family: Family,
+    source: &str,
     entry: &str,
     input_hash: &str,
 ) -> Result<ace_a2x_core::FileSet> {
@@ -344,16 +397,22 @@ fn assemble_a2x_fileset<P: TargetProvider>(
         .validate_view(view)
         .map_err(|e| DialectError::Emit(e.to_string()))?;
     let runtime = provider
-        .runtime_source(view, Family::Scalar)
+        .runtime_source(view, family)
+        .map_err(|e| DialectError::Emit(e.to_string()))?;
+    let prelude_seed = provider
+        .capture_prelude_seed(view, family)
         .map_err(|e| DialectError::Emit(e.to_string()))?;
     let fns: Vec<&FnFacts<'_>> = view.functions().iter().collect();
-    if !fns.iter().any(|f| f.source_name == entry && f.params.is_empty() && f.result == Ty::I32) {
+    if !fns
+        .iter()
+        .any(|f| f.source_name == entry && f.params.is_empty() && f.result == Ty::I32)
+    {
         return Err(DialectError::Emit(format!(
-            "entry function `{entry}() -> i32` not found (scalar A2X requires zero-parameter i32 entry)"
+            "entry function `{entry}() -> i32` not found (A2X entry observation protocol requires zero-parameter i32 entry)"
         )));
     }
     let texts = provider
-        .produce_fragments(view, &fns, Family::Scalar)
+        .produce_fragments(view, &fns, family)
         .map_err(|e| DialectError::Emit(e.to_string()))?;
     let mut sem_fps = Vec::with_capacity(fns.len());
     for f in &fns {
@@ -372,17 +431,19 @@ fn assemble_a2x_fileset<P: TargetProvider>(
             text: text.as_str(),
         })
         .collect();
+    let src_sha = (family == Family::Collections)
+        .then(|| ace_a2x_core::sha256::sha256_hex(source.as_bytes()));
     provider
         .assemble_fileset(FilesetRequest {
             entry,
             input_hash,
-            family: Family::Scalar,
+            family,
             fragments: &fragments,
             view: Some(view),
             runtime: &runtime,
-            prelude_seed: None,
+            prelude_seed: prelude_seed.as_deref(),
             origins: None,
-            source_sha256: None,
+            source_sha256: src_sha.as_deref(),
         })
         .map_err(|e| DialectError::Emit(e.to_string()))
 }

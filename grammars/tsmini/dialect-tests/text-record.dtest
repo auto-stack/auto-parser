@@ -1,0 +1,47 @@
+===
+tsmini record construction and field mutation
+===
+interface Point {
+    x: number;
+    y: number;
+}
+
+function main(): number {
+    let p: Point = Point(3, 4);
+    p.x = p.x + 10;
+    return p.x + p.y;
+}
+---
+expect: value 17
+diff: true
+
+===
+tsmini string len and equality check
+===
+function main(): number {
+    const a: string = "hello";
+    const b: string = "hello";
+    if (a == b) {
+        return a.len() + 10;
+    }
+    return 0;
+}
+---
+expect: value 15
+diff: true
+
+===
+tsmini unknown record field reports exact line
+===
+interface Point {
+    x: number;
+    y: number;
+}
+
+function main(): number {
+    let p: Point = Point(1, 2);
+    return p.z;
+}
+---
+expect: error hir
+line: 8

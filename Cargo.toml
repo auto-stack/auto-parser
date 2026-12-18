@@ -10,6 +10,10 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/auto-stack/auto-parser"
+readme = "README.md"
+keywords = ["parser", "grammar", "cst", "hir", "compiler"]
+categories = ["parsing", "development-tools"]
 
 [workspace.dependencies]
 ace-syntax-grammar = { path = "../auto-lang/crates/syntax-grammar" }

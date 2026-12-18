@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
 
+use ace_a2x_core::target::Family;
 use ace_core::source::ast::{BinOp, TypeWord, UnaryOp};
+use ace_core::source::SourceProfile;
 use ace_syntax_runtime::program::{Atom, GrammarProgram, RULE_KIND_BASE, TOKEN_KIND_BASE};
 use auto_atom::{Atom as AtomDoc, AtomParser};
 use auto_val::{Kid, Node as AtomNode, Value};
@@ -8,11 +10,77 @@ use serde::Serialize;
 
 use crate::error::{DialectDiagnostic, DialectError, Result};
 
-/// Supported dialect scalar types in Phase 3A (`scalar-i32`).
+/// Supported dialect profiles across Phase 3A and Phase 3B.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialectProfile {
+    ScalarI32,
+    Text,
+    Record,
+    TextRecord,
+    Collections,
+}
+
+impl DialectProfile {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "scalar-i32" => Some(Self::ScalarI32),
+            "text" => Some(Self::Text),
+            "record" => Some(Self::Record),
+            "text-record" => Some(Self::TextRecord),
+            "collections" => Some(Self::Collections),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ScalarI32 => "scalar-i32",
+            Self::Text => "text",
+            Self::Record => "record",
+            Self::TextRecord => "text-record",
+            Self::Collections => "collections",
+        }
+    }
+
+    pub fn source_profile(self) -> SourceProfile {
+        match self {
+            Self::ScalarI32 => SourceProfile::Scalar,
+            Self::Text => SourceProfile::Text,
+            Self::Record => SourceProfile::Record,
+            Self::TextRecord => SourceProfile::TextRecord,
+            Self::Collections => SourceProfile::Collections,
+        }
+    }
+
+    pub fn a2x_family(self) -> Family {
+        match self {
+            Self::ScalarI32 => Family::Scalar,
+            Self::Text | Self::Record | Self::TextRecord => Family::RecordText,
+            Self::Collections => Family::Collections,
+        }
+    }
+
+    pub fn allows_text(self) -> bool {
+        matches!(self, Self::Text | Self::TextRecord | Self::Collections)
+    }
+
+    pub fn allows_records(self) -> bool {
+        matches!(self, Self::Record | Self::TextRecord | Self::Collections)
+    }
+
+    pub fn allows_collections(self) -> bool {
+        matches!(self, Self::Collections)
+    }
+}
+
+/// Supported built-in value type targets inside `types.map`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialectType {
     Int,
     Bool,
+    Str,
+    StrOwned,
+    Char,
 }
 
 impl DialectType {
@@ -20,6 +88,9 @@ impl DialectType {
         match raw {
             "int" | "i32" => Some(Self::Int),
             "bool" => Some(Self::Bool),
+            "str" => Some(Self::Str),
+            "Str" => Some(Self::StrOwned),
+            "char" => Some(Self::Char),
             _ => None,
         }
     }
@@ -28,13 +99,23 @@ impl DialectType {
         match self {
             Self::Int => "int",
             Self::Bool => "bool",
+            Self::Str => "str",
+            Self::StrOwned => "Str",
+            Self::Char => "char",
         }
+    }
+
+    pub fn is_text_type(self) -> bool {
+        matches!(self, Self::Str | Self::StrOwned | Self::Char)
     }
 
     pub fn to_type_word(self) -> TypeWord {
         match self {
             Self::Int => TypeWord::Int,
             Self::Bool => TypeWord::Bool,
+            Self::Str => TypeWord::Str,
+            Self::StrOwned => TypeWord::StrOwned,
+            Self::Char => TypeWord::Char,
         }
     }
 }
@@ -179,8 +260,37 @@ pub struct CallOrVarMapping {
     pub call_rule: u32,
     pub args_rule: u32,
     pub arg_sep_rule: Option<u32>,
+    /// Optional postfix member access (`receiver.member` / `receiver.method(args)`).
+    pub member_rule: Option<u32>,
+    pub member_token: Option<u32>,
     /// Punctuation tokens inside call-args / args-list (`(`, `)`, `,`).
     pub arg_punct_tokens: HashSet<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RecordMapping {
+    pub rule_kind: u32,
+    pub name_field: u32,
+    pub field_rule: u32,
+    pub field_name: u32,
+    pub field_type_rule: u32,
+    pub field_type_field: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct ListLitMapping {
+    pub rule_kind: u32,
+    pub items_rule: u32,
+    pub item_sep_rule: Option<u32>,
+    pub punct_tokens: HashSet<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ForInMapping {
+    pub rule_kind: u32,
+    pub var_field: u32,
+    pub iter_field: u32,
+    pub body_field: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -220,12 +330,14 @@ pub struct DialectProgram {
     pub grammar_name: String,
     pub grammar_id: String,
     pub profile: String,
+    pub profile_kind: DialectProfile,
     pub entry: String,
     pub default_type: DialectType,
     pub implicit_var_on_assign: bool,
     pub unwrap_rules: HashSet<u32>,
     pub type_aliases: BTreeMap<String, DialectType>,
     pub binops: BTreeMap<u32, DialectBinOp>,
+    pub record_rule: Option<RecordMapping>,
     pub fn_rule: FnMapping,
     pub param_list_rule: Option<ParamListMapping>,
     pub block_rule: u32,
@@ -235,12 +347,15 @@ pub struct DialectProgram {
     pub assign_rule: Option<AssignMapping>,
     pub if_rule: Option<IfMapping>,
     pub while_rule: Option<WhileMapping>,
+    pub for_in_rule: Option<ForInMapping>,
     pub return_rule: ReturnMapping,
     pub expr_stmt_rule: Option<u32>,
     pub noop_rules: HashSet<u32>,
     pub int_lit_tokens: HashSet<u32>,
+    pub str_lit_tokens: HashSet<u32>,
     pub bool_true_tokens: HashSet<u32>,
     pub bool_false_tokens: HashSet<u32>,
+    pub list_lit_rule: Option<ListLitMapping>,
     pub unary_rules: BTreeMap<u32, UnaryMapping>,
     pub call_or_var_rules: BTreeMap<u32, CallOrVarMapping>,
     pub group: Option<GroupMapping>,
@@ -321,21 +436,25 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         }
     }
 
-    let profile = match prop_str(root, "profile") {
-        Some(p) if p == "scalar-i32" => p,
-        Some(other) => {
-            diags.push(schema_diag(
-                "dialect.unsupported-profile",
-                format!("unsupported dialect profile `{other}` (expected `scalar-i32`)"),
-            ));
-            other
-        }
+    let (profile, profile_kind) = match prop_str(root, "profile") {
+        Some(p) => match DialectProfile::parse(&p) {
+            Some(kind) => (p, kind),
+            None => {
+                diags.push(schema_diag(
+                    "dialect.unsupported-profile",
+                    format!(
+                        "unsupported dialect profile `{p}` (expected `scalar-i32`, `text`, `record`, `text-record`, or `collections`)"
+                    ),
+                ));
+                (p, DialectProfile::ScalarI32)
+            }
+        },
         None => {
             diags.push(schema_diag(
                 "dialect.missing-profile",
-                "missing required `profile: \"scalar-i32\"` attribute on `dialect` root",
+                "missing required `profile` attribute on `dialect` root",
             ));
-            String::new()
+            (String::new(), DialectProfile::ScalarI32)
         }
     };
 
@@ -349,11 +468,22 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
 
     let default_type = match prop_str(root, "default-type") {
         Some(raw) => match DialectType::parse(&raw) {
-            Some(dt) => dt,
+            Some(dt) => {
+                if dt.is_text_type() && !profile_kind.allows_text() {
+                    diags.push(schema_diag(
+                        "dialect.type-outside-profile",
+                        format!(
+                            "`default-type: \"{raw}\"` is outside profile `{}`",
+                            profile_kind.as_str()
+                        ),
+                    ));
+                }
+                dt
+            }
             None => {
                 diags.push(schema_diag(
                     "dialect.invalid-default-type",
-                    format!("unsupported `default-type: \"{raw}\"` (expected `int` or `bool`)"),
+                    format!("unsupported `default-type: \"{raw}\"`"),
                 ));
                 DialectType::Int
             }
@@ -369,8 +499,14 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
     type_aliases.insert("int".to_string(), DialectType::Int);
     type_aliases.insert("i32".to_string(), DialectType::Int);
     type_aliases.insert("bool".to_string(), DialectType::Bool);
+    if profile_kind.allows_text() {
+        type_aliases.insert("str".to_string(), DialectType::Str);
+        type_aliases.insert("Str".to_string(), DialectType::StrOwned);
+        type_aliases.insert("char".to_string(), DialectType::Char);
+    }
 
     let mut binops: BTreeMap<u32, DialectBinOp> = BTreeMap::new();
+    let mut record_rule: Option<RecordMapping> = None;
     let mut fn_rule: Option<FnMapping> = None;
     let mut param_list_rule: Option<ParamListMapping> = None;
     let mut block_rule: Option<u32> = None;
@@ -378,12 +514,15 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
     let mut assign_rule: Option<AssignMapping> = None;
     let mut if_rule: Option<IfMapping> = None;
     let mut while_rule: Option<WhileMapping> = None;
+    let mut for_in_rule: Option<ForInMapping> = None;
     let mut return_rule: Option<ReturnMapping> = None;
     let mut expr_stmt_rule: Option<u32> = None;
     let mut noop_rules = HashSet::new();
     let mut int_lit_tokens = HashSet::new();
+    let mut str_lit_tokens = HashSet::new();
     let mut bool_true_tokens = HashSet::new();
     let mut bool_false_tokens = HashSet::new();
+    let mut list_lit_rule: Option<ListLitMapping> = None;
     let mut unary_rules = BTreeMap::new();
     let mut call_or_var_rules = BTreeMap::new();
     let mut group: Option<GroupMapping> = None;
@@ -396,11 +535,15 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         let section = section_box.as_ref();
         match section.name.as_str() {
             "unwrap" => parse_unwrap_section(section, grammar, &mut unwrap_rules, &mut diags),
-            "types" => parse_types_section(section, &mut type_aliases, &mut diags),
+            "types" => {
+                parse_types_section(section, profile_kind, &mut type_aliases, &mut diags);
+            }
             "binops" => parse_binops_section(section, grammar, &mut binops, &mut diags),
             "rules" => parse_rules_section(
                 section,
                 grammar,
+                profile_kind,
+                &mut record_rule,
                 &mut fn_rule,
                 &mut param_list_rule,
                 &mut block_rule,
@@ -408,12 +551,15 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
                 &mut assign_rule,
                 &mut if_rule,
                 &mut while_rule,
+                &mut for_in_rule,
                 &mut return_rule,
                 &mut expr_stmt_rule,
                 &mut noop_rules,
                 &mut int_lit_tokens,
+                &mut str_lit_tokens,
                 &mut bool_true_tokens,
                 &mut bool_false_tokens,
+                &mut list_lit_rule,
                 &mut unary_rules,
                 &mut call_or_var_rules,
                 &mut group,
@@ -476,12 +622,14 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         grammar_name: grammar.name.clone(),
         grammar_id: grammar.grammar_id().to_string(),
         profile,
+        profile_kind,
         entry,
         default_type,
         implicit_var_on_assign,
         unwrap_rules,
         type_aliases,
         binops,
+        record_rule,
         fn_rule,
         param_list_rule,
         block_rule,
@@ -491,12 +639,15 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         assign_rule,
         if_rule,
         while_rule,
+        for_in_rule,
         return_rule,
         expr_stmt_rule,
         noop_rules,
         int_lit_tokens,
+        str_lit_tokens,
         bool_true_tokens,
         bool_false_tokens,
+        list_lit_rule,
         unary_rules,
         call_or_var_rules,
         group,
@@ -544,6 +695,7 @@ fn parse_unwrap_section(
 
 fn parse_types_section(
     section: &AtomNode,
+    profile_kind: DialectProfile,
     out: &mut BTreeMap<String, DialectType>,
     diags: &mut Vec<DialectDiagnostic>,
 ) {
@@ -569,17 +721,29 @@ fn parse_types_section(
         let Some(to_raw) = prop_str(child, "to") else {
             diags.push(schema_diag(
                 "dialect.types-missing-to",
-                "`types.map` requires `to: \"int\" | \"bool\"`",
+                "`types.map` requires `to: \"int\" | \"bool\" | \"str\" | \"Str\" | \"char\"`",
             ));
             continue;
         };
         match DialectType::parse(&to_raw) {
             Some(dt) => {
-                out.insert(from, dt);
+                if dt.is_text_type() && !profile_kind.allows_text() {
+                    diags.push(schema_diag(
+                        "dialect.type-outside-profile",
+                        format!(
+                            "type target `{to_raw}` in `types.map` is outside profile `{}`",
+                            profile_kind.as_str()
+                        ),
+                    ));
+                } else {
+                    out.insert(from, dt);
+                }
             }
             None => diags.push(schema_diag(
                 "dialect.types-unknown-target",
-                format!("unknown target type `{to_raw}` in `types.map` (expected `int` or `bool`)"),
+                format!(
+                    "unknown target type `{to_raw}` in `types.map` (expected `int`, `bool`, `str`, `Str`, or `char`)"
+                ),
             )),
         }
     }
@@ -640,6 +804,8 @@ fn parse_binops_section(
 fn parse_rules_section(
     section: &AtomNode,
     grammar: &GrammarProgram,
+    profile_kind: DialectProfile,
+    record_rule: &mut Option<RecordMapping>,
     fn_rule: &mut Option<FnMapping>,
     param_list_rule: &mut Option<ParamListMapping>,
     block_rule: &mut Option<u32>,
@@ -647,12 +813,15 @@ fn parse_rules_section(
     assign_rule: &mut Option<AssignMapping>,
     if_rule: &mut Option<IfMapping>,
     while_rule: &mut Option<WhileMapping>,
+    for_in_rule: &mut Option<ForInMapping>,
     return_rule: &mut Option<ReturnMapping>,
     expr_stmt_rule: &mut Option<u32>,
     noop_rules: &mut HashSet<u32>,
     int_lit_tokens: &mut HashSet<u32>,
+    str_lit_tokens: &mut HashSet<u32>,
     bool_true_tokens: &mut HashSet<u32>,
     bool_false_tokens: &mut HashSet<u32>,
+    list_lit_rule: &mut Option<ListLitMapping>,
     unary_rules: &mut BTreeMap<u32, UnaryMapping>,
     call_or_var_rules: &mut BTreeMap<u32, CallOrVarMapping>,
     group: &mut Option<GroupMapping>,
@@ -666,6 +835,49 @@ fn parse_rules_section(
         let node = child.as_ref();
         *rule_clause_count += 1;
         match node.name.as_str() {
+            "record" => {
+                if !profile_kind.allows_records() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        format!(
+                            "`record(...)` clause is not allowed under profile `{}`",
+                            profile_kind.as_str()
+                        ),
+                    ));
+                    continue;
+                }
+                if record_rule.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.duplicate-rule-clause",
+                        "duplicate `record(...)` clause in `rules`",
+                    ));
+                    continue;
+                }
+                let rk = req_rule(node, "rule", "rules.record", grammar, diags);
+                let nf = req_field(node, "name", "rules.record", grammar, diags);
+                let fr = req_rule(node, "field-rule", "rules.record", grammar, diags);
+                let fn_f = req_field(node, "field-name", "rules.record", grammar, diags);
+                let ftr = req_rule(node, "field-type-rule", "rules.record", grammar, diags);
+                let ftf = req_field(node, "field-type-field", "rules.record", grammar, diags);
+                if let (
+                    Some(rule_kind),
+                    Some(name_field),
+                    Some(field_rule),
+                    Some(field_name),
+                    Some(field_type_rule),
+                    Some(field_type_field),
+                ) = (rk, nf, fr, fn_f, ftr, ftf)
+                {
+                    *record_rule = Some(RecordMapping {
+                        rule_kind,
+                        name_field,
+                        field_rule,
+                        field_name,
+                        field_type_rule,
+                        field_type_field,
+                    });
+                }
+            }
             "fn" => {
                 if fn_rule.is_some() {
                     diags.push(schema_diag(
@@ -979,21 +1191,33 @@ fn parse_rules_section(
                 let args_r = req_rule(node, "args-rule", "rules.call-or-var", grammar, diags);
                 let arg_sep_r =
                     opt_rule(node, "arg-sep-rule", "rules.call-or-var", grammar, diags);
+                let member_rule =
+                    opt_rule(node, "member-rule", "rules.call-or-var", grammar, diags);
+                let member_token =
+                    opt_token(node, "member-token", "rules.call-or-var", grammar, diags);
+                if member_rule.is_some() != member_token.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.call-or-var-member-pair",
+                        "`rules.call-or-var` must specify both `member-rule` and `member-token` together",
+                    ));
+                }
+                if (member_rule.is_some() || member_token.is_some())
+                    && !profile_kind.allows_text()
+                    && !profile_kind.allows_records()
+                {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        format!(
+                            "`member-rule` in `call-or-var` is not allowed under profile `{}`",
+                            profile_kind.as_str()
+                        ),
+                    ));
+                }
                 if let (Some(rule_kind), Some(ident_token), Some(call_rule), Some(args_rule)) =
                     (rk, ident_tok, call_r, args_r)
                 {
-                    let mut arg_punct_tokens =
-                        collect_direct_rule_tokens(grammar, (call_rule - RULE_KIND_BASE) as u32);
-                    arg_punct_tokens.extend(collect_direct_rule_tokens(
-                        grammar,
-                        (args_rule - RULE_KIND_BASE) as u32,
-                    ));
-                    if let Some(sep_r) = arg_sep_r {
-                        arg_punct_tokens.extend(collect_direct_rule_tokens(
-                            grammar,
-                            (sep_r - RULE_KIND_BASE) as u32,
-                        ));
-                    }
+                    let arg_punct_tokens =
+                        collect_list_tokens(grammar, call_rule, args_rule, arg_sep_r);
                     if call_or_var_rules
                         .insert(
                             rule_kind,
@@ -1003,6 +1227,8 @@ fn parse_rules_section(
                                 call_rule,
                                 args_rule,
                                 arg_sep_rule: arg_sep_r,
+                                member_rule,
+                                member_token,
                                 arg_punct_tokens,
                             },
                         )
@@ -1013,6 +1239,85 @@ fn parse_rules_section(
                             "duplicate `call-or-var(...)` mapping for the same rule",
                         ));
                     }
+                }
+            }
+            "str-lit" => {
+                if !profile_kind.allows_text() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        format!(
+                            "`str-lit(...)` clause is not allowed under profile `{}`",
+                            profile_kind.as_str()
+                        ),
+                    ));
+                    continue;
+                }
+                if let Some(tk) = req_token(node, "token", "rules.str-lit", grammar, diags) {
+                    str_lit_tokens.insert(tk);
+                }
+            }
+            "list-lit" => {
+                if !profile_kind.allows_collections() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        format!(
+                            "`list-lit(...)` clause is not allowed under profile `{}`",
+                            profile_kind.as_str()
+                        ),
+                    ));
+                    continue;
+                }
+                if list_lit_rule.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.duplicate-rule-clause",
+                        "duplicate `list-lit(...)` clause in `rules`",
+                    ));
+                    continue;
+                }
+                let rk = req_rule(node, "rule", "rules.list-lit", grammar, diags);
+                let items_r = req_rule(node, "items-rule", "rules.list-lit", grammar, diags);
+                let sep_r = opt_rule(node, "item-sep-rule", "rules.list-lit", grammar, diags);
+                if let (Some(rule_kind), Some(items_rule)) = (rk, items_r) {
+                    let punct_tokens = collect_list_tokens(grammar, rule_kind, items_rule, sep_r);
+                    *list_lit_rule = Some(ListLitMapping {
+                        rule_kind,
+                        items_rule,
+                        item_sep_rule: sep_r,
+                        punct_tokens,
+                    });
+                }
+            }
+            "for-in" => {
+                if !profile_kind.allows_collections() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        format!(
+                            "`for-in(...)` clause is not allowed under profile `{}`",
+                            profile_kind.as_str()
+                        ),
+                    ));
+                    continue;
+                }
+                if for_in_rule.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.duplicate-rule-clause",
+                        "duplicate `for-in(...)` clause in `rules`",
+                    ));
+                    continue;
+                }
+                let rk = req_rule(node, "rule", "rules.for-in", grammar, diags);
+                let vf = req_field(node, "var", "rules.for-in", grammar, diags);
+                let itf = req_field(node, "iter", "rules.for-in", grammar, diags);
+                let bf = req_field(node, "body", "rules.for-in", grammar, diags);
+                if let (Some(rule_kind), Some(var_field), Some(iter_field), Some(body_field)) =
+                    (rk, vf, itf, bf)
+                {
+                    *for_in_rule = Some(ForInMapping {
+                        rule_kind,
+                        var_field,
+                        iter_field,
+                        body_field,
+                    });
                 }
             }
             "group" => {
@@ -1038,6 +1343,20 @@ fn parse_rules_section(
             )),
         }
     }
+}
+
+fn collect_list_tokens(
+    grammar: &GrammarProgram,
+    outer_rule: u32,
+    items_rule: u32,
+    sep_rule: Option<u32>,
+) -> HashSet<u32> {
+    let mut tokens = collect_direct_rule_tokens(grammar, outer_rule - RULE_KIND_BASE);
+    tokens.extend(collect_direct_rule_tokens(grammar, items_rule - RULE_KIND_BASE));
+    if let Some(sr) = sep_rule {
+        tokens.extend(collect_direct_rule_tokens(grammar, sr - RULE_KIND_BASE));
+    }
+    tokens
 }
 
 fn collect_direct_rule_tokens(grammar: &GrammarProgram, rule_idx: u32) -> HashSet<u32> {

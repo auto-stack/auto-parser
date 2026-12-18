@@ -3,6 +3,10 @@ name = "auto-parser-dialect"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
 description = "Declarative CST -> ACE HIR dialect projection, AV execution, and A2R/A2C/ABC emission"
 
 [dependencies]
@@ -19,6 +23,5 @@ auto-val.workspace = true
 blake3.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
 tempfile.workspace = true
+

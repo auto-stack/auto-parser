@@ -1,11 +1,13 @@
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process;
 
 use auto_parser_core::{CoreError, Result};
 use auto_parser_dialect::{
-    check_dialect_files, emit_target, load_grammar_any, lower_to_hir, run_av, compile_dialect,
-    DialectDiagnostic, DialectError, EmitTarget, ExecLimits,
+    check_dialect_files, compile_dialect, emit_target, load_grammar_any, lower_to_hir, run_av,
+    run_dialect_test_path, run_differential_oracle, DialectDiagnostic, DialectError, EmitTarget,
+    ExecLimits,
 };
 use serde::Serialize;
 
@@ -50,9 +52,11 @@ pub fn cmd_dialect(args: &[String]) -> Result<()> {
         "hir" => cmd_dialect_hir(&args[1..]),
         "run" => cmd_dialect_run(&args[1..]),
         "emit" => cmd_dialect_emit(&args[1..]),
+        "diff" => cmd_dialect_diff(&args[1..]),
+        "test" => cmd_dialect_test(&args[1..]),
         other => {
             return Err(CoreError::InvalidInput(format!(
-                "unknown `dialect` subcommand `{other}` (expected `check`, `hir`, `run`, or `emit`)"
+                "unknown `dialect` subcommand `{other}` (expected `check`, `hir`, `run`, `emit`, `diff`, or `test`)"
             )))
         }
     };
@@ -447,6 +451,218 @@ fn cmd_dialect_emit(args: &[String]) -> std::result::Result<(), DialectError> {
     Ok(())
 }
 
+fn cmd_dialect_diff(args: &[String]) -> std::result::Result<(), DialectError> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut dialect_path: Option<PathBuf> = None;
+    let mut source_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut entry: Option<String> = None;
+    let mut module_path = String::from("dialect_main");
+    let mut require_c = false;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Run 3-backend differential oracle (AV VM vs rustc Rust vs native C11).\n\n\
+                     USAGE:\n    auto-parser dialect diff --grammar <g.at|.apg> --dialect <d.at> <source> [--entry <fn>] [--module <m>] [--profile <p>] [--require-c] [--json]"
+                );
+                return Ok(());
+            }
+            "--grammar" | "-g" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--dialect" | "-d" => {
+                i += 1;
+                dialect_path = Some(PathBuf::from(req_val(args, i, "--dialect")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(req_val(args, i, "--profile")?);
+            }
+            "--entry" => {
+                i += 1;
+                entry = Some(req_val(args, i, "--entry")?);
+            }
+            "--module" => {
+                i += 1;
+                module_path = req_val(args, i, "--module")?;
+            }
+            "--require-c" => require_c = true,
+            "--json" => json = true,
+            arg if arg.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{arg}` for `dialect diff`"
+                ))));
+            }
+            pos => {
+                if source_path.is_none() {
+                    source_path = Some(PathBuf::from(pos));
+                } else {
+                    return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `dialect diff`"
+                    ))));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let (grammar, dialect, source) =
+        load_inputs(grammar_path, dialect_path, source_path, profile.as_deref())?;
+    let report = run_differential_oracle(
+        &grammar,
+        &dialect,
+        &source,
+        &module_path,
+        entry.as_deref(),
+        require_c,
+    )?;
+
+    if json {
+        print_dialect_json(&report)?;
+    } else {
+        println!(
+            "diff: entry={} profile={} matched={}{}",
+            report.entry,
+            report.profile,
+            report.matched,
+            report
+                .mismatch_reason
+                .as_deref()
+                .map(|r| format!(" reason={r}"))
+                .unwrap_or_default()
+        );
+        println!("  av:   {}", format_backend_outcome(&report.av));
+        println!("  rust: {}", format_backend_outcome(&report.rust));
+        if let Some(c) = &report.c {
+            println!(
+                "  c({}): {}",
+                report.c_compiler.as_deref().unwrap_or("native"),
+                format_backend_outcome(c)
+            );
+        } else {
+            println!("  c:    skipped (no C11 compiler detected)");
+        }
+    }
+    if !report.matched {
+        let _ = std::io::stdout().flush();
+        process::exit(1);
+    }
+    Ok(())
+}
+
+fn format_backend_outcome(o: &auto_parser_dialect::BackendOutcome) -> String {
+    match o.status.as_str() {
+        "value" => format!("value={}", o.value_i32.unwrap_or_default()),
+        "trap" => format!("trap={}", o.trap.as_deref().unwrap_or("unknown")),
+        _ => format!("{} ({})", o.status, o.raw_output.trim()),
+    }
+}
+
+fn cmd_dialect_test(args: &[String]) -> std::result::Result<(), DialectError> {
+    let mut target_path: Option<PathBuf> = None;
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut dialect_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut run_diff = false;
+    let mut require_c = false;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Execute `.dtest` dialect corpus tests.\n\n\
+                     USAGE:\n    auto-parser dialect test <file.dtest|dir> --grammar <g.at|.apg> --dialect <d.at> [--profile <p>] [--diff] [--require-c] [--json]"
+                );
+                return Ok(());
+            }
+            "--grammar" | "-g" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--dialect" | "-d" => {
+                i += 1;
+                dialect_path = Some(PathBuf::from(req_val(args, i, "--dialect")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(req_val(args, i, "--profile")?);
+            }
+            "--diff" => run_diff = true,
+            "--require-c" => {
+                run_diff = true;
+                require_c = true;
+            }
+            "--json" => json = true,
+            arg if arg.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{arg}` for `dialect test`"
+                ))));
+            }
+            pos => {
+                if target_path.is_none() {
+                    target_path = Some(PathBuf::from(pos));
+                } else {
+                    return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                        "unexpected positional argument `{pos}` for `dialect test`"
+                    ))));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let tpath = target_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "missing required `<file.dtest|dir>` path".into(),
+        ))
+    })?;
+    let gpath = grammar_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "missing required `--grammar <g.at|.apg>`".into(),
+        ))
+    })?;
+    let dpath = dialect_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "missing required `--dialect <dialect.at>`".into(),
+        ))
+    })?;
+
+    let grammar = load_grammar_any(&gpath, profile.as_deref())?;
+    let dialect_src = fs::read_to_string(&dpath)
+        .map_err(|e| DialectError::io(dpath.display().to_string(), e))?;
+    let dialect = compile_dialect(&dialect_src, &grammar)?;
+
+    let summary = run_dialect_test_path(&tpath, &grammar, &dialect, run_diff, require_c)?;
+
+    if json {
+        print_dialect_json(&summary)?;
+    } else {
+        println!(
+            "dialect test: total={} passed={} failed={} diff_checked={}",
+            summary.total, summary.passed, summary.failed, summary.diff_checked
+        );
+        for case in &summary.cases {
+            let status = if case.passed { "PASS" } else { "FAIL" };
+            println!(
+                "  [{status}] {} :: {} -> {}",
+                case.file, case.title, case.detail
+            );
+        }
+    }
+    if summary.failed > 0 {
+        let _ = std::io::stdout().flush();
+        process::exit(1);
+    }
+    Ok(())
+}
+
 fn load_inputs(
     grammar_path: Option<PathBuf>,
     dialect_path: Option<PathBuf>,
@@ -506,6 +722,8 @@ fn print_dialect_help() {
              check    Validate `dialect.at` against a `.at` or `.apg` grammar\n    \
              hir      Lower dialect source through verified ACE HIR\n    \
              run      Lower and execute dialect source in the AV VM\n    \
-             emit     Emit verified Rust (`--target rust`), C11 (`--target c`), or `.abc` (`--target abc`)"
+             emit     Emit verified Rust (`--target rust`), C11 (`--target c`), or `.abc` (`--target abc`)\n    \
+             diff     Run 3-backend differential oracle (AV VM vs rustc Rust vs native C11)\n    \
+             test     Execute `.dtest` dialect corpus tests"
     );
 }

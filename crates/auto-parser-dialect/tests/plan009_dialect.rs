@@ -94,7 +94,7 @@ dialect(version: 1, grammar: "tsmini", profile: "scalar-i32") {
     ));
 
     let unsupported_profile = r#"
-dialect(version: 1, grammar: "pymini", profile: "collections") {
+dialect(version: 1, grammar: "pymini", profile: "async-effects") {
     rules { fn(rule: "def-stmt", name: "name", params: "params", body: "body") block(rule: "block") return(rule: "return-stmt") }
 }
 "#;

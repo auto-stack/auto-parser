@@ -1,0 +1,44 @@
+===
+tsmini factorial via recursion and if-else
+===
+function fact(n: number): number {
+    if (n <= 1) {
+        return 1;
+    } else {
+        return n * fact(n - 1);
+    }
+}
+
+function main(): number {
+    return fact(5);
+}
+---
+expect: value 120
+diff: true
+
+===
+tsmini mutable let and immutable const arithmetic
+===
+function main(): number {
+    const base: number = 10;
+    let total: number = base + 5;
+    total = total * 3;
+    return total;
+}
+---
+expect: value 45
+diff: true
+
+===
+tsmini division by zero traps consistently
+===
+function div_by(a: number, b: number): number {
+    return a / b;
+}
+
+function main(): number {
+    return div_by(100, 0);
+}
+---
+expect: trap DivByZero
+diff: true
