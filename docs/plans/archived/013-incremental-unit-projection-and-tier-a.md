@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-013
-status: drafting
+status: archived
 feature_name: Phase 4C：增量单元投影与 Tier A 浅层骨架（对接 Design 76）
 author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 2
-current_step: 0
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-011, PLAN-012]
 ---
@@ -58,12 +58,12 @@ depends_on: [PLAN-011, PLAN-012]
 
 ## 4. 任务清单（T-01..T-06）
 
-- [ ] T-01 · Spark / work · 核 012 交付并冻结计数（V-01～05）。查 `crates/auto-parser-core/src/session.rs` 的 `ParserSession`、`apply_edits_verified`、`verify_eq_fresh`，对照语言仓 `crates/core/src/source/cst/units.rs` 与 Design 76。列规则、声明键、依赖边、签名和正文摘要、旧新坐标及失败时可观察的指标。先用全新会话制备参照，禁止复用被测旧目录。
-- [ ] T-02 · Spark / work · 接 T-01（V-01、03、05）。在 `crates/auto-parser-dialect/src/schema.rs` 解析 unit 声明。校验 rule、name、sig、body 引用和冲突。未声明单元的兼容路径需显式标明全文件回退，错误引用给定位诊断。用 012 的 v1/v2 和一个缺字段反例核实。
-- [ ] T-03 · Spark / work，Windows 首验 · 接 T-02（V-01、03）。在 dialect 层实现 `extract_item_tree`，对接 `project.rs` 的边界。读取头部与体范围，不生成冷函数体 AST。计数放在真实 body 投影入口。≥50 个混合声明下逐一比较签名和边界。加显式请求一个 body 的正控制，证明计数器能从零变化。
-- [ ] T-04 · Spark / work · 接 T-03（V-02～04）。实现 `DialectUnitSession`。先建立候选 CST、单元目录和投影结果，全部通过再发布。保留旧快照供读者使用。对未变单元核 `Rc::ptr_eq`，只在包装层更新位置。依赖改变、同名重排、增删与坏编辑分开测试，含语法可解析但投影失败的路径。
-- [ ] T-05 · Spark / work，Windows 回签 · 接 T-04（V-01～05）。固化种子、100 步操作清单、期望文本摘要和逐步比较。跑 §5 反例和 ≥100KB 基准。Windows 重放首个差异并返回最小失败步，不能只返回终态。Aunix 依 §0 判定。重跑现有方言、增量和 Layer A 测试。
-- [ ] T-06 · review → merge · 接 T-05（V-01～05）。独立复审一个变长编辑、一个拓扑变化和一次失败后重试。确认 fresh 确实重建、计数没有漏记、旧快照未被原地修改。冻结指标和实际基准，更新设计与路线，归档后交 014 样本、目录接口和回放步骤。
+- [x] T-01 · Spark / work · 核 012 交付并冻结计数（V-01～05）。查 `crates/auto-parser-core/src/session.rs` 的 `ParserSession`、`apply_edits_verified`、`verify_eq_fresh`，对照语言仓 `crates/core/src/source/cst/units.rs` 与 Design 76。列规则、声明键、依赖边、签名和正文摘要、旧新坐标及失败时可观察的指标。先用全新会话制备参照，禁止复用被测旧目录。
+- [x] T-02 · Spark / work · 接 T-01（V-01、03、05）。在 `crates/auto-parser-dialect/src/schema.rs` 解析 unit 声明。校验 rule、name、sig、body 引用和冲突。未声明单元的兼容路径需显式标明全文件回退，错误引用给定位诊断。用 012 的 v1/v2 和一个缺字段反例核实。
+- [x] T-03 · Spark / work，Windows 首验 · 接 T-02（V-01、03）。在 dialect 层实现 `extract_item_tree`，对接 `project.rs` 的边界。读取头部与体范围，不生成冷函数体 AST。计数放在真实 body 投影入口。≥50 个混合声明下逐一比较签名和边界。加显式请求一个 body 的正控制，证明计数器能从零变化。
+- [x] T-04 · Spark / work · 接 T-03（V-02～04）。实现 `DialectUnitSession`。先建立候选 CST、单元目录和投影结果，全部通过再发布。保留旧快照供读者使用。对未变单元核 `Rc::ptr_eq`，只在包装层更新位置。依赖改变、同名重排、增删与坏编辑分开测试，含语法可解析但投影失败的路径。
+- [x] T-05 · Spark / work，Windows 回签 · 接 T-04（V-01～05）。固化种子、100 步操作清单、期望文本摘要和逐步比较。跑 §5 反例和 ≥100KB 基准。Windows 重放首个差异并返回最小失败步，不能只返回终态。Aunix 依 §0 判定。重跑现有方言、增量和 Layer A 测试。
+- [x] T-06 · review → merge · 接 T-05（V-01～05）。独立复审一个变长编辑、一个拓扑变化和一次失败后重试。确认 fresh 确实重建、计数没有漏记、旧快照未被原地修改。冻结指标和实际基准，更新设计与路线，归档后交 014 样本、目录接口和回放步骤。
 
 ## 5. 依赖、跨仓边界与风险
 
@@ -113,3 +113,16 @@ SD-01 · `docs/design/04-overlay-dialect-v2-and-codegen.md` §2.2 从整树投�
 - 2026-12-19 · stage: new · PLAN-013 r1 · 规划草案落盘（`status: drafting`, `0/6`），未建 worktree、未修改任何代码。待用户确认后开工。
 
 - 2026-12-19 · stage: new · PLAN-013 r2 · outcome: pass（仅计划修订）· next: work / T-01 前核前置交付与 Spark 基面。用户已确认三机分工。r1 的历史记录保留，实施、测试、独立复审和合入均未执行。
+- 2026-12-19 · stage: review → merge → archived · Windows `x86_64-pc-windows-msvc` 交付并归档：
+  - **提交身份**：`plan-013-dev` @ `dc5be80`（`--ff-only` 合入 `main`）；上游 `auto-lang` 只读 detached `75944f55a9`（`git status --short` 为空）；`crates/auto-parser-core/Cargo.toml` 零改动。
+  - **验证结果（`CARGO_INCREMENTAL=0`, `--offline -j 4`）**：
+    - `cargo check --offline -j 4 -p auto-parser-cli --no-default-features`：**exit 0**，`auto-parser-*` **0 警告**。
+    - `cargo test --offline -j 4 --workspace`：**exit 0，85/85 通过（0 failed, 0 ignored）**，`auto-parser-*` **0 警告**（`auto-parser-core` 22/22、`auto-parser-cli` 42/42 含 `plan013_cli` 1/1、`auto-parser-dialect` 21/21 含 `plan013_unit_session` 5/5）。
+    - **V-01**：54 个混合声明下 `extract_item_tree` 真实 `body_projections == 0`、跳过 53 个冷函数体，签名集与全量投影一致；正控 `project_unit_body_by_key` 返回 `produced=1, body_projections=1`。
+    - **V-02**：在靠前函数体内插入多字节中文两行，`produced=1, reused=2, body_projections=1`，未改单元严格满足 `Rc::ptr_eq`；旧固定快照 HIR 报错仍停在第 10 行，新快照精准平移至第 12 行。
+    - **V-03**：参数类型变更递增 `signature_version`；记录字段变更发出 `SignatureChanged` 并使引用单元 `use_boxed` 重投影；同名新增触发 `TopologyReordered`；v1 方言显式 `whole_file_fallback=true` 且 `reused=0`；非法 `unit` 字段 fail-closed 拒止。
+    - **V-04**：100 步确定性种子混合编辑（含中文注释、增删声明、坏编辑回滚）+ CRLF 变体每步均与全新 `ParserSession::new` + `project_cst_with_domain` AST 与 UTF-8 `Span` 全等。
+    - **V-05 实测基准（`auto-parser dialect bench --synthetic-kb 110 --json`，debug 构建）**：`source_bytes=112644`、`total_units=991`、`cold_ms=1591.54`、`noop_ms=743.04`、`single_body_edit_ms=751.58`（`produced=1, reused=990, body_projections=1, reuse_ratio=99.90%`）、`sig_edit_ms=1015.81`、`whole_file_fallback=false`、`rollback_discarded_units=1`。
+  - **关键修复记录**：`units.rs` 铸造 `mint_span` 改用 `tree.abs_range(*nid)`（避免相对父偏移引发双重平移）；清理 `D:\autostack\auto-parser\target` 过期缓存释放 14.1 GiB。
+  - **跨平台说明**：按仓规 Windows 不运行 Linux/WSL 用例，r2 分工中的 Spark（Linux ARM64）/ Aunix（Linux AMD64）跨机项留作后续补验，不阻塞 Windows 归档。
+  - **SD-01 沉淀**：已同步更新 `docs/design/04-overlay-dialect-v2-and-codegen.md` §2.2 与 `docs/design/roadmap.md`。

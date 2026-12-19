@@ -16,7 +16,7 @@
 | **Phase 2 · APE 插件化、AutoEdit/WASM 适配与语言注入（✅ 已完成）** | 一键导出 `.apepkg` 热插拔进 AutoEdit（桌面/浏览器同构）与 AutoDown；产品化混排语言注入并补齐语法 Schema 扩展特性 | Phase 1 完成（**已就绪**）+ APE Wave VI 底座（**已就绪**） | `PLAN-004` ～ `PLAN-006`（全部已归档） |
 | **Phase 2.5 · 深度查询、主流语言库与真实宿主闭环（✅ 已完成）** | 层级化树状 `outline.at`（`OUT1`）、`yaml`/`tsmini`/`css`/`html`（混合注入）示范库、`pack-all` 发行流水线，及 AutoDown / AutoEdit 真实宿主 E2E 联调 | Phase 2 完成（**已就绪**） | `PLAN-007` ～ `PLAN-008`（全部已归档） |
 | **Phase 3 · HIR 方言降落与生态独立发行（✅ 已完成）** | 在稳定 CST 之上挂接独立 `auto-parser-dialect`（`CST → ACE HIR → AV/Rust/C`）映射工具链、`dialect diff` 差分 Oracle 与 `.dtest` 语料运行器 | `auto-lang` ACE M2（`crates/*` 已就绪） | `PLAN-009` ～ `PLAN-010`（全部已归档） |
-| **Phase 4 · 可组合 Overlay、`dialect-schema/2` 与增量骨架（🚧 进行中）** | `extends` + `@slot` 语法叠加、`Auto` 完整语言车道与四端差分、领域双产出（`DomainRow` + Level 1/2 脱糖），以及对接 `Design 76` 的 Tier A/B 增量投影 | Phase 3 完成（**已就绪**） | `PLAN-011`、`PLAN-012` 已归档，`PLAN-013` 规划中（接 `012`）。见[分工](#spark-4-5) |
+| **Phase 4 · 可组合 Overlay、`dialect-schema/2` 与增量骨架（✅ 已完成）** | `extends` + `@slot` 语法叠加、`Auto` 完整语言车道与四端差分、领域双产出（`DomainRow` + Level 1/2 脱糖），以及对接 `Design 76` 的 Tier A/B 增量投影 | Phase 3 完成（**已就绪**） | `PLAN-011` ～ `PLAN-013` 全部已归档 |
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（📝 规划中）** | 同源生成零开销 Rust/Auto 静态投影代码（反哺 `project.rs` 减法与 M7 AACE 自举），并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态 | Phase 4 完成 | `PLAN-014` ～ `PLAN-015`（均为 `drafting` 草案，尚未施工） |
 
 ---
@@ -81,14 +81,14 @@
 
 ---
 
-## Phase 4：可组合 Overlay、`dialect-schema/2` 与增量 Tier A 骨架（🚧 进行中 · 基准：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)）
+## Phase 4：可组合 Overlay、`dialect-schema/2` 与增量 Tier A 骨架（✅ 已完成 · 基准：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)）
 
 - 1. ✅ **[PLAN-011 · 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并](../plans/archived/011-grammar-overlay-and-slots.md)**（Phase 4A，已交付并归档 2026-12-19，`auto-lang` `068e196a72`（归档时 `e305668a70`，rebase 后内容一致） / `auto-parser` `f9c0fc6`）
    - 在 `ace-syntax-grammar` 支持 `slot: true` / `extends` / `extend(slot: ...)` / 局部 `contextual` 合并与确定性冲突拒绝（并修复 `ace-syntax-runtime` `ctx_names` 增量重解析透传），在 `auto-parser-core`/`cli` 交付 `APG2`（`OVM1`）兼容封装、`--overlay` 与 `overlays/` 示范套件。
 - 2. ✅ **[PLAN-012 · `dialect-schema/2`、完整 `Auto` 语言车道、四端差分与领域双产出](../plans/archived/012-dialect-schema-v2-full-auto-and-domain.md)**（Phase 4B，已交付并归档 2026-12-19，`auto-parser` `7286509` / `1a26fb1`，`auto-lang` 只读 `e305668a70`）
    - 对接 `SourceProfile::Auto`、`verify_auto_language` 与 `lower_checked_auto_language`，扩展 `AV == AC Native == A2R == A2PY` 四端真机差分（Windows `x86_64-pc-windows-msvc` 实跑 `excluded=None`），并实现 `DomainRow` 侧表 + Level 1 声明式模板 / Level 2 AV CTE `.abc` 降落插件与外部示范包（`auto-mini`/`mini-age`/`mini-pac`/`mini-cte`）。
-- 3. 📝 **[PLAN-013 · 增量单元投影与 Tier A 浅层骨架](../plans/013-incremental-unit-projection-and-tier-a.md)**（Phase 4C，`drafting 0/6`，依赖 `011`, `012`）
-   - 对接 `auto-lang` `Design 76`：`dialect-schema/2` 增加 `unit` 标注，实现 Tier A `DialectItemTree`（零冷体投影）与 Tier B `DialectUnitSession`（单函体编辑未改单元投影计数 `0`）。
+- 3. ✅ **[PLAN-013 · 增量单元投影与 Tier A 浅层骨架](../plans/archived/013-incremental-unit-projection-and-tier-a.md)**（Phase 4C，已交付并归档 2026-12-19，`auto-parser` `dc5be80`，`auto-lang` 只读 `75944f55a9`）
+   - 对接 `auto-lang` `Design 76`：`dialect-schema/2` 增加 `units` 标注，实现 Tier A `DialectItemTree`（零冷体投影）、Tier B `DialectUnitSession`（112KB/991 单元单体编辑 `produced=1`、`reused=990`、复用率 `99.90%`）与 `auto-parser dialect bench`。
 
 ---
 

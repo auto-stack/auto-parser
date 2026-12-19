@@ -1,6 +1,6 @@
 # 04 · Phase 4–5：Grammar Overlay、`dialect-schema/2`、增量骨架、双模 AOT Codegen 与 APE 方言插件
 
-> **状态**：In Progress（`PLAN-011` / `PLAN-012` 已交付并归档；`PLAN-013` ～ `PLAN-015` 规划中） · **日期**：2026-12-19 · **适用范围**：`D:\autostack\auto-parser` Phase 4–5（`PLAN-011` ～ `PLAN-015`）
+> **状态**：In Progress（`PLAN-011` / `PLAN-012` / `PLAN-013` 已交付并归档；`PLAN-014` ～ `PLAN-015` 规划中） · **日期**：2026-12-19 · **适用范围**：`D:\autostack\auto-parser` Phase 4–5（`PLAN-011` ～ `PLAN-015`）
 > **前置基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · `PLAN-001` ～ `PLAN-010`（全部已归档）
 > **上游对齐**：`auto-lang` `v0.6-M2` 已签收（ACE crate 已毕业入 `crates/*`）；对接 [Design 39](../../../auto-lang/docs/design/39-ac-incremental-syntax-and-language-platform.md)、[Design 70 (APE)](../../../auto-lang/docs/design/70-auto-plugin-engine.md)、[Design 76 (按需流式管线)](../../../auto-lang/docs/design/76-ace-demand-driven-streaming-pipeline.md) 与 [v0.6 Roadmap M4/M5/M7](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13)
 
@@ -90,6 +90,11 @@ auto-parser-core (APG1/APG2 / Overlay Link / Query / APE Pack)
    - `dialect.at` 支持标注 `unit-decl`（顶层可增量投影单元）与 `signature-fields` / `body-field`；
    - **Tier A（`ItemTree` 骨架）**：仅扫描顶层声明头、导出签名、`contextual` 组件头与 `{...}` 切片边界，跳过所有冷函数体/handler 体投影；
    - **Tier B（单单元增量投影）**：复用 `ace-syntax-runtime` 块级 `Rc<CstBlock>` 与 `UnitCatalog` 身份模型；编辑单个函数体时，未改声明的投影调用计数严格为 **`0`**，全树结果与 fresh 投影严格等价（`Incremental == Fresh`）。
+   - **SD-01 落地摘要（`PLAN-013`，`dc5be80`）**：
+     - `dialect-schema/2` 新增 `units { unit(rule, kind, name, sig, body) }` 标注（`fn`/`record`/`enum`/`const`/`domain`）；缺失时显式标记 `whole_file_fallback = true` 且禁止伪造复用计数。
+     - Tier A `extract_item_tree` 仅抽取头部签名与 `body_span` 切片，`body_projections == 0`（显式 `project_unit_body_by_key` 正控 `== 1`）。
+     - Tier B `DialectUnitSession` 使用不可变 `Rc<SealedUnit>`（铸造绝对跨度 `mint_span` 取自 `tree.abs_range`，绝不原地 mutate）+ 包装层 `current_span`；`materialize_program` 克隆并按差值平移（复用 `domain.rs::map_item_spans`）。
+     - 事务回滚：`ParserSession::apply_edits_transactional` 在语法或投影失败时完整回滚 CST 与旧快照并记 `last_discarded_units`；签名/记录字段变更触发 `SignatureChanged` 并按标识符引用失效依赖单元；同名增删触发 `TopologyReordered`。
 
 ### 2.3 Layer C：同源双模 AOT Codegen（`PLAN-014`）
 
@@ -117,7 +122,7 @@ auto-parser-core (APG1/APG2 / Overlay Link / Query / APE Pack)
 | :---: | :--- | :---: | :--- | :---: | :--- |
 | 1 | [PLAN-011](../plans/archived/011-grammar-overlay-and-slots.md) | 4A | `PLAN-010` | **是** | `crates/syntax-runtime::program`、`crates/syntax-grammar` |
 | 2 | [PLAN-012](../plans/archived/012-dialect-schema-v2-full-auto-and-domain.md) | 4B | `PLAN-010`, `PLAN-011` | 否（只读消费；若需小接口扩展再建兄弟树） | `crates/core::source::{adapter,domain}`、`crates/core::verify`、`crates/lowering::hir_adapter`、`crates/av-core`、`crates/native`、`crates/a2x-python` |
-| 3 | [PLAN-013](../plans/013-incremental-unit-projection-and-tier-a.md) | 4C | `PLAN-011`, `PLAN-012` | 否（默认只读消费 `UnitCatalog`/CST 契约） | `crates/syntax-runtime::cst`、`crates/core::source::cst::units`、`Design 76` |
+| 3 | [PLAN-013](../plans/archived/013-incremental-unit-projection-and-tier-a.md) | 4C | `PLAN-011`, `PLAN-012` | 否（默认只读消费 `UnitCatalog`/CST 契约） | `crates/syntax-runtime::cst`、`crates/core::source::cst::units`、`Design 76` |
 | 4 | [PLAN-014](../plans/014-aot-dual-mode-codegen-rust-and-auto.md) | 5A | `PLAN-011`, `PLAN-012`, `PLAN-013` | **是**（试点替换 `project.rs` 子集） | `grammars/auto-source.at`、`crates/core/src/source/cst/project.rs` |
 | 5 | [PLAN-015](../plans/015-ape-compiler-dialect-plugin-and-cutover.md) | 5B | `PLAN-011`, `PLAN-012`, `PLAN-014` | **是** | `crates/auto-ape`、`crates/core::source::domain`、`auto-man` 宿主联调 |
 
