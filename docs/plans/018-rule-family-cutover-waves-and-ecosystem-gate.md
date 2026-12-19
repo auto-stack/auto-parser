@@ -6,7 +6,7 @@ author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 1
-current_step: 4
+current_step: 5
 total_steps: 6
 depends_on: [PLAN-016, PLAN-017]
 ---
@@ -38,7 +38,7 @@ depends_on: [PLAN-016, PLAN-017]
 - [x] T-02 · Wave 2：语句、表达式、模式匹配与字面量迁移 + 深嵌套压测 + `shadow-diff` 验绿
 - [x] T-03 · Wave 3：`diag-rules` 首诊断四元组迁移 + 全诊断快照对齐
 - [x] T-04 · Wave 4：`auto-config.at`、`auto-age.at`、`auto-ui-component.at` Overlay 拆分与 `codegen-bundle --check`
-- [ ] T-05 · 全生态验收门：`--features autoparser-frontend` 跑通 `auto-lang` 全量固定组 + AutoUI / AGE / AutoOS 真实程序
+- [x] T-05 · 全生态验收门：`--features autoparser-frontend` 跑通 `auto-lang` 全量固定组 + AutoUI / AGE / AutoOS 真实程序
 - [ ] T-06 · 切换默认 feature、退役手写 `project.rs`、独立复审并合入归档
 
 ## 4. 复审记录
@@ -110,3 +110,28 @@ depends_on: [PLAN-016, PLAN-017]
     - **Mode 1（default）**：`cargo t ace-syntax ace-source ace-semantics` → `ace-syntax` **180/180**、`ace-source` **1,445/1,445**、`ace-semantics` **308/308 PASS**（驱动 28.686s，prepare 1109.948s，`run-p9dllz3m/results.json`）。
     - **合入后 `master`**：`codegen-bundle --check` exit 0（6/6）；`cargo check --offline -j 4 -p ace-core --features autoparser-shadow-diff` exit 0（28.06s，28 历史警告，0 新增）。
   - **清理状态**：经 `wt-guard.ps1` 核验 clean 后移除 `.wt/lang-018-w4/auto-lang`、`plan-018-w4-dev` 及空目录 `.wt/lang-018-w4`。
+
+- 2026-12-20 · stage: t05-ecosystem-gate · PLAN-018 / T-05 · outcome: pass（Windows `x86_64-pc-windows-msvc`，Linux/WSL 腿按裁定排除）· next: T-06（默认切换、警告清理、受控回退 tag、独立复审与归档）：
+  - **门禁环境**：专属 worktree `.wt/lang-018-t05/auto-lang`（分支 `plan-018-t05-dev`，基于 `6de0a9ac6a`，仅本地临时开启 `default = ["autoparser-frontend"]`，不入 T-05 合入）；`RUSTC_WRAPPER=""`、`CARGO_INCREMENTAL="0"`、`CARGO_PROFILE_DEV_DEBUG="0"`、`CARGO_PROFILE_TEST_DEBUG="0"`（`codegen-bundle --check` 6/6 exit 0）。
+  - **Batches 1–4（`task-2798`，14m26s，2,096/2,096 PASS）**：
+    - `ace-syntax-runtime/grammar/core/artifacts`：**180/180 PASS**（3 skipped，5.661s）
+    - `ace-source-ast` + `ace-frontend-autoparser` + `ace-core`：**1,456/1,456 PASS**（1 skipped，31.417s）
+    - `ace-semantics-contract/semantics/semantics-store/source-query`：**308/308 PASS**（10 skipped，6.889s）
+    - `ace-lowering` + `ace-comptime-contract/core/comptime/source-cte`：**152/152 PASS**（19 skipped，17.841s）
+  - **真实生态端到端探针（`plan018-e2e-probe`，三档 `baseline` / `frontend` / `shadow` 7/7 逐行字节完全一致，0 shadow-diff 差异）**：
+    - `auto-os/auto-calc/pac.at`：`OK lines=13, total_lines=15, grammar_id=130f7519724d`
+    - `auto-os/auto-calc/vendor/stylekit/pac.at`：`OK lines=6, total_lines=6, grammar_id=130f7519724d`
+    - `auto-ui/auto-calc/app.at (component)`：`DIAG source.unsupported@1488..1491:\`use\` is not part of this source profile`（预期）
+    - `auto-ui/auto-calc/app.at (package)`：`OK items=339, exports=0, imports=9, grammar_id=93ad28e8d7cf`
+    - `auto-ui/auto-calc/prog_util.at (package)`：`OK items=21, exports=0, imports=0, grammar_id=93ad28e8d7cf`
+    - `age/g01-shapes/main.at`：`OK items=15, exports=0, imports=5, grammar_id=93ad28e8d7cf`
+    - `age/g01-shapes/shapes.at`：`OK items=4, exports=0, imports=0, grammar_id=93ad28e8d7cf`
+  - **剩余固定组与环境抖动隔离重放**（本批 **4,171/4,171**，合 Batches 1–4 共 **6,267/6,267 PASS**）：
+    - `ace-av`（`run-3kjuv39w`，prep 1686.142s，run 287.952s）：首次 **2,623/2,624 PASS**（35 skipped）；唯一失败 `httpclient_1184::plan1369_v05_http_unauthorized_no_request_and_recovery_av` 返回 `I32(1)`（高并发回环 HTTP 抖动），隔离重放 **PASS**（`run-w0jc8x2r`，12.538s）。
+    - `ace-a2x`（`run-vemz5zln/0`）：**714/714 PASS**（15 excluded，227.93s）。
+    - `ace-facade`（`run-vemz5zln/2`）：**248/248 PASS**（5 excluded，78.30s）。
+    - `ace-ape`（`run-vemz5zln/3`）：**53/53 PASS**（0 excluded，231.66s）。
+    - `ace-abi`（`run-vemz5zln/1`）：首次 **445/454 PASS**（8 skipped，156.43s）；9 项并发墙钟超时（8× `source_foreign::*` `Err(Deadline)` + 1× `stdlib_autodown_ffi_1293_exec` `ExecutionWall`），串行隔离重放 **9/9 PASS**（2m21s，`run-c2_h4_or`、`run-fiowr12u`、`run-feysvn_9`、`run-s9b68bat`、`run-em9kg_up`、`run-_j13x764`、`run-vxe_3iqn`、`run-cly0qk8g`、`run-7wgqqjjb`）。
+    - `auto-lang`（`run-d2mr8_44`，prep 135.386s，run 5.22s）：**78/78 PASS**（0 excluded）。
+  - **环境事件留痕**：首次 `ace-av`（`task-2901`）期间 `03:03:12` 发生外部目标目录清理（D 盘跳增 +40.8 GB，`owner.json` 与非 `.exe` deps 被删），重跑 `task-2934` 正常收口。探针目录 `plan-artifacts/plan-018/e2e_probe` 已单点清理（2.0 GiB，未触碰无关 `plan-artifacts/plan-018/auto-forge/`）。
+  - **清理状态**：还原 `crates/core/Cargo.toml`、`cargo clean`、`wt-guard.ps1` 核验 `clean` 后移除 `.wt/lang-018-t05/auto-lang`、`plan-018-t05-dev` 及空目录 `.wt/lang-018-t05`。
