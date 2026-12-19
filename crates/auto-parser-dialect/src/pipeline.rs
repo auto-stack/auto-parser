@@ -156,9 +156,36 @@ pub fn lower_to_hir_with_options(
     plugin_overrides: Option<&PluginOverrides>,
 ) -> Result<HirArtifact> {
     let session = ParserSession::new(grammar.clone(), source)?;
-    let (mut program, mut domain_rows, domain_tasks) =
+    let (program, domain_rows, domain_tasks) =
         project_cst_with_domain(&session, source, dialect)?;
 
+    lower_program_to_hir(
+        grammar,
+        dialect,
+        program,
+        domain_rows,
+        domain_tasks,
+        source,
+        module_path,
+        dialect_base_dir,
+        plugin_overrides,
+    )
+}
+
+/// Lower an already-projected AST (e.g. from `DialectUnitSession` or `UnitCatalogSnapshot`)
+/// through optional domain desugaring and the single `ace_core::verify` gate.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn lower_program_to_hir(
+    grammar: &GrammarProgram,
+    dialect: &DialectProgram,
+    mut program: Program,
+    mut domain_rows: Vec<DialectDomainRow>,
+    domain_tasks: Vec<crate::domain::DomainDesugarTask>,
+    source: &str,
+    module_path: &str,
+    dialect_base_dir: Option<&Path>,
+    plugin_overrides: Option<&PluginOverrides>,
+) -> Result<HirArtifact> {
     if let Some(ref dom) = dialect.domain {
         apply_domain_desugaring(
             &mut program,

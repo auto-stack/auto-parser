@@ -5,6 +5,7 @@ pub mod oracle;
 pub mod pipeline;
 pub mod project;
 pub mod schema;
+pub mod units;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -32,7 +33,15 @@ pub use crate::pipeline::{
     HirFnSummary,
 };
 pub use crate::project::{project_cst_to_ast, project_cst_with_domain};
-pub use crate::schema::{compile_dialect, DialectCheckSummary, DialectProfile, DialectProgram};
+pub use crate::schema::{
+    compile_dialect, DialectCheckSummary, DialectProfile, DialectProgram, DialectUnitKind,
+    UnitDeclSpec,
+};
+pub use crate::units::{
+    content_hash, extract_item_tree, project_unit_body_by_key, shift_domain_row_spans,
+    DialectItemTree, DialectUnitKey, DialectUnitSession, ItemTreeEntry, ProjectionMeter,
+    SealedUnit, UnitCatalogSnapshot, UnitChangeEvent, UnitEditOutcome, UnitEntry,
+};
 
 /// Load a `GrammarProgram` from either an Atom `.at` grammar file or a compiled `.apg` bundle.
 pub fn load_grammar_any(path: &Path, profile: Option<&str>) -> Result<GrammarProgram> {

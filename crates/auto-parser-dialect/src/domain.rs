@@ -767,117 +767,117 @@ fn extract_utf8_value(value: Value) -> std::result::Result<String, String> {
 /// Remap every AST `Span` inside a plugin-emitted `Program` onto `target`.
 pub fn remap_program_spans(program: &mut Program, target: Span) {
     for item in &mut program.items {
-        remap_item(item, target);
+        map_item_spans(item, &mut |sp| *sp = target);
     }
 }
 
-fn remap_item(item: &mut Item, s: Span) {
+pub(crate) fn map_item_spans(item: &mut Item, sp_fn: &mut impl FnMut(&mut Span)) {
     match item {
-        Item::Fn(f) => remap_fn(f, s),
+        Item::Fn(f) => remap_fn(f, sp_fn),
         Item::Type(t) => {
-            t.name.span = s;
-            t.span = s;
+            sp_fn(&mut t.name.span);
+            sp_fn(&mut t.span);
             for f in &mut t.fields {
-                f.name.span = s;
-                remap_type_ann(&mut f.ty, s);
-                f.span = s;
+                sp_fn(&mut f.name.span);
+                remap_type_ann(&mut f.ty, sp_fn);
+                sp_fn(&mut f.span);
             }
             for m in &mut t.methods {
-                remap_fn(m, s);
+                remap_fn(m, sp_fn);
             }
         }
-        Item::Enum(e) => remap_enum(e, s),
+        Item::Enum(e) => remap_enum(e, sp_fn),
         Item::Const(c) => {
-            c.name.span = s;
-            remap_type_ann(&mut c.ty, s);
-            remap_expr(&mut c.value, s);
-            c.span = s;
+            sp_fn(&mut c.name.span);
+            remap_type_ann(&mut c.ty, sp_fn);
+            remap_expr(&mut c.value, sp_fn);
+            sp_fn(&mut c.span);
         }
         Item::Store(st) => {
-            st.name.span = s;
-            remap_type_ann(&mut st.ty, s);
-            remap_expr(&mut st.value, s);
-            st.span = s;
+            sp_fn(&mut st.name.span);
+            remap_type_ann(&mut st.ty, sp_fn);
+            remap_expr(&mut st.value, sp_fn);
+            sp_fn(&mut st.span);
         }
         _ => {}
     }
 }
 
-fn remap_enum(e: &mut EnumItem, s: Span) {
-    e.name.span = s;
-    e.span = s;
+fn remap_enum(e: &mut EnumItem, sp_fn: &mut impl FnMut(&mut Span)) {
+    sp_fn(&mut e.name.span);
+    sp_fn(&mut e.span);
     for arm in &mut e.arms {
-        arm.name.span = s;
-        arm.span = s;
+        sp_fn(&mut arm.name.span);
+        sp_fn(&mut arm.span);
         if let Some(p) = &mut arm.payload {
-            remap_type_ann(p, s);
+            remap_type_ann(p, sp_fn);
         }
         for (fid, fty) in &mut arm.fields {
-            fid.span = s;
-            remap_type_ann(fty, s);
+            sp_fn(&mut fid.span);
+            remap_type_ann(fty, sp_fn);
         }
     }
     for m in &mut e.methods {
-        remap_fn(m, s);
+        remap_fn(m, sp_fn);
     }
 }
 
-fn remap_fn(f: &mut FnItem, s: Span) {
-    f.name.span = s;
-    f.span = s;
+fn remap_fn(f: &mut FnItem, sp_fn: &mut impl FnMut(&mut Span)) {
+    sp_fn(&mut f.name.span);
+    sp_fn(&mut f.span);
     for p in &mut f.params {
-        p.name.span = s;
-        p.span = s;
-        remap_type_ann(&mut p.ty, s);
+        sp_fn(&mut p.name.span);
+        sp_fn(&mut p.span);
+        remap_type_ann(&mut p.ty, sp_fn);
         if let Some(d) = &mut p.default {
-            remap_expr(d, s);
+            remap_expr(d, sp_fn);
         }
     }
-    remap_type_ann(&mut f.ret, s);
-    remap_block(&mut f.body, s);
+    remap_type_ann(&mut f.ret, sp_fn);
+    remap_block(&mut f.body, sp_fn);
 }
 
-fn remap_type_ann(ty: &mut TypeAnn, s: Span) {
-    ty.span = s;
+fn remap_type_ann(ty: &mut TypeAnn, sp_fn: &mut impl FnMut(&mut Span)) {
+    sp_fn(&mut ty.span);
     match &mut ty.kind {
         TypeRef::Builtin(_) | TypeRef::Inferred => {}
-        TypeRef::TyVar(id) | TypeRef::Record(id) => id.span = s,
+        TypeRef::TyVar(id) | TypeRef::Record(id) => sp_fn(&mut id.span),
         TypeRef::Optional(inner) | TypeRef::ResultBang(inner) | TypeRef::Stream(inner) => {
-            remap_type_ann(inner, s);
+            remap_type_ann(inner, sp_fn);
         }
         TypeRef::Generic { name, args } => {
-            name.span = s;
+            sp_fn(&mut name.span);
             for a in args {
-                remap_type_ann(a, s);
+                remap_type_ann(a, sp_fn);
             }
         }
-        TypeRef::FixedArr { elem, .. } => remap_type_ann(elem, s),
+        TypeRef::FixedArr { elem, .. } => remap_type_ann(elem, sp_fn),
         TypeRef::Tuple(items) => {
             for t in items {
-                remap_type_ann(t, s);
+                remap_type_ann(t, sp_fn);
             }
         }
         TypeRef::Function { params, result } => {
             for p in params {
-                remap_type_ann(p, s);
+                remap_type_ann(p, sp_fn);
             }
-            remap_type_ann(result, s);
+            remap_type_ann(result, sp_fn);
         }
     }
 }
 
-fn remap_block(b: &mut Block, s: Span) {
-    b.span = s;
+fn remap_block(b: &mut Block, sp_fn: &mut impl FnMut(&mut Span)) {
+    sp_fn(&mut b.span);
     for st in &mut b.stmts {
-        remap_stmt(st, s);
+        remap_stmt(st, sp_fn);
     }
 }
 
-fn remap_stmt(st: &mut Stmt, s: Span) {
+fn remap_stmt(st: &mut Stmt, sp_fn: &mut impl FnMut(&mut Span)) {
     match st {
         Stmt::ExprStmt { value, span } => {
-            *span = s;
-            remap_expr(value, s);
+            sp_fn(span);
+            remap_expr(value, sp_fn);
         }
         Stmt::Let {
             kw,
@@ -887,93 +887,93 @@ fn remap_stmt(st: &mut Stmt, s: Span) {
             span,
             ..
         } => {
-            *kw = s;
-            name.span = s;
-            *span = s;
+            sp_fn(kw);
+            sp_fn(&mut name.span);
+            sp_fn(span);
             if let Some(t) = ann {
-                remap_type_ann(t, s);
+                remap_type_ann(t, sp_fn);
             }
-            remap_expr(value, s);
+            remap_expr(value, sp_fn);
         }
         Stmt::VarUninit { kw, name, ann, span } => {
-            *kw = s;
-            name.span = s;
-            remap_type_ann(ann, s);
-            *span = s;
+            sp_fn(kw);
+            sp_fn(&mut name.span);
+            remap_type_ann(ann, sp_fn);
+            sp_fn(span);
         }
         Stmt::Assign { target, value, span } => {
-            target.base.span = s;
+            sp_fn(&mut target.base.span);
             for seg in &mut target.path {
-                seg.span = s;
+                sp_fn(&mut seg.span);
             }
-            remap_expr(value, s);
-            *span = s;
+            remap_expr(value, sp_fn);
+            sp_fn(span);
         }
         Stmt::IndexAssign(ia) => {
-            ia.base.span = s;
-            remap_expr(&mut ia.index, s);
-            remap_expr(&mut ia.value, s);
-            ia.span = s;
+            sp_fn(&mut ia.base.span);
+            remap_expr(&mut ia.index, sp_fn);
+            remap_expr(&mut ia.value, sp_fn);
+            sp_fn(&mut ia.span);
         }
         Stmt::PlaceAssign(pa) => {
-            pa.base.span = s;
+            sp_fn(&mut pa.base.span);
             for step in &mut pa.steps {
                 match step {
-                    ace_core::source::ast::PlaceStep::Field(id) => id.span = s,
-                    ace_core::source::ast::PlaceStep::Index(e) => remap_expr(e, s),
+                    ace_core::source::ast::PlaceStep::Field(id) => sp_fn(&mut id.span),
+                    ace_core::source::ast::PlaceStep::Index(e) => remap_expr(e, sp_fn),
                 }
             }
-            remap_expr(&mut pa.value, s);
-            pa.span = s;
+            remap_expr(&mut pa.value, sp_fn);
+            sp_fn(&mut pa.span);
         }
         Stmt::LetDestruct { names, value, span } => {
             for n in names {
-                n.span = s;
+                sp_fn(&mut n.span);
             }
-            remap_expr(value, s);
-            *span = s;
+            remap_expr(value, sp_fn);
+            sp_fn(span);
         }
         Stmt::Hold { name, bind, body, span } => {
-            name.span = s;
-            bind.span = s;
-            remap_block(body, s);
-            *span = s;
+            sp_fn(&mut name.span);
+            sp_fn(&mut bind.span);
+            remap_block(body, sp_fn);
+            sp_fn(span);
         }
         Stmt::Return { value, span } => {
-            remap_expr(value, s);
-            *span = s;
+            remap_expr(value, sp_fn);
+            sp_fn(span);
         }
         Stmt::If { cond, then, els, span } => {
-            remap_expr(cond, s);
-            remap_block(then, s);
+            remap_expr(cond, sp_fn);
+            remap_block(then, sp_fn);
             if let Some(e) = els {
-                remap_block(e, s);
+                remap_block(e, sp_fn);
             }
-            *span = s;
+            sp_fn(span);
         }
         Stmt::While { cond, body, span } => {
-            remap_expr(cond, s);
-            remap_block(body, s);
-            *span = s;
+            remap_expr(cond, sp_fn);
+            remap_block(body, sp_fn);
+            sp_fn(span);
         }
         Stmt::Loop { body, span } => {
-            remap_block(body, s);
-            *span = s;
+            remap_block(body, sp_fn);
+            sp_fn(span);
         }
-        Stmt::Break { span } | Stmt::Continue { span } => *span = s,
+        Stmt::Break { span } | Stmt::Continue { span } => sp_fn(span),
         Stmt::IsMatch { scrutinee, arms, span } => {
-            scrutinee.span = s;
-            *span = s;
+            sp_fn(&mut scrutinee.span);
+            sp_fn(span);
             for a in arms {
                 if let Some(q) = &mut a.qual {
-                    q.span = s;
+                    sp_fn(&mut q.span);
                 }
-                a.pattern.span = s;
+                sp_fn(&mut a.pattern.span);
                 if let Some(b) = &mut a.binding {
-                    b.span = s;
+                    sp_fn(&mut b.span);
                 }
-                remap_block(&mut a.body, s);
-                a.span = s;
+                remap_block(&mut a.body, sp_fn);
+                sp_fn(&mut a.span);
             }
         }
         Stmt::ForIn {
@@ -983,19 +983,19 @@ fn remap_stmt(st: &mut Stmt, s: Span) {
             body,
             span,
         } => {
-            var.span = s;
+            sp_fn(&mut var.span);
             if let Some(v) = value {
-                v.span = s;
+                sp_fn(&mut v.span);
             }
-            remap_expr(iter, s);
-            remap_block(body, s);
-            *span = s;
+            remap_expr(iter, sp_fn);
+            remap_block(body, sp_fn);
+            sp_fn(span);
         }
         Stmt::AggIsMatch { scrutinee, arms, span } => {
-            remap_expr(scrutinee, s);
-            *span = s;
+            remap_expr(scrutinee, sp_fn);
+            sp_fn(span);
             for a in arms {
-                remap_agg_arm(a, s);
+                remap_agg_arm(a, sp_fn);
             }
         }
         Stmt::Try {
@@ -1004,71 +1004,71 @@ fn remap_stmt(st: &mut Stmt, s: Span) {
             finally,
             span,
         } => {
-            remap_block(body, s);
+            remap_block(body, sp_fn);
             if let Some(c) = catch {
                 if let Some(b) = &mut c.bind {
-                    b.span = s;
+                    sp_fn(&mut b.span);
                 }
-                remap_block(&mut c.body, s);
-                c.span = s;
+                remap_block(&mut c.body, sp_fn);
+                sp_fn(&mut c.span);
             }
             if let Some(f) = finally {
-                remap_block(f, s);
+                remap_block(f, sp_fn);
             }
-            *span = s;
+            sp_fn(span);
         }
         Stmt::With { expr, bind, body, span } => {
-            remap_expr(expr, s);
+            remap_expr(expr, sp_fn);
             if let Some(b) = bind {
-                b.span = s;
+                sp_fn(&mut b.span);
             }
-            remap_block(body, s);
-            *span = s;
+            remap_block(body, sp_fn);
+            sp_fn(span);
         }
         Stmt::Yield { value, span } => {
-            remap_expr(value, s);
-            *span = s;
+            remap_expr(value, sp_fn);
+            sp_fn(span);
         }
-        Stmt::NestedFn { item } => remap_fn(item, s),
+        Stmt::NestedFn { item } => remap_fn(item, sp_fn),
         Stmt::HashIf { span, .. } | Stmt::HashFor { span, .. } | Stmt::HashIs { span, .. } => {
-            *span = s;
+            sp_fn(span);
         }
     }
 }
 
-fn remap_agg_arm(a: &mut AggMatchArm, s: Span) {
-    a.span = s;
+fn remap_agg_arm(a: &mut AggMatchArm, sp_fn: &mut impl FnMut(&mut Span)) {
+    sp_fn(&mut a.span);
     if let MatchPattern::Variant { qual, name, bindings } = &mut a.pat {
         if let Some(q) = qual {
-            q.span = s;
+            sp_fn(&mut q.span);
         }
-        name.span = s;
+        sp_fn(&mut name.span);
         for b in bindings {
-            b.span = s;
+            sp_fn(&mut b.span);
         }
     }
     if let Some(g) = &mut a.guard {
-        remap_expr(g, s);
+        remap_expr(g, sp_fn);
     }
     match &mut a.body {
-        AggArmBody::Block(b) => remap_block(b, s),
-        AggArmBody::Expr(e) => remap_expr(e, s),
+        AggArmBody::Block(b) => remap_block(b, sp_fn),
+        AggArmBody::Expr(e) => remap_expr(e, sp_fn),
     }
 }
 
-fn remap_arg(a: &mut Arg, s: Span) {
+fn remap_arg(a: &mut Arg, sp_fn: &mut impl FnMut(&mut Span)) {
     match a {
-        Arg::Pos(e) | Arg::MovePos(e) => remap_expr(e, s),
+        Arg::Pos(e) | Arg::MovePos(e) => remap_expr(e, sp_fn),
         Arg::Named { name, value, span } => {
-            name.span = s;
-            remap_expr(value, s);
-            *span = s;
+            sp_fn(&mut name.span);
+            remap_expr(value, sp_fn);
+            sp_fn(span);
         }
     }
 }
 
-fn remap_expr(e: &mut Expr, s: Span) {
-    e.span = s;
+fn remap_expr(e: &mut Expr, sp_fn: &mut impl FnMut(&mut Span)) {
+    sp_fn(&mut e.span);
     match &mut e.kind {
         ExprKind::IntLit(_)
         | ExprKind::NilLit
@@ -1078,55 +1078,55 @@ fn remap_expr(e: &mut Expr, s: Span) {
         | ExprKind::CharLit(_)
         | ExprKind::TypeWordArg(_) => {}
         ExprKind::Var(id) | ExprKind::ViewArg { name: id } | ExprKind::MutArg { name: id } => {
-            id.span = s;
+            sp_fn(&mut id.span);
         }
         ExprKind::TupleLit(es) | ExprKind::ArrayLit(es) => {
             for x in es {
-                remap_expr(x, s);
+                remap_expr(x, sp_fn);
             }
         }
         ExprKind::GridLit { cols, rows } => {
             for c in cols {
-                c.span = s;
+                sp_fn(&mut c.span);
             }
             for r in rows {
                 for x in r {
-                    remap_expr(x, s);
+                    remap_expr(x, sp_fn);
                 }
             }
         }
         ExprKind::ArrayConditionalElem { cond, value } => {
-            remap_expr(cond, s);
-            remap_expr(value, s);
+            remap_expr(cond, sp_fn);
+            remap_expr(value, sp_fn);
         }
         ExprKind::Index { base, index } => {
-            remap_expr(base, s);
-            remap_expr(index, s);
+            remap_expr(base, sp_fn);
+            remap_expr(index, sp_fn);
         }
         ExprKind::PySlice { base, bounds } => {
-            remap_expr(base, s);
+            remap_expr(base, sp_fn);
             for b in bounds.iter_mut().flatten() {
-                remap_expr(b, s);
+                remap_expr(b, sp_fn);
             }
         }
         ExprKind::ObjectLit { fields } => {
             for f in fields {
-                remap_expr(&mut f.value, s);
-                f.span = s;
+                remap_expr(&mut f.value, sp_fn);
+                sp_fn(&mut f.span);
             }
         }
         ExprKind::TextDisplay(x)
         | ExprKind::Await(x)
         | ExprKind::Go(x)
         | ExprKind::HashExpr { expr: x }
-        | ExprKind::Propagate { inner: x } => remap_expr(x, s),
+        | ExprKind::Propagate { inner: x } => remap_expr(x, sp_fn),
         ExprKind::UnwrapOr { inner, fallback } => {
-            remap_expr(inner, s);
-            remap_expr(fallback, s);
+            remap_expr(inner, sp_fn);
+            remap_expr(fallback, sp_fn);
         }
         ExprKind::Range { start, end, .. } => {
-            remap_expr(start, s);
-            remap_expr(end, s);
+            remap_expr(start, sp_fn);
+            remap_expr(end, sp_fn);
         }
         ExprKind::If {
             cond,
@@ -1135,63 +1135,63 @@ fn remap_expr(e: &mut Expr, s: Span) {
             els,
             span,
         } => {
-            remap_expr(cond, s);
-            remap_expr(then, s);
+            remap_expr(cond, sp_fn);
+            remap_expr(then, sp_fn);
             for (c, v) in else_chain {
-                remap_expr(c, s);
-                remap_expr(v, s);
+                remap_expr(c, sp_fn);
+                remap_expr(v, sp_fn);
             }
             if let Some(el) = els {
-                remap_expr(el, s);
+                remap_expr(el, sp_fn);
             }
-            *span = s;
+            sp_fn(span);
         }
         ExprKind::Method { recv, name, args }
         | ExprKind::MethodCall {
             recv, name, args, ..
         } => {
-            remap_expr(recv, s);
-            name.span = s;
+            remap_expr(recv, sp_fn);
+            sp_fn(&mut name.span);
             for a in args {
-                remap_arg(a, s);
+                remap_arg(a, sp_fn);
             }
         }
         ExprKind::Call { callee, args } | ExprKind::ConstCall { callee, args, .. } => {
-            callee.span = s;
+            sp_fn(&mut callee.span);
             for a in args {
-                remap_arg(a, s);
+                remap_arg(a, sp_fn);
             }
         }
         ExprKind::CallValue { callee, args } => {
-            remap_expr(callee, s);
+            remap_expr(callee, sp_fn);
             for a in args {
-                remap_arg(a, s);
+                remap_arg(a, sp_fn);
             }
         }
         ExprKind::Binary { lhs, rhs, .. } => {
-            remap_expr(lhs, s);
-            remap_expr(rhs, s);
+            remap_expr(lhs, sp_fn);
+            remap_expr(rhs, sp_fn);
         }
-        ExprKind::Unary { operand, .. } => remap_expr(operand, s),
+        ExprKind::Unary { operand, .. } => remap_expr(operand, sp_fn),
         ExprKind::CtorNamed { ty, args, fields } => {
-            ty.span = s;
+            sp_fn(&mut ty.span);
             for a in args {
-                remap_type_ann(a, s);
+                remap_type_ann(a, sp_fn);
             }
             for f in fields {
-                f.name.span = s;
-                remap_expr(&mut f.value, s);
-                f.span = s;
+                sp_fn(&mut f.name.span);
+                remap_expr(&mut f.value, sp_fn);
+                sp_fn(&mut f.span);
             }
         }
         ExprKind::Field { base, name } => {
-            remap_expr(base, s);
-            name.span = s;
+            remap_expr(base, sp_fn);
+            sp_fn(&mut name.span);
         }
         ExprKind::GenericType { name, args } => {
-            name.span = s;
+            sp_fn(&mut name.span);
             for a in args {
-                remap_type_ann(a, s);
+                remap_type_ann(a, sp_fn);
             }
         }
         ExprKind::Closure {
@@ -1201,23 +1201,34 @@ fn remap_expr(e: &mut Expr, s: Span) {
             ..
         } => {
             for p in params {
-                p.name.span = s;
-                remap_type_ann(&mut p.ty, s);
-                p.span = s;
+                sp_fn(&mut p.name.span);
+                remap_type_ann(&mut p.ty, sp_fn);
+                sp_fn(&mut p.span);
             }
             if let Some(r) = result {
-                remap_type_ann(r, s);
+                remap_type_ann(r, sp_fn);
             }
             match body.as_mut() {
-                ClosureBody::Expr(ex) => remap_expr(ex, s),
-                ClosureBody::Block(b) => remap_block(b, s),
+                ClosureBody::Expr(ex) => remap_expr(ex, sp_fn),
+                ClosureBody::Block(b) => remap_block(b, sp_fn),
             }
         }
         ExprKind::IsExpr { scrutinee, arms } => {
-            remap_expr(scrutinee, s);
+            remap_expr(scrutinee, sp_fn);
             for a in arms {
-                remap_agg_arm(a, s);
+                remap_agg_arm(a, sp_fn);
             }
         }
     }
+}
+
+/// Shift every AST `Span` inside `item` by signed byte `delta` (saturating at 0).
+pub(crate) fn shift_item_spans(item: &mut Item, delta: i64) {
+    if delta == 0 {
+        return;
+    }
+    map_item_spans(item, &mut |sp| {
+        sp.start = ((sp.start as i64 + delta).max(0)) as usize;
+        sp.end = ((sp.end as i64 + delta).max(0)) as usize;
+    });
 }

@@ -227,6 +227,30 @@ impl ParserSession {
         Ok(stats)
     }
 
+    /// Applies edits inside a transaction: if `validate` returns `Err`, both `snapshot` and
+    /// `output` are rolled back to their exact pre-edit state before returning the error.
+    pub fn apply_edits_transactional<F, T, E>(
+        &mut self,
+        edits: &[TextEditSpec],
+        validate: F,
+    ) -> std::result::Result<(IncrementalStats, T), E>
+    where
+        F: FnOnce(&ParserSession, &IncrementalStats) -> std::result::Result<T, E>,
+        E: From<CoreError>,
+    {
+        let prev_snapshot = self.snapshot.clone();
+        let prev_output = self.output.clone();
+        let stats = self.apply_edits(edits).map_err(E::from)?;
+        match validate(self, &stats) {
+            Ok(val) => Ok((stats, val)),
+            Err(err) => {
+                self.snapshot = prev_snapshot;
+                self.output = prev_output;
+                Err(err)
+            }
+        }
+    }
+
     /// Re-parses the current snapshot from scratch and asserts identical canonical CST structure.
     pub fn verify_eq_fresh(&self) -> Result<()> {
         let fresh = parse_with_program_ctx(&self.program, &self.scanner, &self.snapshot, &self.budget)?;

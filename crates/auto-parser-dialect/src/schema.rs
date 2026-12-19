@@ -497,6 +497,54 @@ pub struct GroupMapping {
     pub close_token: u32,
 }
 
+/// Kind of top-level incremental unit declaration (`dialect-schema/2` `units` section).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DialectUnitKind {
+    Fn,
+    Record,
+    Enum,
+    Const,
+    Domain,
+}
+
+impl DialectUnitKind {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "fn" => Some(Self::Fn),
+            "record" | "type" => Some(Self::Record),
+            "enum" => Some(Self::Enum),
+            "const" => Some(Self::Const),
+            "domain" => Some(Self::Domain),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Fn => "fn",
+            Self::Record => "record",
+            Self::Enum => "enum",
+            Self::Const => "const",
+            Self::Domain => "domain",
+        }
+    }
+}
+
+/// Incremental unit boundary specification declared under `units { unit(...) }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitDeclSpec {
+    pub rule_kind: u32,
+    pub kind: DialectUnitKind,
+    pub name_field: u32,
+    pub sig_fields: Vec<u32>,
+    pub body_field: Option<u32>,
+}
+
+fn is_zero(v: &usize) -> bool {
+    *v == 0
+}
+
 /// Summary returned by `auto-parser dialect check`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DialectCheckSummary {
@@ -513,6 +561,8 @@ pub struct DialectCheckSummary {
     pub rule_count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub domain_id: Option<String>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unit_count: usize,
 }
 
 /// Compiled, fail-closed `dialect-schema/1` or `dialect-schema/2` program bound to a `GrammarProgram`.
@@ -560,6 +610,7 @@ pub struct DialectProgram {
     pub call_or_var_rules: BTreeMap<u32, CallOrVarMapping>,
     pub group: Option<GroupMapping>,
     pub domain: Option<DomainMapping>,
+    pub units: Vec<UnitDeclSpec>,
     pub rule_clause_count: usize,
 }
 
@@ -578,6 +629,7 @@ impl DialectProgram {
             binop_count: self.binops.len(),
             rule_count: self.rule_clause_count,
             domain_id: self.domain.as_ref().map(|d| d.id.clone()),
+            unit_count: self.units.len(),
         }
     }
 }
@@ -777,6 +829,7 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
     let mut call_or_var_rules = BTreeMap::new();
     let mut group: Option<GroupMapping> = None;
     let mut domain: Option<DomainMapping> = None;
+    let mut units: Vec<UnitDeclSpec> = Vec::new();
     let mut rule_clause_count = 0usize;
 
     for (_k, kid) in root.kids_iter() {
@@ -805,6 +858,16 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
                     ));
                 } else {
                     domain = parse_domain_section(section, grammar, &mut diags);
+                }
+            }
+            "units" => {
+                if version < 2 {
+                    diags.push(schema_diag(
+                        "dialect.requires-v2",
+                        "`units` section requires `dialect(version: 2, ...)`",
+                    ));
+                } else {
+                    parse_units_section(section, grammar, &mut units, &mut diags);
                 }
             }
             "rules" => parse_rules_section(
@@ -939,6 +1002,7 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         call_or_var_rules,
         group,
         domain,
+        units,
         rule_clause_count,
     })
 }
@@ -2216,6 +2280,82 @@ fn prop_int(node: &AtomNode, key: &str) -> Option<i64> {
         Value::Int(i) => Some(i as i64),
         Value::Uint(u) => Some(u as i64),
         _ => None,
+    }
+}
+
+fn parse_units_section(
+    section: &AtomNode,
+    grammar: &GrammarProgram,
+    out: &mut Vec<UnitDeclSpec>,
+    diags: &mut Vec<DialectDiagnostic>,
+) {
+    let mut seen_rules: HashSet<u32> = out.iter().map(|u| u.rule_kind).collect();
+    for (_k, kid) in section.kids_iter() {
+        let Kid::Node(node_box) = kid else {
+            continue;
+        };
+        let node = node_box.as_ref();
+        if node.name.as_str() != "unit" {
+            diags.push(schema_diag(
+                "dialect.units-unknown-entry",
+                format!("unknown entry `{}` in `units` section (expected `unit`)", node.name),
+            ));
+            continue;
+        }
+        let rk = req_rule(node, "rule", "units.unit", grammar, diags);
+        let kind_raw = prop_str(node, "kind").unwrap_or_default();
+        let kind = match DialectUnitKind::parse(&kind_raw) {
+            Some(k) => Some(k),
+            None => {
+                diags.push(schema_diag(
+                    "dialect.units-unknown-kind",
+                    format!(
+                        "unknown unit kind `{kind_raw}` in `units.unit` (expected fn|record|enum|const|domain)"
+                    ),
+                ));
+                None
+            }
+        };
+        let name_field = req_field(node, "name", "units.unit", grammar, diags);
+        let mut sig_fields = Vec::new();
+        for s in prop_str_list(node, "sig") {
+            if let Some(fid) = resolve_field(grammar, &s, "units.unit.sig", diags) {
+                sig_fields.push(fid);
+            }
+        }
+        let body_field = opt_field(node, "body", "units.unit", grammar, diags);
+        if let Some(rule_kind) = rk {
+            if !seen_rules.insert(rule_kind) {
+                diags.push(schema_diag(
+                    "dialect.duplicate-unit-rule",
+                    format!("duplicate `unit` declaration for rule `{}`", prop_str(node, "rule").unwrap_or_default()),
+                ));
+                continue;
+            }
+            if let (Some(kind), Some(name_field)) = (kind, name_field) {
+                out.push(UnitDeclSpec {
+                    rule_kind,
+                    kind,
+                    name_field,
+                    sig_fields,
+                    body_field,
+                });
+            }
+        }
+    }
+}
+
+fn prop_str_list(node: &AtomNode, key: &str) -> Vec<String> {
+    match node.get_prop(key) {
+        Value::Array(items) => items
+            .iter()
+            .filter_map(|v| match v {
+                Value::Str(s) => Some(s.to_string()),
+                _ => None,
+            })
+            .collect(),
+        Value::Str(s) => vec![s.to_string()],
+        _ => Vec::new(),
     }
 }
 

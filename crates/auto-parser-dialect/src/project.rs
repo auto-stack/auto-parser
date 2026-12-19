@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
 
 use ace_core::atom_text::Span;
@@ -98,6 +99,8 @@ pub fn project_cst_with_domain(
         index: &index,
         dialect,
         declared_records: HashSet::new(),
+        body_projections: Cell::new(0),
+        body_depth: Cell::new(0),
     };
 
     if let Some(rm) = &dialect.record_rule {
@@ -220,6 +223,365 @@ struct Projector<'a> {
     index: &'a LineIndex,
     dialect: &'a DialectProgram,
     declared_records: HashSet<String>,
+    body_projections: Cell<usize>,
+    body_depth: Cell<usize>,
+}
+
+/// Fail-closed CST syntax gate shared by full projection, Tier A ItemTree, and Tier B UnitSession.
+pub(crate) fn check_cst_syntax_ok(session: &ParserSession) -> Result<()> {
+    let tree = &session.output().tree;
+    let snap = session.snapshot();
+    if !session.output().lex_diags.is_empty() || !tree.diags.is_empty() || tree.has_error_nodes() {
+        let index = LineIndex::build(snap);
+        let mut diags = Vec::new();
+        for ld in &session.output().lex_diags {
+            diags.push(DialectDiagnostic::spanned(
+                "dialect.syntax-lex",
+                "syntax",
+                ld.message.clone(),
+                snap,
+                &index,
+                ld.start,
+                ld.end,
+            ));
+        }
+        for sd in &tree.diags {
+            diags.push(DialectDiagnostic::spanned(
+                "dialect.syntax-parse",
+                "syntax",
+                sd.message.clone(),
+                snap,
+                &index,
+                sd.start,
+                sd.end,
+            ));
+        }
+        if diags.is_empty() {
+            diags.push(DialectDiagnostic::unspanned(
+                "dialect.syntax-error-node",
+                "syntax",
+                "CST contains recovered ERROR/MISSING nodes",
+            ));
+        }
+        return Err(DialectError::Syntax(diags));
+    }
+    Ok(())
+}
+
+/// Tier A shallow signature extracted from a single top-level CST node without projecting any body.
+pub(crate) struct RawUnitSignature {
+    pub name: String,
+    pub span: Span,
+    pub body_span: Option<Span>,
+    pub params: Vec<String>,
+    pub ret_type: Option<String>,
+    pub fields: Vec<String>,
+    pub arms: Vec<String>,
+    pub referenced_names: Vec<String>,
+}
+
+/// Extract the top-level non-trivia, non-error CST nodes in source order.
+pub(crate) fn top_level_nodes<'a>(
+    session: &'a ParserSession,
+    dialect: &DialectProgram,
+) -> Vec<u32> {
+    let tree = &session.output().tree;
+    let mut out = Vec::new();
+    for raw_child in tree.children(tree.root) {
+        let nd = tree.node(raw_child);
+        if nd.flags & (FLAG_TRIVIA | FLAG_ERROR | FLAG_MISSING) != 0 {
+            continue;
+        }
+        let mut cur = raw_child;
+        while dialect.unwrap_rules.contains(&tree.kind(cur)) {
+            let Some(next) = tree
+                .children(cur)
+                .into_iter()
+                .find(|&c| tree.node(c).flags & FLAG_TRIVIA == 0)
+            else {
+                break;
+            };
+            cur = next;
+        }
+        let kind = tree.kind(cur);
+        if (TOKEN_KIND_BASE..RULE_KIND_BASE).contains(&kind)
+            && dialect.top_skip_tokens.contains(&kind)
+        {
+            continue;
+        }
+        out.push(cur);
+    }
+    out
+}
+
+/// Collect declared record/enum type names across top-level nodes without projecting any body.
+pub(crate) fn collect_declared_records(
+    session: &ParserSession,
+    source: &str,
+    dialect: &DialectProgram,
+    top_nodes: &[u32],
+) -> HashSet<String> {
+    let index = LineIndex::build(session.snapshot());
+    let ctx = Projector {
+        grammar: session.program(),
+        tree: &session.output().tree,
+        snap: session.snapshot(),
+        source,
+        index: &index,
+        dialect,
+        declared_records: HashSet::new(),
+        body_projections: Cell::new(0),
+        body_depth: Cell::new(0),
+    };
+    let mut out = HashSet::new();
+    if let Some(rm) = &dialect.record_rule {
+        for &child in top_nodes {
+            if ctx.tree.kind(child) == rm.rule_kind {
+                if let Ok(name) = ctx.find_ident_in_field(child, rm.name_field, "record.name") {
+                    out.insert(name.name);
+                }
+            }
+        }
+    }
+    if let Some(em) = &dialect.enum_rule {
+        for &child in top_nodes {
+            if ctx.tree.kind(child) == em.rule_kind {
+                if let Ok(name) = ctx.find_ident_in_field(child, em.name_field, "enum.name") {
+                    out.insert(name.name);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Extract Tier A shallow signature for a single top-level CST node (ZERO `project_block` calls).
+pub(crate) fn extract_top_unit_signature(
+    session: &ParserSession,
+    source: &str,
+    dialect: &DialectProgram,
+    node_id: u32,
+    spec: &crate::schema::UnitDeclSpec,
+) -> std::result::Result<(RawUnitSignature, usize), DialectDiagnostic> {
+    let index = LineIndex::build(session.snapshot());
+    let ctx = Projector {
+        grammar: session.program(),
+        tree: &session.output().tree,
+        snap: session.snapshot(),
+        source,
+        index: &index,
+        dialect,
+        declared_records: HashSet::new(),
+        body_projections: Cell::new(0),
+        body_depth: Cell::new(0),
+    };
+    let span = ctx.node_span(node_id);
+    let name = ctx
+        .find_ident_in_field(node_id, spec.name_field, "unit.name")?
+        .name;
+    let body_span = spec
+        .body_field
+        .and_then(|bf| ctx.field_child(node_id, bf))
+        .map(|bn| ctx.node_span(bn));
+
+    let mut params = Vec::new();
+    let mut ret_type = None;
+    let mut fields = Vec::new();
+    let mut arms = Vec::new();
+
+    match spec.kind {
+        crate::schema::DialectUnitKind::Fn => {
+            if let Some(fm) = &dialect.fn_rule {
+                if let Some(pn) = ctx.field_child(node_id, fm.params_field) {
+                    for p in ctx.project_params(pn)? {
+                        params.push(format!("{}: {}", p.name.name, format_type_ann(&p.ty)));
+                    }
+                }
+                if let Some(rt) = ctx.extract_type_ann_child(node_id, fm.ret_type_rule, fm.ret_type_field)? {
+                    ret_type = Some(format_type_ann(&rt));
+                }
+            }
+        }
+        crate::schema::DialectUnitKind::Record => {
+            if let Some(rm) = &dialect.record_rule {
+                for raw in ctx.non_trivia_children(node_id) {
+                    let ch = ctx.unwrap_transparent(raw);
+                    if ctx.tree.kind(ch) == rm.rule_kind {
+                        continue;
+                    }
+                    if ctx.tree.kind(ch) == rm.field_rule {
+                        if let Ok(fnm) = ctx.find_ident_in_field(ch, rm.field_name, "record.field") {
+                            let ty_s = ctx
+                                .extract_type_ann_child(ch, Some(rm.field_type_rule), Some(rm.field_type_field))
+                                .ok()
+                                .flatten()
+                                .map(|t| format_type_ann(&t))
+                                .unwrap_or_default();
+                            fields.push(format!("{}: {}", fnm.name, ty_s));
+                        }
+                    }
+                }
+            }
+        }
+        crate::schema::DialectUnitKind::Enum => {
+            if let Some(em) = &dialect.enum_rule {
+                for raw in ctx.non_trivia_children(node_id) {
+                    let ch = ctx.unwrap_transparent(raw);
+                    if ctx.tree.kind(ch) == em.arm_rule {
+                        if let Ok(an) = ctx.find_ident_in_field(ch, em.arm_name_field, "enum.arm") {
+                            arms.push(an.name);
+                        }
+                    }
+                }
+            }
+        }
+        crate::schema::DialectUnitKind::Const => {
+            if let Some(cm) = &dialect.const_rule {
+                if let Some(ct) = ctx.extract_type_ann_child(node_id, cm.type_rule, cm.type_field)? {
+                    ret_type = Some(format_type_ann(&ct));
+                }
+            }
+        }
+        crate::schema::DialectUnitKind::Domain => {}
+    }
+
+    // Lightweight lexical scan of type/record identifier mentions in this unit's slice (no body projection).
+    let raw_slice = source
+        .get(span.start..span.end)
+        .unwrap_or("");
+    let referenced_names = collect_ident_tokens(raw_slice);
+
+    let bp = ctx.body_projections.get();
+    Ok((
+        RawUnitSignature {
+            name,
+            span,
+            body_span,
+            params,
+            ret_type,
+            fields,
+            arms,
+            referenced_names,
+        },
+        bp,
+    ))
+}
+
+/// Project a single top-level CST node with precomputed `declared_records`, returning its body projection count.
+pub(crate) fn project_single_top_node(
+    session: &ParserSession,
+    source: &str,
+    dialect: &DialectProgram,
+    declared_records: &HashSet<String>,
+    node_id: u32,
+    domain_row_index: usize,
+) -> std::result::Result<(Option<Item>, Option<DialectDomainRow>, Option<DomainDesugarTask>, usize), DialectDiagnostic> {
+    let index = LineIndex::build(session.snapshot());
+    let ctx = Projector {
+        grammar: session.program(),
+        tree: &session.output().tree,
+        snap: session.snapshot(),
+        source,
+        index: &index,
+        dialect,
+        declared_records: declared_records.clone(),
+        body_projections: Cell::new(0),
+        body_depth: Cell::new(0),
+    };
+    let kind = ctx.tree.kind(node_id);
+    let result = if dialect.fn_rule.as_ref().is_some_and(|fm| fm.rule_kind == kind) {
+        (Some(Item::Fn(ctx.project_fn(node_id)?)), None, None)
+    } else if dialect.record_rule.as_ref().is_some_and(|rm| rm.rule_kind == kind) {
+        let rm = dialect.record_rule.as_ref().unwrap();
+        (Some(Item::Type(ctx.project_record(node_id, rm)?)), None, None)
+    } else if dialect.enum_rule.as_ref().is_some_and(|em| em.rule_kind == kind) {
+        let em = dialect.enum_rule.as_ref().unwrap();
+        (Some(Item::Enum(ctx.project_enum(node_id, em)?)), None, None)
+    } else if dialect.const_rule.as_ref().is_some_and(|cm| cm.rule_kind == kind) {
+        let cm = dialect.const_rule.as_ref().unwrap();
+        (Some(Item::Const(ctx.project_const(node_id, cm)?)), None, None)
+    } else if let Some(dom) = &dialect.domain {
+        if let Some(row_spec) = dom.rows.iter().find(|r| r.rule_kind == kind) {
+            let (row, task) = ctx.extract_domain_row(
+                node_id,
+                row_spec,
+                &dom.rows,
+                &dom.desugars,
+                domain_row_index,
+            )?;
+            (None, Some(row), task)
+        } else {
+            return Err(ctx.diag_node(
+                "dialect.unsupported-top-level",
+                node_id,
+                format!(
+                    "top-level construct `{}` is not mapped in `{}` profile",
+                    ctx.kind_name(kind),
+                    dialect.profile_kind.as_str()
+                ),
+            ));
+        }
+    } else {
+        return Err(ctx.diag_node(
+            "dialect.unsupported-top-level",
+            node_id,
+            format!(
+                "top-level construct `{}` is not mapped in `{}` profile",
+                ctx.kind_name(kind),
+                dialect.profile_kind.as_str()
+            ),
+        ));
+    };
+    Ok((result.0, result.1, result.2, ctx.body_projections.get()))
+}
+
+fn format_type_ann(ann: &TypeAnn) -> String {
+    match &ann.kind {
+        TypeRef::Builtin(w) => format!("{w:?}"),
+        TypeRef::Record(id) => id.name.clone(),
+        TypeRef::TyVar(id) => id.name.clone(),
+        TypeRef::Optional(inner) => format!("?{}", format_type_ann(inner)),
+        TypeRef::ResultBang(inner) => format!("!{}", format_type_ann(inner)),
+        TypeRef::Stream(inner) => format!("stream {}", format_type_ann(inner)),
+        TypeRef::FixedArr { elem, len } => format!("[{len}]{}", format_type_ann(elem)),
+        TypeRef::Tuple(args) => {
+            let inner: Vec<String> = args.iter().map(format_type_ann).collect();
+            format!("({})", inner.join(", "))
+        }
+        TypeRef::Generic { name, args } => {
+            let inner: Vec<String> = args.iter().map(format_type_ann).collect();
+            format!("{}<{}>", name.name, inner.join(", "))
+        }
+        TypeRef::Function { params, result } => {
+            let ps: Vec<String> = params.iter().map(format_type_ann).collect();
+            format!("fn({}) -> {}", ps.join(", "), format_type_ann(result))
+        }
+        TypeRef::Inferred => "_".to_string(),
+    }
+}
+
+fn collect_ident_tokens(src: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    let bytes = src.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let word = &src[start..i];
+            if seen.insert(word.to_string()) {
+                out.push(word.to_string());
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
 }
 
 impl<'a> Projector<'a> {
@@ -767,6 +1129,21 @@ impl<'a> Projector<'a> {
     }
 
     fn project_block(
+        &self,
+        block_nid: u32,
+        scopes: &mut Vec<HashSet<String>>,
+    ) -> std::result::Result<Block, DialectDiagnostic> {
+        let depth = self.body_depth.get();
+        if depth == 0 {
+            self.body_projections.set(self.body_projections.get() + 1);
+        }
+        self.body_depth.set(depth + 1);
+        let res = self.project_block_inner(block_nid, scopes);
+        self.body_depth.set(depth);
+        res
+    }
+
+    fn project_block_inner(
         &self,
         block_nid: u32,
         scopes: &mut Vec<HashSet<String>>,

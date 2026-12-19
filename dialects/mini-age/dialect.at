@@ -114,4 +114,9 @@ dialect(
             eval-fn(from-role: "view", prefix: "__age_eval_")
         }
     }
+
+    units {
+        unit(rule: "node-decl", kind: "domain", name: "name", sig: ["name"])
+        unit(rule: "fn-decl", kind: "fn", name: "name", sig: ["params", "type"], body: "body")
+    }
 }

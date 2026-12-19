@@ -164,4 +164,11 @@ dialect(
         )
         group(open-token: "lparen", close-token: "rparen")
     }
+
+    units {
+        unit(rule: "fn-decl", kind: "fn", name: "name", sig: ["params", "type"], body: "body")
+        unit(rule: "type-decl", kind: "record", name: "name", sig: ["name"])
+        unit(rule: "enum-decl", kind: "enum", name: "name", sig: ["name"])
+        unit(rule: "const-decl", kind: "const", name: "name", sig: ["type", "value"])
+    }
 }

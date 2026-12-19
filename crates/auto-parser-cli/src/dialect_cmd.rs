@@ -3,12 +3,12 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process;
 
-use auto_parser_core::{CoreError, Result};
+use auto_parser_core::{CoreError, Result, TextEditSpec};
 use auto_parser_dialect::{
     check_dialect_files_with_overlays, compile_dialect, emit_target_with_options,
     load_grammar_any_with_overlays, lower_to_hir_with_options, run_av_with_options,
     run_dialect_test_path, run_differential_oracle_with_options, DialectDiagnostic, DialectError,
-    EmitTarget, ExecLimits, OracleOptions,
+    DialectUnitSession, EmitTarget, ExecLimits, OracleOptions,
 };
 use serde::Serialize;
 
@@ -57,9 +57,10 @@ pub fn cmd_dialect(args: &[String]) -> Result<()> {
         "emit" => cmd_dialect_emit(&args[1..]),
         "diff" => cmd_dialect_diff(&args[1..]),
         "test" => cmd_dialect_test(&args[1..]),
+        "bench" => cmd_dialect_bench(&args[1..]),
         other => {
             return Err(CoreError::InvalidInput(format!(
-                "unknown `dialect` subcommand `{other}` (expected `check`, `hir`, `run`, `emit`, `diff`, or `test`)"
+                "unknown `dialect` subcommand `{other}` (expected `check`, `hir`, `run`, `emit`, `diff`, `test`, or `bench`)"
             )))
         }
     };
@@ -806,6 +807,216 @@ fn print_dialect_json<T: Serialize>(val: &T) -> std::result::Result<(), DialectE
     Ok(())
 }
 
+#[derive(Serialize)]
+struct JsonDialectBenchEnvelope {
+    ok: bool,
+    grammar: String,
+    profile: String,
+    source_bytes: usize,
+    total_units: usize,
+    cold_ms: f64,
+    noop_ms: f64,
+    single_body_edit_ms: f64,
+    sig_edit_ms: f64,
+    single_body_produced: usize,
+    single_body_reused: usize,
+    single_body_body_projections: usize,
+    reuse_ratio: f64,
+    whole_file_fallback: bool,
+    rollback_discarded_units: usize,
+}
+
+fn generate_synthetic_auto_mini_source(target_kb: usize) -> String {
+    let target_bytes = target_kb.max(1) * 1024;
+    let mut out = String::with_capacity(target_bytes + 512);
+    let mut i = 0usize;
+    while out.len() < target_bytes {
+        out.push_str(&format!(
+            "fn work_{i}(a: int, b: int) -> int {{\n    let x: int = a + b + {i};\n    let y: int = x * 2;\n    return y - {i};\n}}\n\n"
+        ));
+        i += 1;
+    }
+    out
+}
+
+fn cmd_dialect_bench(args: &[String]) -> std::result::Result<(), DialectError> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
+    let mut dialect_path: Option<PathBuf> = None;
+    let mut source_path: Option<PathBuf> = None;
+    let mut synthetic_kb: usize = 110;
+    let mut profile: Option<String> = None;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--grammar" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(req_val(args, i, "--overlay")?));
+            }
+            "--dialect" => {
+                i += 1;
+                dialect_path = Some(PathBuf::from(req_val(args, i, "--dialect")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(req_val(args, i, "--profile")?);
+            }
+            "--synthetic-kb" => {
+                i += 1;
+                let raw = req_val(args, i, "--synthetic-kb")?;
+                synthetic_kb = raw.parse::<usize>().map_err(|e| {
+                    DialectError::Core(CoreError::InvalidInput(format!(
+                        "invalid `--synthetic-kb` value `{raw}`: {e}"
+                    )))
+                })?;
+            }
+            "--json" => json = true,
+            flag if flag.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{flag}` for `dialect bench`"
+                ))));
+            }
+            pos => {
+                source_path = Some(PathBuf::from(pos));
+            }
+        }
+        i += 1;
+    }
+
+    let gpath = grammar_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "missing required `--grammar <path>`".into(),
+        ))
+    })?;
+    let dpath = dialect_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "missing required `--dialect <path>`".into(),
+        ))
+    })?;
+    let grammar = load_grammar_any_with_overlays(&gpath, profile.as_deref(), &overlay_paths)?;
+    let dialect_src = fs::read_to_string(&dpath)
+        .map_err(|e| DialectError::io(dpath.display().to_string(), e))?;
+    let dialect = compile_dialect(&dialect_src, &grammar)?;
+
+    let (source, module_path) = match source_path {
+        Some(p) => {
+            let s = fs::read_to_string(&p)
+                .map_err(|e| DialectError::io(p.display().to_string(), e))?;
+            (s, p.display().to_string())
+        }
+        None => (
+            generate_synthetic_auto_mini_source(synthetic_kb),
+            format!("synthetic_{synthetic_kb}kb.am"),
+        ),
+    };
+    let source_bytes = source.len();
+
+    let t_cold = std::time::Instant::now();
+    let (mut sess, _cold_meter) =
+        DialectUnitSession::new(grammar.clone(), dialect.clone(), &source, &module_path)?;
+    let cold_ms = t_cold.elapsed().as_secs_f64() * 1000.0;
+    let total_units = sess.snapshot().entries.len();
+
+    let t_noop = std::time::Instant::now();
+    let _noop = sess.apply_edits(&[TextEditSpec {
+        start: 0,
+        end: 0,
+        insert: String::new(),
+    }])?;
+    let noop_ms = t_noop.elapsed().as_secs_f64() * 1000.0;
+
+    let needle = "let y: int = x * 2;";
+    let (single_body_edit_ms, single_body_produced, single_body_reused, single_body_body_projections, whole_file_fallback) =
+        if let Some(pos) = sess.snapshot().source.find(needle) {
+            let repl = "let y: int = x * 3; // 热编辑";
+            let t_body = std::time::Instant::now();
+            let out = sess.apply_edits(&[TextEditSpec {
+                start: pos as u64,
+                end: (pos + needle.len()) as u64,
+                insert: repl.to_string(),
+            }])?;
+            let ms = t_body.elapsed().as_secs_f64() * 1000.0;
+            (
+                ms,
+                out.meter.produced_units,
+                out.meter.reused_units,
+                out.meter.body_projections,
+                out.meter.whole_file_fallback,
+            )
+        } else {
+            (0.0, total_units, 0, total_units, sess.snapshot().whole_file_fallback)
+        };
+
+    let sig_needle = "b: int)";
+    let sig_edit_ms = if let Some(pos) = sess.snapshot().source.find(sig_needle) {
+        let t_sig = std::time::Instant::now();
+        let _out = sess.apply_edits(&[TextEditSpec {
+            start: pos as u64,
+            end: (pos + sig_needle.len()) as u64,
+            insert: "b: i64)".to_string(),
+        }])?;
+        t_sig.elapsed().as_secs_f64() * 1000.0
+    } else {
+        0.0
+    };
+
+    // Transactional rollback probe: syntax error must not corrupt snapshot.
+    let _ = sess.apply_edits(&[TextEditSpec {
+        start: 0,
+        end: 0,
+        insert: "fn broken( { !!! ".to_string(),
+    }]);
+    let rollback_discarded_units = sess.last_discarded_units();
+    let denom = (single_body_produced + single_body_reused).max(1) as f64;
+    let reuse_ratio = single_body_reused as f64 / denom;
+
+    let env = JsonDialectBenchEnvelope {
+        ok: true,
+        grammar: grammar.name,
+        profile: dialect.profile,
+        source_bytes,
+        total_units,
+        cold_ms,
+        noop_ms,
+        single_body_edit_ms,
+        sig_edit_ms,
+        single_body_produced,
+        single_body_reused,
+        single_body_body_projections,
+        reuse_ratio,
+        whole_file_fallback,
+        rollback_discarded_units,
+    };
+
+    if json {
+        print_dialect_json(&env)?;
+    } else {
+        println!(
+            "dialect bench: {} ({} bytes, {} units)\n  cold={:.2}ms noop={:.2}ms single_body={:.2}ms (produced={} reused={} body_proj={} reuse={:.1}%) sig_edit={:.2}ms fallback={} rollback_discarded={}",
+            env.grammar,
+            env.source_bytes,
+            env.total_units,
+            env.cold_ms,
+            env.noop_ms,
+            env.single_body_edit_ms,
+            env.single_body_produced,
+            env.single_body_reused,
+            env.single_body_body_projections,
+            env.reuse_ratio * 100.0,
+            env.sig_edit_ms,
+            env.whole_file_fallback,
+            env.rollback_discarded_units
+        );
+    }
+    Ok(())
+}
+
 fn print_dialect_help() {
     println!(
         "auto-parser dialect - Layer B CST -> ACE HIR / AV / AC Native / Rust / Python / C11 toolchain\n\n\
@@ -815,6 +1026,7 @@ fn print_dialect_help() {
              run      Lower and execute dialect source in the AV VM\n    \
              emit     Emit verified Rust (`--target rust`), C11 (`--target c`), Python 3 (`--target python`), or `.abc` (`--target abc`)\n    \
              diff     Run 4-way differential oracle (AV VM vs AC Native vs rustc Rust vs A2PY Python, + optional C11)\n    \
-             test     Execute `.dtest` dialect corpus tests"
+             test     Execute `.dtest` dialect corpus tests\n    \
+             bench    Measure Tier B DialectUnitSession cold/noop/single-body/signature incremental projection"
     );
 }
