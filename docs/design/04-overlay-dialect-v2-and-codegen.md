@@ -1,6 +1,6 @@
 # 04 · Phase 4–5：Grammar Overlay、`dialect-schema/2`、增量骨架、双模 AOT Codegen 与 APE 方言插件
 
-> **状态**：In Progress（`PLAN-011` / `PLAN-012` / `PLAN-013` 已交付并归档；`PLAN-014` ～ `PLAN-015` 规划中） · **日期**：2026-12-19 · **适用范围**：`D:\autostack\auto-parser` Phase 4–5（`PLAN-011` ～ `PLAN-015`）
+> **状态**：In Progress（`PLAN-011` / `PLAN-012` / `PLAN-013` 已交付并归档；`PLAN-014` 生成器已合入 `main` 且 `auto-lang` 试点分支已通过全部测试待合入 `master`；`PLAN-015` 规划中） · **日期**：2026-12-19 · **适用范围**：`D:\autostack\auto-parser` Phase 4–5（`PLAN-011` ～ `PLAN-015`）
 > **前置基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · `PLAN-001` ～ `PLAN-010`（全部已归档）
 > **上游对齐**：`auto-lang` `v0.6-M2` 已签收（ACE crate 已毕业入 `crates/*`）；对接 [Design 39](../../../auto-lang/docs/design/39-ac-incremental-syntax-and-language-platform.md)、[Design 70 (APE)](../../../auto-lang/docs/design/70-auto-plugin-engine.md)、[Design 76 (按需流式管线)](../../../auto-lang/docs/design/76-ace-demand-driven-streaming-pipeline.md) 与 [v0.6 Roadmap M4/M5/M7](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13)
 
@@ -106,6 +106,17 @@ auto-parser-core (APG1/APG2 / Overlay Link / Query / APE Pack)
 | **模式 2：运行期表驱动动态加载（`auto-parser-dialect` + `compiler.dialect/v1`）** | 第三方扩展方言 / 实验 DSL / 外部新语言 | 运行期毫秒级编译为密集 `u32` ID `GrammarProgram` → 32B 平坦 POD `CstBlock` 数组（零 JSON 堆节点）→ Schema 表 / `.abc` 插件脱糖 → 立即汇入静态 `enum` 的 `Checked HIR` | 无字符串 Hash 查找与 `Box<enum>` 指针追逐，95% 表达式路径仍在静态 HIR/MIR 执行 |
 
 **一键晋升路径**：成熟后的动态方言插件无需重写代码，直接纳入 `auto-parser codegen` 的 AOT 清单即可晋升为静态内置实现。
+
+- **SD-01 落地摘要（`PLAN-014`，`auto-parser` `005efb1` / `auto-lang` 分支 `parser-014-dev` @ `a566ba7bf9`）**：
+  - **统一入口**：`auto-parser codegen --grammar <g.at> [--overlay <o.at>...] [--profile <p>] --dialect <d.at> --lang rust|auto -o <out-file> [--check] [--json]`（仅在 `dialect` feature 下注册，`--no-default-features` 保持零语义依赖）；失败前写入临时文件，不破坏已有有效输出；`--check` 只比对不改文件，1 字节篡改即非零退出。
+  - **规范化 IR 与确定性身份**：`CodegenIr` 消费 `(GrammarProgram, DialectProgram, source_hash)`，以 `BLAKE3` 哈希生成器版本、目标语言、`grammar_id`、`dialect.at` 字节及有序 Overlay 字节（无时间戳、无绝对路径 leakage）；跨含空格与中文目录重复生成逐字节一致。
+  - **支持集合与 fail-closed 拒止**：
+    - `--lang rust` 双模：① `full-dialect`（`pymini` / `tsmini` scalar+text-record+collections / `auto-mini`，零堆借用 `CstView` + 静态 `const` IDs + 显式迭代帧栈防深嵌套爆栈 + 与表驱动 `project_cst_to_ast` 逐字节等价）；② `pilot-decls`（零 `auto-parser` 依赖宿主模块，覆盖 `file-mode-item`、`tag-item`、`extern-type-item`、`use-rs-item`、`use-c-item`、`use-py-item`，含 `PilotDispatch::STATIC` O(1) 命中与 `from_program` 跨 profile 绑定）。
+    - `--lang auto`：输出纯 `SourceProfile::Auto` `.at`（保留字避让 + 辅助函数常量 + `for cond` 迭代 wire 投影器），真实经 `ace-core::verify_auto_language` → `ace-lowering` → `ace-av-core` 在 **AV VM** 上执行并通过负控（篡改生成分派即失配）。
+    - fail-closed 拒止码：`codegen.unsupported-dialect`、`codegen.unsupported-domain-desugar`（暂不支持动态 CTE `domain` 脱糖）、`codegen.missing-core-rule`、`codegen.drift-detected`（`--check` 漂移）。
+  - **`auto-lang` 重生成命令（试点）**：
+    `auto-parser codegen --grammar grammars/auto-source.at --overlay grammars/overlays/auto-file-mode.at --profile auto --dialect grammars/dialects/auto-pilot-decls.at --lang rust -o crates/core/src/source/cst/generated_pilot.rs`（`12,208` 字节，`source_hash=abf4921ccc113327435af8942fca0e982f9a06599eded84f97f6c9acf01ead24`）。
+  - **未迁范围**：`project.rs` 剩余核心声明/表达式/AGE 组件/包模板单态化规则（当前净删 153 行手写分支；剩余 ~19,283 行按后续计划分族滚动迁移）。
 
 ### 2.4 APE 编译器方言插件契约 `compiler.dialect/v1`（`PLAN-015`）
 

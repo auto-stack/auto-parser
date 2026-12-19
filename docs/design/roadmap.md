@@ -17,7 +17,7 @@
 | **Phase 2.5 · 深度查询、主流语言库与真实宿主闭环（✅ 已完成）** | 层级化树状 `outline.at`（`OUT1`）、`yaml`/`tsmini`/`css`/`html`（混合注入）示范库、`pack-all` 发行流水线，及 AutoDown / AutoEdit 真实宿主 E2E 联调 | Phase 2 完成（**已就绪**） | `PLAN-007` ～ `PLAN-008`（全部已归档） |
 | **Phase 3 · HIR 方言降落与生态独立发行（✅ 已完成）** | 在稳定 CST 之上挂接独立 `auto-parser-dialect`（`CST → ACE HIR → AV/Rust/C`）映射工具链、`dialect diff` 差分 Oracle 与 `.dtest` 语料运行器 | `auto-lang` ACE M2（`crates/*` 已就绪） | `PLAN-009` ～ `PLAN-010`（全部已归档） |
 | **Phase 4 · 可组合 Overlay、`dialect-schema/2` 与增量骨架（✅ 已完成）** | `extends` + `@slot` 语法叠加、`Auto` 完整语言车道与四端差分、领域双产出（`DomainRow` + Level 1/2 脱糖），以及对接 `Design 76` 的 Tier A/B 增量投影 | Phase 3 完成（**已就绪**） | `PLAN-011` ～ `PLAN-013` 全部已归档 |
-| **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（📝 规划中）** | 同源生成零开销 Rust/Auto 静态投影代码（反哺 `project.rs` 减法与 M7 AACE 自举），并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态 | Phase 4 完成 | `PLAN-014` ～ `PLAN-015`（均为 `drafting` 草案，尚未施工） |
+| **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（🚧 进行中）** | 同源生成零开销 Rust/Auto 静态投影代码（反哺 `project.rs` 减法与 M7 AACE 自举），并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态 | Phase 4 完成 | `PLAN-014`（`reviewed`：生成器已合入 `main`，`auto-lang` 试点分支待合入 `master`）；`PLAN-015`（`drafting`） |
 
 ---
 
@@ -92,12 +92,11 @@
 
 ---
 
-## Phase 5：同源双模 AOT Codegen 与 APE `compiler.dialect/v1` 插件闭环（📝 规划草案 · 基准：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)）
+## Phase 5：同源双模 AOT Codegen 与 APE `compiler.dialect/v1` 插件闭环（🚧 进行中 · 基准：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)）
 
-> 以下计划均为 `drafting` 规划草案，尚未建树或施工。
-
-- 1. 📝 **[PLAN-014 · 同源双模 AOT Codegen（`--lang rust|auto`）与 `project.rs` 试点替换](../plans/014-aot-dual-mode-codegen-rust-and-auto.md)**（Phase 5A，`drafting 0/6`，依赖 `011`, `012`, `013`，需 `auto-lang` 兄弟 worktree）
-   - 从 `grammar.at + dialect.at` 确定性生成零开销 Rust（反哺 `project.rs` 试点减法）与 Auto 源码（服务 M7 AACE 前端自举），实测三方性能对比。
+- 1. 🔍 **[PLAN-014 · 同源双模 AOT Codegen（`--lang rust|auto`）与 `project.rs` 试点替换](../plans/014-aot-dual-mode-codegen-rust-and-auto.md)**（Phase 5A，`reviewed` 5/6，2026-12-19，`auto-parser` `005efb1` 已合入 `main`；`auto-lang` `parser-014-dev` @ `a566ba7bf9` 全部 1,923/1,923 PASS，待 `auto-lang` 主检出清理后合入 `master`）
+   - 交付 `CodegenIr` + `--lang rust`（`full-dialect` 迭代帧机 + `pilot-decls` 零依赖宿主模块）+ `--lang auto`（真实 AV VM 执行 + 保留字避让 + 负控）与 `auto-parser codegen` CLI；
+   - `auto-lang` 试点拆分首个 Overlay `grammars/overlays/auto-file-mode.at`（14 个冻结 `GrammarId` 零漂移）并生成 `generated_pilot.rs` 替换 6 类声明分支（`project.rs` 净减 153 行）。
 - 2. 📝 **[PLAN-015 · APE `compiler.dialect/v1` 插件契约与 `.apepkg` 动态方言闭环](../plans/015-ape-compiler-dialect-plugin-and-cutover.md)**（Phase 5B，`drafting 0/6`，依赖 `011`, `012`, `014`，需 `auto-lang` 兄弟 worktree）
    - 在 `auto-ape` 注册 `compiler.dialect/v1` 贡献点与零越权红线，扩展 `auto-parser pack` 封装 `.apg` + `APD1` + 可选 `.abc` 签名包，完成外部方言包热插拔、热更新与失败回滚端到端验证。
 

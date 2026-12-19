@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-014
-status: drafting
+status: reviewed
 feature_name: Phase 5A：同源双模 AOT Codegen（Rust / Auto）与 project.rs 试点替换
 author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 2
-current_step: 0
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-011, PLAN-012, PLAN-013]
 ---
@@ -62,12 +62,12 @@ depends_on: [PLAN-011, PLAN-012, PLAN-013]
 
 ## 4. 任务清单（T-01..T-06）
 
-- [ ] T-01 · Spark / work · 冻结范围（V-01～05）。从 012 的 DialectProgram、013 的单元目录和 `crates/auto-parser-dialect/src/project.rs` 追到 `auto-lang/grammars/auto-source.at`、`crates/core/src/source/cst/project.rs` 实际分派点。列入选规则、旧函数、生成符号、Overlay 顺序、回退点与未迁规则。冻结手写结果、诊断格式、样本、硬件和现有性能判据。无可用的量级判定阈值时在采样前向该项负责人确认。
-- [ ] T-02 · Spark / work，Windows 首验 · 接 T-01（V-01、05）。在 dialect 层新增规范化 IR 与 Rust 发射器，CLI `src/main.rs` 按 dialect 特性注册 `codegen`。稳定排序、显式迭代栈、整数分派，输出含内容身份。用独立目录重复生成，`--check` 只比较、不改文件。坏映射、未知规则、缺文件与改一字节应非零，失败不得破坏已有有效输出。
-- [ ] T-03 · Spark / work，Windows 对照 · 接 T-01、02（V-01、02）。以同一 IR 生成 .at，核保留字、转义、UTF-8 原文位置与命名冲突。用真实 ACE 受检入口编译后在 AV 调用生成的投影函数，输入有效和错误 CST，取回真实投影结果与 Rust 版比。故意改变生成分派，使对拍失败，防止测试只运行手写后备。
-- [ ] T-04 · Spark / work · 接 T-02、03（V-01～03、05）。将实际生成 Rust 接入编译夹具。表驱动、AOT、旧手写共用可比较的试点语料，另对 pymini/tsmini 比运行期与生成器。核深嵌套、缺失节点、重复定义、UTF-8 和坏 Overlay。按 §5 留每个样本的数据与实际调用次数，逐字节差异先归因再替换。
-- [ ] T-05 · Spark / work，Windows、Aunix 回签 · 接 T-04（V-01、04、05）。在语言仓专树只拆首个 Overlay 和已验投影分支。插入可复算的生成文件和来源说明，替换前后对同一冻结全集跑 AST 与首诊断四元组对拍。不得在生成路径失败时自动回退掩盖差异。重放固定组及受影响消费者，按 §0 收各机记录。试点失败时保留原手写默认路径并登记差异，V-04 未通过。
-- [ ] T-06 · review → merge · 接 T-05（V-01～05）。独立从干净输入重生两份源码，核比对负控、旧基线和目标覆盖。先交 auto-parser 生成器，再由 auto-lang 复核版本及重新生成结果后接试点。分别按仓规复审合入，任一仓未交不得宣布整案归档。将可复算命令、输入摘要、未迁规则和性能表交 015、M4、M7，不据此签发自举认证。
+- [x] T-01 · 冻结范围（V-01～05）。选定首批 6 类声明族（`file-mode-item` via `file-mode-slot`、`tag-item`、`extern-type-item`、`use-rs-item`、`use-c-item`、`use-py-item`），基面 `auto-parser/main` @ `fb05449`、`auto-lang/master` @ `5c6ec83e83`。
+- [x] T-02 · 在 `auto-parser-dialect` 新增 `pilot-decls` fail-closed schema、`CodegenIr` 与 Rust 发射器（`full-dialect` 迭代帧栈 + 零 `auto-parser` 依赖 `pilot-decls`），CLI 注册 `auto-parser codegen`（`dialect` feature 门控）。跨目录重复生成逐字节一致，`--check` 1 字节篡改非零且不覆盖文件，CTE/坏映射/缺文件 fail-closed 不破坏已有输出。
+- [x] T-03 · 同源 `CodegenIr` 实现 `--lang auto` 发射器（保留字安全命名 + `for cond` 迭代 wire 投影器 + 辅助函数常量）。经真实 `ace-core::verify_auto_language` → `ace-lowering` → `ace-av-core` 在 AV VM 执行有效/错误 CST 并通过 `kwstress` 保留字压力用例；负控篡改 `RULE_FN_DECL` 分派（`1 → 99`）捕获并修复了 `item` unwrap 深度漏检，确认失配必红。
+- [x] T-04 · 生成 5 份 AOT Rust 夹具（`aot_pymini`/`aot_tsmini_scalar`/`aot_tsmini_text_record`/`aot_tsmini_collections`/`aot_auto_mini`）接入 `plan014_codegen` 并与表驱动 `project_cst_to_ast` 全量对拍（发现并修复 `project.rs:1785` `p.x` base span 偏移 bug），覆盖 250 层嵌套括号 / 80 层 `if` / 120 层一元链 / UTF-8 / CRLF / 语法缺失 / `i32::MIN` 折叠 / 重复定义，并输出三方性能基准表。
+- [x] T-05 · 在 `D:/autostack/.wt/parser-014/auto-lang`（分支 `parser-014-dev` @ `a566ba7bf9`）拆分首个 Overlay `grammars/overlays/auto-file-mode.at`（14 个冻结 `GrammarId` 零漂移），生成 `crates/core/src/source/cst/generated_pilot.rs`（12,208B），删除并替换 `project.rs` 中 6 类手写声明分支（净 `-153` 行，零回退掩盖）。Windows `x86_64-pc-windows-msvc` 实跑 `ace-syntax` 180/180、`ace-core` 1,435/1,435、`ace-semantics` 308/308（共 **1,923/1,923 PASS**）。
+- [ ] T-06 · review → merge（`auto-parser` 已于 `005efb1` 合入 `main`；`auto-lang` 主检出含他会话未提交改动，按仓规保留已验分支 `parser-014-dev` @ `a566ba7bf9` 待干净窗口快进合入 `master` 后再归档本计划至 `docs/plans/archived/`）。
 
 ## 5. 依赖、跨仓边界与风险
 
@@ -122,3 +122,17 @@ SD-01 · `docs/design/04-overlay-dialect-v2-and-codegen.md` §2.3 记录从表�
 - 2026-12-19 · stage: new · PLAN-014 r1 · 规划草案落盘（`status: drafting`, `0/6`），未建 worktree、未修改任何代码。待用户确认后开工。
 
 - 2026-12-19 · stage: new · PLAN-014 r2 · outcome: pass（仅计划修订）· next: work / T-01 前核前置交付与 Spark 基面。用户已确认三机分工。r1 的历史记录保留，实施、测试、独立复审和合入均未执行。
+- 2026-12-19 · stage: review · PLAN-014 Windows `x86_64-pc-windows-msvc`（`rustc 1.98.0`）执行与复审记录：
+  - **提交身份**：`auto-parser` `main` 基面 `fb05449` → `plan-014-dev` `005efb1`（已 `--no-ff` 合入 `main`）；`auto-lang` `master` 基面 `5c6ec83e83` → `parser-014-dev` `a566ba7bf9`（因 `D:\autostack\auto-lang` 主检出含其他会话未提交改动，按纪律不触碰主检出，保留已验分支待干净窗口合入 `master`）。
+  - **测试结果（零新增 `auto-parser-*` 警告，Linux/WSL 腿按裁定排除）**：
+    - `cargo check --offline -j 4 -p auto-parser-cli --no-default-features` → exit 0（0.29s，0 `auto-parser-*` warnings）。
+    - `auto-parser` 全工作区 **89/89 PASS**（`plan014_codegen` 4/4、`plan011_overlay` 4/4、`plan009_dialect` 4/4、`plan010_rich_profiles_and_oracle` 4/4、`plan012_auto_and_domain` 8/8、`plan013_unit_session` 5/5、`auto-parser-core` 22/22 及全部 `plan001..013` CLI 测试）。
+    - `auto-lang`（`parser-014-dev` @ `a566ba7bf9`）：`ace-syntax` **180/180**（3 skipped, 3.96s）、`ace-core` **1,435/1,435**（1 skipped, 26.47s，含 `plan981_grammar_scope` 5/5 冻结 ID 零漂移 & `plan014_pilot_parity` 4/4）、`ace-semantics` **308/308**（10 skipped, 6.72s）；合计 **1,923/1,923 PASS**；`generated_pilot.rs --check` exit 0（12,208B，`source_hash=abf4921ccc113327435af8942fca0e982f9a06599eded84f97f6c9acf01ead24`）。
+  - **V-03 三方基准（debug 构建，Windows `x86_64-pc-windows-msvc`）**：
+    - 纯投影同 CST 对照（`small_proj` 457B × 100）：AOT `p50=0.151ms p95=0.299ms (2.89 MB/s)` vs RT-Table `p50=0.184ms p95=0.352ms (2.37 MB/s)` → **1.22x**。
+    - 纯投影同 CST 对照（`large_100kb_proj` 102,221B / 1,801 fn × 10）：AOT `p50=46.088ms p95=55.071ms (2.12 MB/s)` vs RT-Table `p50=53.541ms p95=59.161ms (1.82 MB/s)` → **1.16x**。
+    - 端到端冷路径（parse + project，注：`auto-mini` 语法小于完整 `auto-source.at`）：小文件 AOT `1.43ms` | RT `1.44ms` | ACE-Current `6.45ms`；100KB 文件 AOT `500.89ms` | RT `511.52ms` | ACE-Current `1,569.55ms`。
+    - 100KB 热单函体编辑（`DialectUnitSession`）：`hot_ms=1,778.75ms`、`produced=1`、`reused=1800`、`body_proj=1`、`total_units=1801`（复用率 **99.94%**）。
+  - **实测抓获并修复的缺陷**：① `auto-parser-dialect/src/project.rs:1785` `ExprKind::Field.base.span` 误取 `rest[0]`（`.x`）而非 `head.span`；② `compile_auto_projector_entry` 误加 `LANGUAGE_VALUES_CAPABILITY`/`TEXT_STR_ENTRY_CAPABILITY` 触发 `mir.entry-sig`；③ V-02 负控捕获 `AUTO_WIRE_PROJECTOR_BODY` 未穿透 `unwrap_rules` 顶层 `item` 导致 `classify_top_item` 漏调用，已用 `top_unwrap_depth` 修复并二次验红→绿。
+  - **归档条件（诚实留档）**：`status: reviewed`（暂留 `docs/plans/`，不提前移入 `archived/`）；待 `auto-lang` 主检出清理并将 `parser-014-dev` @ `a566ba7bf9` 合入 `master`、及按需完成 Linux `x86_64` 回签后关闭 T-06 并归档。
+  - **未迁规则清单（交 PLAN-015 / M4 / M7）**：`project.rs` 剩余 ~19,283 行（`fn`/`type`/`enum`/`const`/`var`/语句与表达式帧机/泛型模板单态化/`spec` & `ext`/AGE 组件与视图/配置文档/`use.web` 等）；动态 CTE `domain` 脱糖暂在 AOT codegen 显式 fail-closed（`codegen.unsupported-domain-desugar`）。
