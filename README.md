@@ -71,8 +71,11 @@ auto-parser/
 │   │   ├── 01-architecture.md               # 总体架构、依赖拓扑、.apg/.inj 格式与 CLI/APE 契约
 │   │   ├── 02-grammar-contract-v1-audit.md  # 三大示范语法实测基准与 Phase 2 扩展审计
 │   │   ├── 03-dialect-hir-architecture.md   # Layer B 声明式 CST -> ACE HIR 方言映射与三后端架构
-│   │   └── roadmap.md                       # Phase 1–3 分期实施路线
-│   └── plans/archived/                      # 已归档计划 (PLAN-001 ~ PLAN-010)
+│   │   ├── 04-overlay-dialect-v2-and-codegen.md # Phase 4-5 规划：Overlay / dialect-schema/2 / Tier A / 双模 Codegen / APE 方言插件
+│   │   └── roadmap.md                       # Phase 1–5 分期实施路线
+│   └── plans/
+│       ├── 011..015-*.md                    # Phase 4–5 规划草案（drafting，未施工）
+│       └── archived/                        # 已归档计划 (PLAN-001 ~ PLAN-010)
 ├── crates/
 │   ├── auto-parser-core/                    # .apg/.hlq/.fld/.inj/.out 编解码、CST 查询、Highlight/Fold/Outline/Injection、APE pack/pack-all/verify-dist、语料回归、Benchmark
 │   ├── auto-parser-dialect/                 # Layer B dialect.at 校验、CST -> HIR 投影、AV 执行、A2R/A2C/ABC 发射、三后端差分 Oracle 与 .dtest 运行器
@@ -85,6 +88,7 @@ auto-parser/
 - [架构设计 (01-architecture.md)](docs/design/01-architecture.md)
 - [`grammar-contract v1` 边界审计 (02-grammar-contract-v1-audit.md)](docs/design/02-grammar-contract-v1-audit.md)
 - [Layer B 方言 HIR 架构 (03-dialect-hir-architecture.md)](docs/design/03-dialect-hir-architecture.md)
+- [Phase 4–5 架构设计：Overlay、`dialect-schema/2`、双模 Codegen 与 APE 方言插件 (04-overlay-dialect-v2-and-codegen.md)](docs/design/04-overlay-dialect-v2-and-codegen.md)（规划稿，未施工）
 - [分期路线图 (roadmap.md)](docs/design/roadmap.md)
 - [AGENTS 工作流规范](AGENTS.md)
 - Phase 1 已归档计划：
@@ -100,3 +104,9 @@ auto-parser/
 - Phase 3 计划：
   - [PLAN-009: Phase 3A — 声明式 CST → HIR 方言架构与 `scalar-i32` 全后端闭环（已归档）](docs/plans/archived/009-dialect-hir-scalar-closed-loop.md)
   - [PLAN-010: Phase 3B — 富类型 Profile 扩展、`AV == Rust == C11` 差分 Oracle 与发布就绪（已归档）](docs/plans/archived/010-dialect-rich-profiles-diff-oracle-and-release.md)
+- Phase 4–5 规划草案（`drafting`，尚未施工）：
+  - [PLAN-011: Phase 4A — 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并](docs/plans/011-grammar-overlay-and-slots.md)
+  - [PLAN-012: Phase 4B — `dialect-schema/2`、完整 `Auto` 语言车道、四端差分与领域双产出](docs/plans/012-dialect-schema-v2-full-auto-and-domain.md)
+  - [PLAN-013: Phase 4C — 增量单元投影与 Tier A 浅层骨架](docs/plans/013-incremental-unit-projection-and-tier-a.md)
+  - [PLAN-014: Phase 5A — 同源双模 AOT Codegen（`--lang rust|auto`）与 `project.rs` 试点替换](docs/plans/014-aot-dual-mode-codegen-rust-and-auto.md)
+  - [PLAN-015: Phase 5B — APE `compiler.dialect/v1` 插件契约与 `.apepkg` 动态方言闭环](docs/plans/015-ape-compiler-dialect-plugin-and-cutover.md)

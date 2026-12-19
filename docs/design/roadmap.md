@@ -1,8 +1,8 @@
 # AutoParser 分期交付路线图
 
-> **日期**：2026-12-17 · **版本**：r2 · **架构基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md)
+> **日期**：2026-12-19 · **版本**：r3 · **架构基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · [04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)
 
-本路线图将 `auto-parser` 从独立解析器生成器工具（Phase 1）到 APE 多宿主语言插件生态（Phase 2），再到 `auto-lang` v0.6 稳定后的 HIR 方言工具链（Phase 3）清晰划分为三阶段，确保各阶段独立可用、向后兼容且零返工。
+本路线图将 `auto-parser` 从独立解析器生成器工具（Phase 1）到 APE 多宿主语言插件生态（Phase 2），再到 HIR 方言工具链（Phase 3），以及可组合方言插件、完整 Auto 车道、增量骨架与双模 AOT Codegen 反哺 `auto-lang` M4/M7（Phase 4–5）清晰划分为五个阶段，确保各阶段独立可用、向后兼容且零返工。
 
 ---
 
@@ -13,7 +13,9 @@
 | **Phase 1 · 独立工具 MVP 与示范语言库（✅ 已完成）** | 定位对标 Tree-sitter CLI：可用 Atom Schema 编写、检查、编译、测试、基准评测任意语言语法，并产出高亮与折叠查询 | `auto-lang` 已有 `ace-syntax-grammar` + `ace-syntax-runtime` + `auto-atom`（**已全部就绪**） | `PLAN-001` ～ `PLAN-003`（全部已归档） |
 | **Phase 2 · APE 插件化、AutoEdit/WASM 适配与语言注入（✅ 已完成）** | 一键导出 `.apepkg` 热插拔进 AutoEdit（桌面/浏览器同构）与 AutoDown；产品化混排语言注入并补齐语法 Schema 扩展特性 | Phase 1 完成（**已就绪**）+ APE Wave VI 底座（**已就绪**） | `PLAN-004` ～ `PLAN-006`（全部已归档） |
 | **Phase 2.5 · 深度查询、主流语言库与真实宿主闭环（✅ 已完成）** | 层级化树状 `outline.at`（`OUT1`）、`yaml`/`tsmini`/`css`/`html`（混合注入）示范库、`pack-all` 发行流水线，及 AutoDown / AutoEdit 真实宿主 E2E 联调 | Phase 2 完成（**已就绪**） | `PLAN-007` ～ `PLAN-008`（全部已归档） |
-| **Phase 3 · HIR 方言降落与生态独立发行（进行中）** | 在稳定 CST 之上挂接独立 `auto-parser-dialect`（`CST → ACE HIR → AV/Rust/C`）映射工具链，评估核心库独立发布 | `auto-lang` ACE M2（`crates/*` 已就绪） | `PLAN-009`（✅ 已归档）、`PLAN-010`（进行中） |
+| **Phase 3 · HIR 方言降落与生态独立发行（✅ 已完成）** | 在稳定 CST 之上挂接独立 `auto-parser-dialect`（`CST → ACE HIR → AV/Rust/C`）映射工具链、`dialect diff` 差分 Oracle 与 `.dtest` 语料运行器 | `auto-lang` ACE M2（`crates/*` 已就绪） | `PLAN-009` ～ `PLAN-010`（全部已归档） |
+| **Phase 4 · 可组合 Overlay、`dialect-schema/2` 与增量骨架（📝 规划中）** | `extends` + `@slot` 语法叠加、`Auto` 完整语言车道与四端差分、领域双产出（`DomainRow` + Level 1/2 脱糖），以及对接 `Design 76` 的 Tier A/B 增量投影 | Phase 3 完成（**已就绪**） | `PLAN-011` ～ `PLAN-013`（均为 `drafting` 草案，尚未施工） |
+| **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（📝 规划中）** | 同源生成零开销 Rust/Auto 静态投影代码（反哺 `project.rs` 减法与 M7 AACE 自举），并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态 | Phase 4 完成 | `PLAN-014` ～ `PLAN-015`（均为 `drafting` 草案，尚未施工） |
 
 ---
 
@@ -74,3 +76,27 @@
    - 为 `pymini`（缩进敏感）与 `tsmini`（花括号显式类型）配备 `dialect.at`，完成 AV / Rust / C11 三后端同源闭环与原生 `rustc` 运行验证。
 - 2. ✅ **[PLAN-010 · 富类型 Profile 扩展、`AV == Rust == C11` 真机差分 Oracle 与生态发布准备](../plans/archived/010-dialect-rich-profiles-diff-oracle-and-release.md)**（Phase 3B，已交付并归档）
    - 扩展 `text` / `record` / `text-record` / `collections` 映射、三后端真机差分 CLI `dialect diff` 与 `.dtest` 语料命令 `dialect test`。
+
+---
+
+## Phase 4：可组合 Overlay、`dialect-schema/2` 与增量 Tier A 骨架（📝 规划草案 · 基准：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)）
+
+> 以下计划均为 `drafting` 规划草案，尚未建树或施工。
+
+- 1. 📝 **[PLAN-011 · 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并](../plans/011-grammar-overlay-and-slots.md)**（Phase 4A，`drafting 0/6`，需 `auto-lang` 兄弟 worktree）
+   - 在 `ace-syntax-grammar` 支持 `extends` / `@slot` / 局部 `contextual` 合并与确定性冲突拒绝，在 `auto-parser-core`/`cli` 交付 `APG2` 兼容封装与 `--overlay`。
+- 2. 📝 **[PLAN-012 · `dialect-schema/2`、完整 `Auto` 语言车道、四端差分与领域双产出](../plans/012-dialect-schema-v2-full-auto-and-domain.md)**（Phase 4B，`drafting 0/6`，依赖 `010`, `011`）
+   - 对接 `SourceProfile::Auto`、`verify_auto_language` 与 `lower_checked_auto_language`，扩展 `AV == AC Native == A2R == A2PY` 四端差分，并实现 `DomainRow` 侧表 + Level 1 声明式模板 / Level 2 AV CTE `.abc` 降落插件。
+- 3. 📝 **[PLAN-013 · 增量单元投影与 Tier A 浅层骨架](../plans/013-incremental-unit-projection-and-tier-a.md)**（Phase 4C，`drafting 0/6`，依赖 `011`, `012`）
+   - 对接 `auto-lang` `Design 76`：`dialect-schema/2` 增加 `unit` 标注，实现 Tier A `DialectItemTree`（零冷体投影）与 Tier B `DialectUnitSession`（单函体编辑未改单元投影计数 `0`）。
+
+---
+
+## Phase 5：同源双模 AOT Codegen 与 APE `compiler.dialect/v1` 插件闭环（📝 规划草案 · 基准：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)）
+
+> 以下计划均为 `drafting` 规划草案，尚未建树或施工。
+
+- 1. 📝 **[PLAN-014 · 同源双模 AOT Codegen（`--lang rust|auto`）与 `project.rs` 试点替换](../plans/014-aot-dual-mode-codegen-rust-and-auto.md)**（Phase 5A，`drafting 0/6`，依赖 `011`, `012`, `013`，需 `auto-lang` 兄弟 worktree）
+   - 从 `grammar.at + dialect.at` 确定性生成零开销 Rust（反哺 `project.rs` 试点减法）与 Auto 源码（服务 M7 AACE 前端自举），实测三方性能对比。
+- 2. 📝 **[PLAN-015 · APE `compiler.dialect/v1` 插件契约与 `.apepkg` 动态方言闭环](../plans/015-ape-compiler-dialect-plugin-and-cutover.md)**（Phase 5B，`drafting 0/6`，依赖 `011`, `012`, `014`，需 `auto-lang` 兄弟 worktree）
+   - 在 `auto-ape` 注册 `compiler.dialect/v1` 贡献点与零越权红线，扩展 `auto-parser pack` 封装 `.apg` + `APD1` + 可选 `.abc` 签名包，完成外部方言包热插拔、热更新与失败回滚端到端验证。
