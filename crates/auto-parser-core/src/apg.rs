@@ -15,17 +15,171 @@ use crate::highlight::HighlightProgram;
 use crate::injection::InjectionProgram;
 use crate::outline::OutlineProgram;
 
-/// Four-byte file magic identifying a v1 `.apg` compiled grammar artifact.
+/// Four-byte file magic identifying a `.apg` compiled grammar artifact.
 pub const APG_MAGIC: [u8; 4] = *b"APG1";
-/// Supported `.apg` container format version.
+/// Supported baseline `.apg` container format version (`APG1`, no overlay manifest).
 pub const APG_CONTAINER_VERSION: u16 = 1;
+/// Extended `.apg` container format version (`APG2`, supports optional `OverlayManifest`).
+pub const APG_CONTAINER_VERSION_V2: u16 = 2;
 /// Size in bytes of the trailing full-file BLAKE3 digest.
 pub const APG_CHECKSUM_LEN: usize = 32;
+
+const OVM_MAGIC: [u8; 4] = *b"OVM1";
+const OVM_VERSION: u16 = 1;
 
 const FLAG_HAS_HIGHLIGHT: u16 = 1 << 0;
 const FLAG_HAS_FOLD: u16 = 1 << 1;
 const FLAG_HAS_INJECTION: u16 = 1 << 2;
 const FLAG_HAS_OUTLINE: u16 = 1 << 3;
+const FLAG_HAS_OVERLAY: u16 = 1 << 4;
+
+/// A single overlay source entry recorded inside an `APG2` `OverlayManifest`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OverlayManifestEntry {
+    pub name: String,
+    pub revision: u64,
+    pub blake3: String,
+}
+
+/// Manifest embedded in `APG2` containers recording the ordered base + overlay digests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OverlayManifest {
+    pub base_name: String,
+    pub base_blake3: String,
+    pub overlays: Vec<OverlayManifestEntry>,
+}
+
+fn validate_blake3_hex(label: &str, hex: &str) -> Result<()> {
+    if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(CoreError::InvalidContainer(format!(
+            "invalid BLAKE3 hex digest for {label}: expected 64 hex chars"
+        )));
+    }
+    Ok(())
+}
+
+impl OverlayManifest {
+    /// Encodes the overlay manifest deterministically with `OVM1` framing.
+    pub fn encode_canonical(&self) -> Result<Vec<u8>> {
+        if self.base_name.is_empty() {
+            return Err(CoreError::InvalidContainer(
+                "overlay manifest base_name cannot be empty".into(),
+            ));
+        }
+        validate_blake3_hex("base_blake3", &self.base_blake3)?;
+        if self.overlays.is_empty() {
+            return Err(CoreError::InvalidContainer(
+                "overlay manifest must contain at least one overlay entry".into(),
+            ));
+        }
+        let mut out = Vec::with_capacity(128 + self.overlays.len() * 96);
+        out.extend_from_slice(&OVM_MAGIC);
+        out.extend_from_slice(&OVM_VERSION.to_le_bytes());
+        write_str(&mut out, &self.base_name)?;
+        write_str(&mut out, &self.base_blake3)?;
+        let count = u32::try_from(self.overlays.len()).map_err(|_| {
+            CoreError::InvalidContainer("overlay manifest exceeds u32::MAX entries".into())
+        })?;
+        out.extend_from_slice(&count.to_le_bytes());
+        for entry in &self.overlays {
+            if entry.name.is_empty() {
+                return Err(CoreError::InvalidContainer(
+                    "overlay manifest entry name cannot be empty".into(),
+                ));
+            }
+            validate_blake3_hex(&format!("overlay `{}`", entry.name), &entry.blake3)?;
+            write_str(&mut out, &entry.name)?;
+            out.extend_from_slice(&entry.revision.to_le_bytes());
+            write_str(&mut out, &entry.blake3)?;
+        }
+        Ok(out)
+    }
+
+    /// Decodes and strictly validates an `OVM1` overlay manifest section.
+    pub fn decode_canonical(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() < 6 {
+            return Err(CoreError::InvalidContainer(
+                "overlay manifest too short".into(),
+            ));
+        }
+        if bytes[..4] != OVM_MAGIC {
+            return Err(CoreError::InvalidContainer(
+                "invalid overlay manifest magic (expected `OVM1`)".into(),
+            ));
+        }
+        let version = u16::from_le_bytes([bytes[4], bytes[5]]);
+        if version != OVM_VERSION {
+            return Err(CoreError::InvalidContainer(format!(
+                "unsupported overlay manifest version {version} (expected {OVM_VERSION})"
+            )));
+        }
+        let mut reader = Cursor::new(&bytes[6..]);
+        let base_name = reader.read_str()?;
+        if base_name.is_empty() {
+            return Err(CoreError::InvalidContainer(
+                "overlay manifest base_name cannot be empty".into(),
+            ));
+        }
+        let base_blake3 = reader.read_str()?;
+        validate_blake3_hex("base_blake3", &base_blake3)?;
+        if reader.remaining() < 4 {
+            return Err(CoreError::InvalidContainer(
+                "truncated overlay manifest entry count".into(),
+            ));
+        }
+        let count_bytes = [
+            reader.buf[reader.pos],
+            reader.buf[reader.pos + 1],
+            reader.buf[reader.pos + 2],
+            reader.buf[reader.pos + 3],
+        ];
+        reader.pos += 4;
+        let count = u32::from_le_bytes(count_bytes) as usize;
+        if count == 0 {
+            return Err(CoreError::InvalidContainer(
+                "overlay manifest must contain at least one overlay entry".into(),
+            ));
+        }
+        let mut overlays = Vec::with_capacity(count);
+        for _ in 0..count {
+            let name = reader.read_str()?;
+            if name.is_empty() {
+                return Err(CoreError::InvalidContainer(
+                    "overlay manifest entry name cannot be empty".into(),
+                ));
+            }
+            if reader.remaining() < 8 {
+                return Err(CoreError::InvalidContainer(
+                    "truncated overlay manifest entry revision".into(),
+                ));
+            }
+            let rev_slice = &reader.buf[reader.pos..reader.pos + 8];
+            reader.pos += 8;
+            let revision = u64::from_le_bytes([
+                rev_slice[0], rev_slice[1], rev_slice[2], rev_slice[3], rev_slice[4], rev_slice[5],
+                rev_slice[6], rev_slice[7],
+            ]);
+            let blake3 = reader.read_str()?;
+            validate_blake3_hex(&format!("overlay `{name}`"), &blake3)?;
+            overlays.push(OverlayManifestEntry {
+                name,
+                revision,
+                blake3,
+            });
+        }
+        if !reader.is_empty() {
+            return Err(CoreError::InvalidContainer(format!(
+                "unexpected {} trailing bytes in overlay manifest",
+                reader.remaining()
+            )));
+        }
+        Ok(Self {
+            base_name,
+            base_blake3,
+            overlays,
+        })
+    }
+}
 
 /// ABI pins recorded in and checked against `.apg` container headers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +273,7 @@ pub struct ApgArtifact {
     pub fold_payload: Option<Vec<u8>>,
     pub injection_payload: Option<Vec<u8>>,
     pub outline_payload: Option<Vec<u8>>,
+    pub overlay_manifest: Option<OverlayManifest>,
 }
 
 impl ApgArtifact {
@@ -152,6 +307,7 @@ impl ApgArtifact {
             fold_payload,
             injection_payload: None,
             outline_payload: None,
+            overlay_manifest: None,
         }
     }
 
@@ -177,6 +333,19 @@ impl ApgArtifact {
         self
     }
 
+    /// Attaches an optional `OVM1` overlay manifest, upgrading the container version to `APG2` (`2`).
+    pub fn with_overlay_manifest(mut self, manifest: Option<OverlayManifest>) -> Self {
+        if manifest.is_some() {
+            self.header.container_version = APG_CONTAINER_VERSION_V2;
+            self.header.flags |= FLAG_HAS_OVERLAY;
+        } else {
+            self.header.container_version = APG_CONTAINER_VERSION;
+            self.header.flags &= !FLAG_HAS_OVERLAY;
+        }
+        self.overlay_manifest = manifest;
+        self
+    }
+
     /// Encodes the container deterministically and appends a 32-byte BLAKE3 checksum.
     pub fn encode(&self) -> Result<Vec<u8>> {
         self.encode_with_abi(&self.header.abi)
@@ -197,6 +366,17 @@ impl ApgArtifact {
         if self.outline_payload.is_some() {
             flags |= FLAG_HAS_OUTLINE;
         }
+        let overlay_bytes = if let Some(manifest) = &self.overlay_manifest {
+            flags |= FLAG_HAS_OVERLAY;
+            Some(manifest.encode_canonical()?)
+        } else {
+            None
+        };
+        let container_version = if overlay_bytes.is_some() {
+            APG_CONTAINER_VERSION_V2
+        } else {
+            self.header.container_version
+        };
 
         let program_bytes = encode_canonical(&self.program);
         let profile_str = self.header.profile.as_deref().unwrap_or("");
@@ -208,10 +388,11 @@ impl ApgArtifact {
                 + hl_bytes.len()
                 + fold_bytes.len()
                 + self.injection_payload.as_ref().map_or(0, Vec::len)
-                + self.outline_payload.as_ref().map_or(0, Vec::len),
+                + self.outline_payload.as_ref().map_or(0, Vec::len)
+                + overlay_bytes.as_ref().map_or(0, Vec::len),
         );
         out.extend_from_slice(&APG_MAGIC);
-        out.extend_from_slice(&self.header.container_version.to_le_bytes());
+        out.extend_from_slice(&container_version.to_le_bytes());
         out.extend_from_slice(&flags.to_le_bytes());
         write_str(&mut out, &self.header.grammar_name)?;
         write_str(&mut out, profile_str)?;
@@ -228,6 +409,9 @@ impl ApgArtifact {
         }
         if let Some(out_bytes) = &self.outline_payload {
             write_bytes(&mut out, out_bytes)?;
+        }
+        if let Some(ov_bytes) = &overlay_bytes {
+            write_bytes(&mut out, ov_bytes)?;
         }
 
         let digest = blake3::hash(&out);
@@ -260,9 +444,11 @@ impl ApgArtifact {
             ));
         }
         let container_version = u16::from_le_bytes([bytes[4], bytes[5]]);
-        if container_version != APG_CONTAINER_VERSION {
+        if container_version != APG_CONTAINER_VERSION
+            && container_version != APG_CONTAINER_VERSION_V2
+        {
             return Err(CoreError::InvalidContainer(format!(
-                "unsupported .apg container version {container_version} (expected {APG_CONTAINER_VERSION})"
+                "unsupported .apg container version {container_version} (expected {APG_CONTAINER_VERSION} or {APG_CONTAINER_VERSION_V2})"
             )));
         }
 
@@ -274,10 +460,15 @@ impl ApgArtifact {
         }
 
         let flags = u16::from_le_bytes([bytes[6], bytes[7]]);
-        if flags & !(FLAG_HAS_HIGHLIGHT | FLAG_HAS_FOLD | FLAG_HAS_INJECTION | FLAG_HAS_OUTLINE) != 0
-        {
+        let v1_flags = FLAG_HAS_HIGHLIGHT | FLAG_HAS_FOLD | FLAG_HAS_INJECTION | FLAG_HAS_OUTLINE;
+        let allowed_flags = if container_version == APG_CONTAINER_VERSION_V2 {
+            v1_flags | FLAG_HAS_OVERLAY
+        } else {
+            v1_flags
+        };
+        if flags & !allowed_flags != 0 {
             return Err(CoreError::InvalidContainer(format!(
-                "unknown container flags: {flags:#06x}"
+                "unknown container flags {flags:#06x} for .apg container version {container_version}"
             )));
         }
 
@@ -303,6 +494,11 @@ impl ApgArtifact {
             None
         };
         let out_bytes_opt = if flags & FLAG_HAS_OUTLINE != 0 {
+            Some(reader.read_bytes()?)
+        } else {
+            None
+        };
+        let overlay_bytes_opt = if flags & FLAG_HAS_OVERLAY != 0 {
             Some(reader.read_bytes()?)
         } else {
             None
@@ -375,6 +571,11 @@ impl ApgArtifact {
         } else {
             None
         };
+        let overlay_manifest = if let Some(ov_bytes) = overlay_bytes_opt {
+            Some(OverlayManifest::decode_canonical(ov_bytes)?)
+        } else {
+            None
+        };
 
         Ok(Self {
             header: ApgHeader {
@@ -390,6 +591,7 @@ impl ApgArtifact {
             fold_payload,
             injection_payload,
             outline_payload,
+            overlay_manifest,
         })
     }
 
@@ -612,6 +814,64 @@ mod tests {
         wrong_magic[..4].copy_from_slice(b"NOPE");
         assert!(matches!(
             ApgArtifact::decode(&wrong_magic),
+            Err(CoreError::InvalidContainer(_))
+        ));
+    }
+
+    #[test]
+    fn apg2_overlay_manifest_roundtrip_and_tamper_reject() {
+        let src = starter_grammar_source("demo");
+        let prog = compile_grammar(&src, None).expect("compile");
+
+        // Without overlay manifest, container stays v1.
+        let v1_art = ApgArtifact::new(prog.clone(), None, None, None);
+        let v1_bytes = v1_art.encode().expect("encode v1");
+        assert_eq!(u16::from_le_bytes([v1_bytes[4], v1_bytes[5]]), APG_CONTAINER_VERSION);
+        let v1_decoded = ApgArtifact::decode(&v1_bytes).expect("decode v1");
+        assert_eq!(v1_decoded.header.container_version, APG_CONTAINER_VERSION);
+        assert!(v1_decoded.overlay_manifest.is_none());
+
+        // With overlay manifest, container upgrades to v2 and roundtrips deterministically.
+        let manifest = OverlayManifest {
+            base_name: "demo".into(),
+            base_blake3: blake3::hash(src.as_bytes()).to_hex().to_string(),
+            overlays: vec![OverlayManifestEntry {
+                name: "ov-ui".into(),
+                revision: 2,
+                blake3: blake3::hash(b"overlay-source").to_hex().to_string(),
+            }],
+        };
+        let v2_art = ApgArtifact::new(prog, None, None, None)
+            .with_overlay_manifest(Some(manifest.clone()));
+        let v2_bytes_1 = v2_art.encode().expect("encode v2");
+        let v2_bytes_2 = v2_art.encode().expect("encode v2 det");
+        assert_eq!(v2_bytes_1, v2_bytes_2);
+        assert_eq!(
+            u16::from_le_bytes([v2_bytes_1[4], v2_bytes_1[5]]),
+            APG_CONTAINER_VERSION_V2
+        );
+
+        let v2_decoded = ApgArtifact::decode(&v2_bytes_1).expect("decode v2");
+        assert_eq!(v2_decoded.header.container_version, APG_CONTAINER_VERSION_V2);
+        assert_eq!(v2_decoded.overlay_manifest, Some(manifest));
+
+        // 1-byte flip inside the overlay manifest payload fails integrity check.
+        let mut flipped = v2_bytes_1.clone();
+        let idx = flipped.len() - APG_CHECKSUM_LEN - 5;
+        flipped[idx] ^= 0x01;
+        assert_eq!(
+            ApgArtifact::decode(&flipped),
+            Err(CoreError::IntegrityMismatch)
+        );
+
+        // Forcing FLAG_HAS_OVERLAY into a v1 container fails closed (with recomputed checksum).
+        let mut bad_v1 = v1_bytes[..v1_bytes.len() - APG_CHECKSUM_LEN].to_vec();
+        let new_flags = u16::from_le_bytes([bad_v1[6], bad_v1[7]]) | FLAG_HAS_OVERLAY;
+        bad_v1[6..8].copy_from_slice(&new_flags.to_le_bytes());
+        let h = blake3::hash(&bad_v1);
+        bad_v1.extend_from_slice(h.as_bytes());
+        assert!(matches!(
+            ApgArtifact::decode(&bad_v1),
             Err(CoreError::InvalidContainer(_))
         ));
     }

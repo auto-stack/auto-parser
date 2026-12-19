@@ -1,0 +1,82 @@
+grammar(name: "mini-base", revision: 1, newline: false, stmt-end: ["semi"], sync: ["semi"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        line-comment(trivia: true) { line-comment: "//" }
+        kw-fn { literal: "fn" }
+        kw-let { literal: "let" }
+        lbrace { literal: "{" }
+        rbrace { literal: "}" }
+        lparen { literal: "(" }
+        rparen { literal: ")" }
+        comma { literal: "," }
+        eq { literal: "=" }
+        semi { literal: ";" }
+        plus { literal: "+" }
+        minus { literal: "-" }
+        string { quote: "\"", escape: true }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_" }
+        int { charset: "0-9" }
+    }
+    rules {
+        program {
+            list { ref(of: "decl") }
+        }
+        top-item(slot: true) {}
+        decl(recover: true) {
+            alt { ref(of: "fn-decl") }
+            alt { ref(of: "let-stmt") }
+            alt { ref(of: "top-item") }
+            alt { ref(of: "expr-stmt") }
+        }
+        fn-decl {
+            tok(of: "kw-fn", field: "kw")
+            tok(of: "ident", field: "name", cut: true)
+            lit(of: "(")
+            opt { ref(of: "param-list", field: "params") }
+            lit(of: ")")
+            ref(of: "block", field: "body")
+        }
+        param-list {
+            tok(of: "ident", field: "param")
+            many { ref(of: "param-tail") }
+        }
+        param-tail {
+            lit(of: ",")
+            tok(of: "ident", field: "param")
+        }
+        block {
+            lit(of: "{")
+            list { ref(of: "block-stmt") }
+            lit(of: "}")
+        }
+        block-stmt {
+            alt { ref(of: "let-stmt") }
+            alt { ref(of: "expr-stmt") }
+        }
+        let-stmt {
+            tok(of: "kw-let", field: "kw")
+            tok(of: "ident", field: "name", cut: true)
+            lit(of: "=")
+            ref(of: "expr", field: "value")
+            lit(of: ";")
+        }
+        expr-stmt {
+            ref(of: "expr", field: "expr")
+            lit(of: ";")
+        }
+        expr {
+            pratt(of: "bin")
+        }
+        atom {
+            alt { tok(of: "ident") }
+            alt { tok(of: "int") }
+            alt { tok(of: "string") }
+        }
+    }
+    pratt(bin) {
+        primary: "atom"
+        op(binding: 10, assoc: "left") { of: "+" }
+        op(binding: 10, assoc: "left") { of: "-" }
+        group: ["(", ")"]
+    }
+}

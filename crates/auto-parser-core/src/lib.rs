@@ -12,13 +12,19 @@ pub mod scaffold;
 pub mod session;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use ace_syntax_grammar::{compile as ace_compile, compile_profile as ace_compile_profile, CompileDiag};
+use ace_syntax_grammar::{
+    compile as ace_compile, compile_profile as ace_compile_profile,
+    compile_profile_overlay as ace_compile_profile_overlay, inspect_overlay_header, CompileDiag,
+};
 use serde::Serialize;
 
 pub use ace_syntax_runtime::program::GrammarProgram;
-pub use crate::apg::{AbiVersions, ApgArtifact, ApgHeader, APG_CONTAINER_VERSION, APG_MAGIC};
+pub use crate::apg::{
+    AbiVersions, ApgArtifact, ApgHeader, OverlayManifest, OverlayManifestEntry,
+    APG_CONTAINER_VERSION, APG_CONTAINER_VERSION_V2, APG_MAGIC,
+};
 pub use crate::bench::{run_benchmark, BenchReport};
 pub use crate::corpus::{
     discover_and_run_corpus, discover_and_run_corpus_with_queries, format_corpus, parse_corpus,
@@ -72,6 +78,8 @@ pub struct CheckSummary {
     pub has_injections: bool,
     pub has_outline: bool,
     pub abi: AbiVersions,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overlay_manifest: Option<OverlayManifest>,
 }
 
 /// Summary returned after compiling a `.at` grammar source into a `.apg` file.
@@ -89,6 +97,8 @@ pub struct CompileSummary {
     pub has_injections: bool,
     pub has_outline: bool,
     pub abi: AbiVersions,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overlay_manifest: Option<OverlayManifest>,
 }
 
 /// Compiles an Atom `grammar-contract v1` source string into a validated `GrammarProgram`.
@@ -102,6 +112,48 @@ pub fn compile_grammar(source: &str, profile: Option<&str>) -> Result<GrammarPro
     })?;
     program.validate_references()?;
     Ok(program)
+}
+
+/// Compiles a base Atom grammar with zero or more ordered overlay sources.
+///
+/// When `overlay_sources` is empty, delegates directly to `compile_grammar` and returns `None`
+/// for the manifest so existing `APG1` outputs remain byte-identical.
+pub fn compile_grammar_with_overlays(
+    base_source: &str,
+    profile: Option<&str>,
+    overlay_sources: &[&str],
+) -> Result<(GrammarProgram, Option<OverlayManifest>)> {
+    if overlay_sources.is_empty() {
+        return Ok((compile_grammar(base_source, profile)?, None));
+    }
+    let program = ace_compile_profile_overlay(base_source, profile, overlay_sources).map_err(
+        |diags| CoreError::Compile {
+            diags: diags.into_iter().map(map_compile_diag).collect(),
+        },
+    )?;
+    program.validate_references()?;
+
+    let mut overlays = Vec::with_capacity(overlay_sources.len());
+    let mut base_name = String::new();
+    for src in overlay_sources {
+        let hdr = inspect_overlay_header(src).map_err(|diags| CoreError::Compile {
+            diags: diags.into_iter().map(map_compile_diag).collect(),
+        })?;
+        if base_name.is_empty() {
+            base_name = hdr.extends.clone();
+        }
+        overlays.push(OverlayManifestEntry {
+            name: hdr.name,
+            revision: hdr.revision,
+            blake3: blake3::hash(src.as_bytes()).to_hex().to_string(),
+        });
+    }
+    let manifest = OverlayManifest {
+        base_name,
+        base_blake3: blake3::hash(base_source.as_bytes()).to_hex().to_string(),
+        overlays,
+    };
+    Ok((program, Some(manifest)))
 }
 
 /// Validates an Atom grammar file on disk without emitting a binary artifact.
@@ -146,8 +198,37 @@ pub fn check_grammar_file_all(
     injections_path: Option<&Path>,
     outline_path: Option<&Path>,
 ) -> Result<CheckSummary> {
+    check_grammar_file_with_overlays(
+        path,
+        profile,
+        &[],
+        highlights_path,
+        folds_path,
+        injections_path,
+        outline_path,
+    )
+}
+
+/// Validates a grammar file plus ordered overlays and optional query files.
+pub fn check_grammar_file_with_overlays(
+    path: &Path,
+    profile: Option<&str>,
+    overlay_paths: &[PathBuf],
+    highlights_path: Option<&Path>,
+    folds_path: Option<&Path>,
+    injections_path: Option<&Path>,
+    outline_path: Option<&Path>,
+) -> Result<CheckSummary> {
     let source = fs::read_to_string(path).map_err(|e| CoreError::io(path.display().to_string(), e))?;
-    let program = compile_grammar(&source, profile)?;
+    let mut overlay_sources = Vec::with_capacity(overlay_paths.len());
+    for op in overlay_paths {
+        overlay_sources.push(
+            fs::read_to_string(op).map_err(|e| CoreError::io(op.display().to_string(), e))?,
+        );
+    }
+    let overlay_refs: Vec<&str> = overlay_sources.iter().map(String::as_str).collect();
+    let (program, overlay_manifest) =
+        compile_grammar_with_overlays(&source, profile, &overlay_refs)?;
     let has_highlights = if let Some(hp) = highlights_path {
         let hsrc = fs::read_to_string(hp).map_err(|e| CoreError::io(hp.display().to_string(), e))?;
         compile_highlights(&hsrc, &program)?;
@@ -189,6 +270,7 @@ pub fn check_grammar_file_all(
         has_injections,
         has_outline,
         abi: AbiVersions::for_program(&program),
+        overlay_manifest,
     })
 }
 
@@ -249,9 +331,40 @@ pub fn compile_grammar_file_all(
     injections_path: Option<&Path>,
     outline_path: Option<&Path>,
 ) -> Result<CompileSummary> {
+    compile_grammar_file_with_overlays(
+        grammar_path,
+        out_path,
+        profile,
+        &[],
+        highlights_path,
+        folds_path,
+        injections_path,
+        outline_path,
+    )
+}
+
+/// Compiles a `.at` grammar file plus ordered overlays and optional query payloads into `.apg` (`APG1`/`APG2`).
+pub fn compile_grammar_file_with_overlays(
+    grammar_path: &Path,
+    out_path: &Path,
+    profile: Option<&str>,
+    overlay_paths: &[PathBuf],
+    highlights_path: Option<&Path>,
+    folds_path: Option<&Path>,
+    injections_path: Option<&Path>,
+    outline_path: Option<&Path>,
+) -> Result<CompileSummary> {
     let source = fs::read_to_string(grammar_path)
         .map_err(|e| CoreError::io(grammar_path.display().to_string(), e))?;
-    let program = compile_grammar(&source, profile)?;
+    let mut overlay_sources = Vec::with_capacity(overlay_paths.len());
+    for op in overlay_paths {
+        overlay_sources.push(
+            fs::read_to_string(op).map_err(|e| CoreError::io(op.display().to_string(), e))?,
+        );
+    }
+    let overlay_refs: Vec<&str> = overlay_sources.iter().map(String::as_str).collect();
+    let (program, overlay_manifest) =
+        compile_grammar_with_overlays(&source, profile, &overlay_refs)?;
     let hl_bytes = if let Some(hp) = highlights_path {
         let hsrc = fs::read_to_string(hp).map_err(|e| CoreError::io(hp.display().to_string(), e))?;
         Some(compile_highlights(&hsrc, &program)?.encode_canonical()?)
@@ -279,7 +392,8 @@ pub fn compile_grammar_file_all(
 
     let artifact = ApgArtifact::new(program, profile.map(str::to_string), hl_bytes, fld_bytes)
         .with_injection_payload(inj_bytes)
-        .with_outline_payload(out_bytes);
+        .with_outline_payload(out_bytes)
+        .with_overlay_manifest(overlay_manifest.clone());
     let encoded = artifact.encode()?;
     artifact.write_to_file(out_path)?;
     Ok(CompileSummary {
@@ -294,6 +408,7 @@ pub fn compile_grammar_file_all(
         has_injections: artifact.injection_payload.is_some(),
         has_outline: artifact.outline_payload.is_some(),
         abi: artifact.header.abi.clone(),
+        overlay_manifest,
     })
 }
 

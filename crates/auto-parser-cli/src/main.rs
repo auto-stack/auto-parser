@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use auto_parser_core::{
-    check_grammar_file_all, compile_folds, compile_grammar, compile_grammar_file_all,
-    compile_highlights, compile_injections, compile_outline, discover_and_run_corpus_with_queries,
-    fold_session, highlight_injected_session, highlight_session, init_project, inspect_apepkg_file,
+    check_grammar_file_with_overlays, compile_folds, compile_grammar,
+    compile_grammar_file_with_overlays, compile_grammar_with_overlays, compile_highlights,
+    compile_injections, compile_outline, discover_and_run_corpus_with_queries, fold_session,
+    highlight_injected_session, highlight_session, init_project, inspect_apepkg_file,
     outline_tree_session, pack_all_grammars, pack_grammar_dir, render_ansi_highlights,
     render_ansi_joint_highlights, render_injected_parse_output, render_outline_tree_text,
     render_parse_output, verify_pack_dist, ApgArtifact, CoreError, FoldRegion, GrammarProgram,
@@ -199,6 +200,7 @@ fn cmd_init(args: &[String]) -> Result<()> {
 
 fn cmd_check(args: &[String]) -> Result<()> {
     let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut highlights_path: Option<PathBuf> = None;
     let mut folds_path: Option<PathBuf> = None;
     let mut injections_path: Option<PathBuf> = None;
@@ -211,9 +213,13 @@ fn cmd_check(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser check <grammar.at> [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--outline <o.at>] [--profile <name>] [--json]"
+                    "Usage: auto-parser check <grammar.at> [--overlay <ov.at>]... [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--outline <o.at>] [--profile <name>] [--json]"
                 );
                 return Ok(());
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(require_value(args, i, "--overlay")?));
             }
             "--highlights" => {
                 i += 1;
@@ -254,9 +260,10 @@ fn cmd_check(args: &[String]) -> Result<()> {
     let path = grammar_path.ok_or_else(|| {
         CoreError::InvalidInput("missing required `<grammar.at>` argument for `check`".into())
     })?;
-    let summary = check_grammar_file_all(
+    let summary = check_grammar_file_with_overlays(
         &path,
         profile.as_deref(),
+        &overlay_paths,
         highlights_path.as_deref(),
         folds_path.as_deref(),
         injections_path.as_deref(),
@@ -264,6 +271,21 @@ fn cmd_check(args: &[String]) -> Result<()> {
     )?;
     if json {
         print_json(&summary)?;
+    } else if let Some(ref ov) = summary.overlay_manifest {
+        let names: Vec<&str> = ov.overlays.iter().map(|e| e.name.as_str()).collect();
+        println!(
+            "ok: grammar `{}` (id: {}, tokens: {}, rules: {}, pratt: {}, overlays: [{}], highlights: {}, folds: {}, injections: {}, outline: {})",
+            summary.grammar_name,
+            summary.grammar_id,
+            summary.token_count,
+            summary.rule_count,
+            summary.pratt_count,
+            names.join(","),
+            summary.has_highlights,
+            summary.has_folds,
+            summary.has_injections,
+            summary.has_outline
+        );
     } else {
         println!(
             "ok: grammar `{}` (id: {}, tokens: {}, rules: {}, pratt: {}, highlights: {}, folds: {}, injections: {}, outline: {})",
@@ -284,6 +306,7 @@ fn cmd_check(args: &[String]) -> Result<()> {
 fn cmd_compile(args: &[String]) -> Result<()> {
     let mut grammar_path: Option<PathBuf> = None;
     let mut out_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut highlights_path: Option<PathBuf> = None;
     let mut folds_path: Option<PathBuf> = None;
     let mut injections_path: Option<PathBuf> = None;
@@ -296,13 +319,17 @@ fn cmd_compile(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser compile <grammar.at> [-o <out.apg>] [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--outline <o.at>] [--profile <name>] [--json]"
+                    "Usage: auto-parser compile <grammar.at> [-o <out.apg>] [--overlay <ov.at>]... [--highlights <h.at>] [--folds <f.at>] [--injections <i.at>] [--outline <o.at>] [--profile <name>] [--json]"
                 );
                 return Ok(());
             }
             "-o" | "--out" => {
                 i += 1;
                 out_path = Some(PathBuf::from(require_value(args, i, "-o/--out")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(require_value(args, i, "--overlay")?));
             }
             "--highlights" => {
                 i += 1;
@@ -346,10 +373,11 @@ fn cmd_compile(args: &[String]) -> Result<()> {
         CoreError::InvalidInput("missing required `<grammar.at>` argument for `compile`".into())
     })?;
     let resolved_out = out_path.unwrap_or_else(|| default_apg_output(&gpath, profile.as_deref()));
-    let summary = compile_grammar_file_all(
+    let summary = compile_grammar_file_with_overlays(
         &gpath,
         &resolved_out,
         profile.as_deref(),
+        &overlay_paths,
         highlights_path.as_deref(),
         folds_path.as_deref(),
         injections_path.as_deref(),
@@ -357,6 +385,21 @@ fn cmd_compile(args: &[String]) -> Result<()> {
     )?;
     if json {
         print_json(&summary)?;
+    } else if let Some(ref ov) = summary.overlay_manifest {
+        let names: Vec<&str> = ov.overlays.iter().map(|e| e.name.as_str()).collect();
+        println!(
+            "compiled `{}` -> `{}` ({} bytes, grammar_id={}, blake3={}, overlays=[{}], highlights={}, folds={}, injections={}, outline={})",
+            summary.grammar_name,
+            summary.output_path,
+            summary.output_bytes,
+            summary.grammar_id,
+            &summary.blake3[..16],
+            names.join(","),
+            summary.has_highlights,
+            summary.has_folds,
+            summary.has_injections,
+            summary.has_outline
+        );
     } else {
         println!(
             "compiled `{}` -> `{}` ({} bytes, grammar_id={}, blake3={}, highlights={}, folds={}, injections={}, outline={})",
@@ -377,6 +420,7 @@ fn cmd_compile(args: &[String]) -> Result<()> {
 fn cmd_parse(args: &[String]) -> Result<()> {
     let mut apg_path: Option<PathBuf> = None;
     let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut injections_path: Option<PathBuf> = None;
     let mut inject_specs: Vec<String> = Vec::new();
     let mut inject_dirs: Vec<PathBuf> = Vec::new();
@@ -393,7 +437,7 @@ fn cmd_parse(args: &[String]) -> Result<()> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Usage: auto-parser parse (--apg <file.apg> | --grammar <grammar.at>) [<source>|-] [--injections <i.at>] [--inject <lang=path>]... [--inject-dir <dir>]... [--profile <name>] [--format sexpr|json|tree] [--trivia] [--verify-lossless] [--edit <start:end=text>]... [--json]"
+                    "Usage: auto-parser parse (--apg <file.apg> | --grammar <grammar.at> [--overlay <ov.at>]...) [<source>|-] [--injections <i.at>] [--inject <lang=path>]... [--inject-dir <dir>]... [--profile <name>] [--format sexpr|json|tree] [--trivia] [--verify-lossless] [--edit <start:end=text>]... [--json]"
                 );
                 return Ok(());
             }
@@ -404,6 +448,10 @@ fn cmd_parse(args: &[String]) -> Result<()> {
             "--grammar" => {
                 i += 1;
                 grammar_path = Some(PathBuf::from(require_value(args, i, "--grammar")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(require_value(args, i, "--overlay")?));
             }
             "--injections" => {
                 i += 1;
@@ -458,10 +506,11 @@ fn cmd_parse(args: &[String]) -> Result<()> {
     let use_injections =
         injections_path.is_some() || !inject_specs.is_empty() || !inject_dirs.is_empty();
     if use_injections {
-        let (program, artifact_opt) = load_program_with_artifact(
+        let (program, artifact_opt) = load_program_with_artifact_and_overlays(
             apg_path.as_deref(),
             grammar_path.as_deref(),
             profile.as_deref(),
+            &overlay_paths,
         )?;
         let inj_prog = resolve_injection_program(
             injections_path.as_deref(),
@@ -491,7 +540,12 @@ fn cmd_parse(args: &[String]) -> Result<()> {
         return Ok(());
     }
 
-    let program = load_program(apg_path.as_deref(), grammar_path.as_deref(), profile.as_deref())?;
+    let program = load_program_with_overlays(
+        apg_path.as_deref(),
+        grammar_path.as_deref(),
+        profile.as_deref(),
+        &overlay_paths,
+    )?;
     let mut session = ParserSession::new(program, &source)?;
     let inc_stats = if edits.is_empty() {
         None
@@ -1600,11 +1654,12 @@ fn load_program_with_artifact(
     }
 }
 
-fn load_program(
+fn load_program_with_artifact_and_overlays(
     apg_path: Option<&Path>,
     grammar_path: Option<&Path>,
     profile: Option<&str>,
-) -> Result<GrammarProgram> {
+    overlay_paths: &[PathBuf],
+) -> Result<(GrammarProgram, Option<ApgArtifact>)> {
     match (apg_path, grammar_path) {
         (Some(_), Some(_)) => Err(CoreError::InvalidInput(
             "pass either `--apg` or `--grammar`, not both".into(),
@@ -1618,14 +1673,48 @@ fn load_program(
                     "`--profile` cannot be combined with `--apg` (profile is already baked into the .apg artifact)".into(),
                 ));
             }
-            Ok(ApgArtifact::read_from_file(apg)?.program)
+            if !overlay_paths.is_empty() {
+                return Err(CoreError::InvalidInput(
+                    "`--overlay` cannot be combined with `--apg` (overlays are already baked into the .apg artifact)".into(),
+                ));
+            }
+            let art = ApgArtifact::read_from_file(apg)?;
+            let prog = art.program.clone();
+            Ok((prog, Some(art)))
         }
         (None, Some(gpath)) => {
             let src = fs::read_to_string(gpath)
                 .map_err(|e| CoreError::io(gpath.display().to_string(), e))?;
-            compile_grammar(&src, profile)
+            if overlay_paths.is_empty() {
+                return Ok((compile_grammar(&src, profile)?, None));
+            }
+            let mut ov_sources = Vec::with_capacity(overlay_paths.len());
+            for op in overlay_paths {
+                ov_sources.push(
+                    fs::read_to_string(op)
+                        .map_err(|e| CoreError::io(op.display().to_string(), e))?,
+                );
+            }
+            let ov_refs: Vec<&str> = ov_sources.iter().map(String::as_str).collect();
+            let (prog, _) = compile_grammar_with_overlays(&src, profile, &ov_refs)?;
+            Ok((prog, None))
         }
     }
+}
+
+fn load_program_with_overlays(
+    apg_path: Option<&Path>,
+    grammar_path: Option<&Path>,
+    profile: Option<&str>,
+    overlay_paths: &[PathBuf],
+) -> Result<GrammarProgram> {
+    Ok(load_program_with_artifact_and_overlays(
+        apg_path,
+        grammar_path,
+        profile,
+        overlay_paths,
+    )?
+    .0)
 }
 
 fn read_source_input(source_path: Option<&str>) -> Result<String> {

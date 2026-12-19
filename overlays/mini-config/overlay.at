@@ -1,0 +1,22 @@
+grammar(name: "mini-config", revision: 1, extends: "mini-base") {
+    contextual(version: 1) {
+        name(kw_config, spelling: "config", token: "ident", role: "config")
+    }
+    rules {
+        config-entry {
+            tok(of: "ident", field: "key")
+            lit(of: "=")
+            ref(of: "expr", field: "value")
+            lit(of: ";")
+        }
+    }
+    extend(slot: "top-item") {
+        config-decl {
+            name(of: "kw_config", field: "kw")
+            tok(of: "ident", field: "name", cut: true)
+            lit(of: "{")
+            list { ref(of: "config-entry") }
+            lit(of: "}")
+        }
+    }
+}

@@ -1,0 +1,23 @@
+grammar(name: "mini-ui", revision: 1, extends: "mini-base") {
+    contextual(version: 1) {
+        name(kw_node, spelling: "node", token: "ident", role: "node")
+        name(kw_view, spelling: "view", token: "ident", role: "view")
+    }
+    rules {
+        view-block {
+            name(of: "kw_view", field: "kw")
+            lit(of: "{")
+            list { ref(of: "let-stmt") }
+            lit(of: "}")
+        }
+    }
+    extend(slot: "top-item") {
+        node-decl {
+            name(of: "kw_node", field: "kw")
+            tok(of: "ident", field: "name", cut: true)
+            lit(of: "{")
+            list { ref(of: "view-block") }
+            lit(of: "}")
+        }
+    }
+}

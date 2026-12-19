@@ -4,7 +4,7 @@ use ace_syntax_runtime::cst::reconstruct;
 use ace_syntax_runtime::edit::{incremental_reparse, FallbackReason};
 use ace_syntax_runtime::lexer::CompiledScanner;
 use ace_syntax_runtime::outline::{outline as extract_outline, OutlineItem};
-use ace_syntax_runtime::parse::{parse_snapshot, ParseOutput};
+use ace_syntax_runtime::parse::{parse_snapshot_with_ctx, CtxTokenText, ParseOutput};
 use ace_syntax_runtime::position::LineIndex;
 use ace_syntax_runtime::program::{Budget, GrammarProgram};
 use ace_syntax_runtime::snapshot::{Edit, EditRequest, PageStore, Snapshot};
@@ -99,6 +99,33 @@ pub struct ParserSession {
     budget: Budget,
 }
 
+struct SnapshotCtxSource<'s> {
+    snap: &'s Snapshot,
+}
+
+impl<'s> CtxTokenText for SnapshotCtxSource<'s> {
+    fn token_equals(&self, start: u64, end: u64, want: &str) -> bool {
+        self.snap
+            .read_bytes(start, end)
+            .map(|b| b == want.as_bytes())
+            .unwrap_or(false)
+    }
+}
+
+fn parse_with_program_ctx(
+    program: &GrammarProgram,
+    scanner: &CompiledScanner,
+    snapshot: &Snapshot,
+    budget: &Budget,
+) -> std::result::Result<ParseOutput, ace_syntax_runtime::program::RtError> {
+    if program.ctx_names.is_empty() {
+        parse_snapshot_with_ctx(program, scanner, snapshot, budget, None)
+    } else {
+        let src = SnapshotCtxSource { snap: snapshot };
+        parse_snapshot_with_ctx(program, scanner, snapshot, budget, Some(&src))
+    }
+}
+
 impl ParserSession {
     /// Initializes a parse session for `source_text` using `program`.
     pub fn new(program: GrammarProgram, source_text: &str) -> Result<Self> {
@@ -107,7 +134,7 @@ impl ParserSession {
         let store = Rc::new(PageStore::new());
         let snapshot = Snapshot::from_text(&store, source_text);
         let budget = Budget::default();
-        let output = parse_snapshot(&program, &scanner, &snapshot, &budget)?;
+        let output = parse_with_program_ctx(&program, &scanner, &snapshot, &budget)?;
         Ok(Self {
             program,
             scanner,
@@ -202,7 +229,7 @@ impl ParserSession {
 
     /// Re-parses the current snapshot from scratch and asserts identical canonical CST structure.
     pub fn verify_eq_fresh(&self) -> Result<()> {
-        let fresh = parse_snapshot(&self.program, &self.scanner, &self.snapshot, &self.budget)?;
+        let fresh = parse_with_program_ctx(&self.program, &self.scanner, &self.snapshot, &self.budget)?;
         let inc_canon = self.output.tree.canonical();
         let fresh_canon = fresh.tree.canonical();
         if inc_canon != fresh_canon {
