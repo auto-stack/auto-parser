@@ -18,7 +18,7 @@
 | **Phase 3 · HIR 方言降落与生态独立发行（✅ 已完成）** | 在稳定 CST 之上挂接独立 `auto-parser-dialect`（`CST → ACE HIR → AV/Rust/C`）映射工具链、`dialect diff` 差分 Oracle 与 `.dtest` 语料运行器 | `auto-lang` ACE M2（`crates/*` 已就绪） | `PLAN-009` ～ `PLAN-010`（全部已归档） |
 | **Phase 4 · 可组合 Overlay、`dialect-schema/2` 与增量骨架（✅ 已完成）** | `extends` + `@slot` 语法叠加、`Auto` 完整语言车道与四端差分、领域双产出（`DomainRow` + Level 1/2 脱糖），以及对接 `Design 76` 的 Tier A/B 增量投影 | Phase 3 完成（**已就绪**） | `PLAN-011` ～ `PLAN-013` 全部已归档 |
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（🚧 进行中）** | 同源生成零开销 Rust/Auto 静态投影代码（反哺 `project.rs` 减法与 M7 AACE 自举），并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态 | Phase 4 完成 | `PLAN-014`（`reviewed`：生成器已合入 `main`，`auto-lang` 试点分支待合入 `master`）；`PLAN-015`（`drafting`） |
-| **Phase 6 · 双轨并行前端替换与生态收口（📝 规划中）** | `auto-parser` 侧补齐 `host-crate`/Wave 1/`diag-rules`/Stage A Auto AST/`codegen-bundle`；`auto-lang` 抽离 `ace-source-ast` + 独立 `ace-frontend-autoparser` + feature flag 双轨分波迁移并通过 AutoUI/AGE/AutoOS 门禁 | Phase 5A 完成 | `PLAN-016`（`drafting`）；`PLAN-017`（`drafting`）；`PLAN-018`（`drafting`） |
+| **Phase 6 · 双轨并行前端替换与生态收口（🚧 进行中）** | `auto-parser` 侧补齐 `host-crate`/Wave 1/`diag-rules`/Stage A Auto AST/`codegen-bundle`；`auto-lang` 抽离 `ace-source-ast` + 独立 `ace-frontend-autoparser` + feature flag 双轨分波迁移并通过 AutoUI/AGE/AutoOS 门禁 | Phase 5A 完成 | `PLAN-016`（已归档）；`PLAN-017`（`drafting`）；`PLAN-018`（`drafting`） |
 | **Phase 7 · Stage A AACE 前端与 Stage B 自举不动点（📝 规划中）** | 同源 `--lang auto` 生成完整 AACE 前端，并在规则冻结后重写 `auto-parser-auto` 验证 Gen1==Gen2==Gen3（0-Byte-Diff） | Phase 6C 完成 | `PLAN-019`（`drafting`） |
 
 ---
@@ -104,9 +104,9 @@
 
 ---
 
-## Phase 6：双轨并行前端替换与全生态收口（📝 规划中 · 基准：[05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md)）
+## Phase 6：双轨并行前端替换与全生态收口（🚧 进行中 · 基准：[05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md)）
 
-- 1. 📝 **[PLAN-016 · `auto-parser` `host-crate` 生成器、Wave 1/`diag-rules` Schema、Stage A Auto AST 与 `codegen-bundle` 就绪](../plans/016-autoparser-host-codegen-and-auto-ast-readiness.md)**（Phase 6A，`drafting 0/6`，依赖 `014`，纯 `auto-parser` 侧准备、零侵入 `auto-lang`）
+- 1. ✅ **[PLAN-016 · `auto-parser` `host-crate` 生成器、Wave 1/`diag-rules` Schema、Stage A Auto AST 与 `codegen-bundle` 就绪](../plans/archived/016-autoparser-host-codegen-and-auto-ast-readiness.md)**（Phase 6A，已交付并归档 2026-12-19，`auto-parser` `1d1b659`，93/93 PASS，零侵入 `auto-lang`）
 - 2. 📝 **[PLAN-017 · `auto-lang` 双轨并行前端 crate（`ace-source-ast` / `ace-frontend-autoparser`）与 Wave 0 试点迁入](../plans/017-autolang-parallel-frontend-crate-and-wave0.md)**（Phase 6B，`drafting 0/6`，依赖 `014`, `016`）
 - 3. 📝 **[PLAN-018 · 规则族分波迁移（Wave 1–4）、全生态门禁与手写 `project.rs` 退役](../plans/018-rule-family-cutover-waves-and-ecosystem-gate.md)**（Phase 6C，`drafting 0/6`，依赖 `016`, `017`）
 

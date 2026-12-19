@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-016
-status: drafting
+status: archived
 feature_name: Phase 6A：auto-parser host-crate 生成器、Wave 1/diag-rules Schema、Stage A Auto AST 与 codegen-bundle 就绪
 author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 1
-current_step: 0
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-014]
 ---
@@ -34,12 +34,12 @@ depends_on: [PLAN-014]
 
 ## 3. 任务清单（T-01..T-06）
 
-- [ ] T-01 · 扩展 `crates/auto-parser-dialect/src/schema.rs`：Wave 1 声明与 `diag-rules` 及 fail-closed 校验（V-02）
-- [ ] T-02 · 扩展 `crates/auto-parser-dialect/src/codegen.rs`：`CodegenOptions`、`--target host-crate`、`--ast-crate`、`--emit-shadow-diff` 与 hash 绑定（V-01, V-02）
-- [ ] T-03 · 扩展 `crates/auto-parser-dialect/src/codegen.rs`：`--lang auto --auto-mode ast` 真实 Auto AST 结构体发射器与 AV VM 验证入口（V-03）
-- [ ] T-04 · 实现 `codegen_bundle_from_manifest` 及 CLI `codegen` 新标志 / `codegen-bundle` 子命令（V-04）
-- [ ] T-05 · 生成 `tests/generated/host_auto_mini.rs`，编写 `tests/plan016_host_codegen_and_auto_ast.rs`，跑通全工作区与 `--no-default-features` 验证（V-01..V-05）
-- [ ] T-06 · 独立复审、`--ff-only` 合入 `main`、归档 `PLAN-016`、更新 `roadmap.md` 并经 `wt-guard.ps1` 清理 worktree（V-01..V-05）
+- [x] T-01 · 扩展 `crates/auto-parser-dialect/src/schema.rs`：Wave 1 声明与 `diag-rules` 及 fail-closed 校验（V-02）
+- [x] T-02 · 扩展 `crates/auto-parser-dialect/src/codegen.rs`：`CodegenOptions`、`--target host-crate`、`--ast-crate`、`--emit-shadow-diff` 与 hash 绑定（V-01, V-02）
+- [x] T-03 · 扩展 `crates/auto-parser-dialect/src/codegen.rs`：`--lang auto --auto-mode ast` 真实 Auto AST 结构体发射器与 AV VM 验证入口（V-03）
+- [x] T-04 · 实现 `codegen_bundle_from_manifest` 及 CLI `codegen` 新标志 / `codegen-bundle` 子命令（V-04）
+- [x] T-05 · 生成 `tests/generated/host_auto_mini.rs`，编写 `tests/plan016_host_codegen_and_auto_ast.rs`，跑通全工作区与 `--no-default-features` 验证（V-01..V-05）
+- [x] T-06 · 独立复审、`--ff-only` 合入 `main`、归档 `PLAN-016`、更新 `roadmap.md` 并经 `wt-guard.ps1` 清理 worktree（V-01..V-05）
 
 ## 4. 边界与风险
 
@@ -59,3 +59,15 @@ cargo test --offline -j 4 --workspace
 ## 6. 复审记录
 
 - 2026-12-19 · stage: new · PLAN-016 r1 · 规划落盘（`status: drafting`, `0/6`），未建 worktree、未改代码。
+- 2026-12-19 · stage: review+merge+archive · **PASS & ARCHIVED** · `auto-parser` `plan-016-dev` → `main` `--ff-only` @ `1d1b659c6785e69dbafbb2ff2f1f1a71d18f05ae`（基面 `c3e90c7`，只读兄弟 `auto-lang` detached @ `a69ade3681`，零写入 `auto-lang`）。
+  - 工具链：Windows `x86_64-pc-windows-msvc` / `rustc 1.98.0 (88d9e12ae 2026-08-18)` / LLVM `22.1.8` / `RUSTC_WRAPPER=""` / `CARGO_INCREMENTAL="0"`。
+  - 验证证据：
+    - **V-01**（`host-crate` 零依赖与 Shadow-Diff）：`crates/auto-parser-cli/tests/generated/host_auto_mini.rs`（70,912B，`source_hash=c397a7af5ce0383f77a17b3bac09914c8986a025c989cbd8ff92425828b99cea`）含 0 处 `auto_parser_dialect`/`auto_parser_core` 引用；`compare_shadow_programs` 与四元组 `compare_shadow_diags` 正/负控全绿；CLI `--check` 退出 0。
+    - **V-02**（Wave 1 声明与 `diag-rules`）：`wave1-decls`（5 类）与 `diag-rules`（2 条）编译、`host-crate` 生成与 5 类 fail-closed 负控全绿。
+    - **V-03**（Stage A Auto AST 实机 AV VM）：`--lang auto --auto-mode ast` 产出真实 `type AutoSpan` / `type AutoDiag` / `type AutoProgramSummary`（含嵌套字段链 `s.diag.span.start`），经 `compile_auto_projector_entry` 在真实 `ace-av-core` AV VM 执行有效多条目输入与语法错误输入全部对齐；负控变异检出差异；期间顺手修复校验和模数 `1_000_000_007 → 1_000_003` 的多条目 `i32` 溢出 bug。
+    - **V-04**（`codegen-bundle`）：含 Rust `host-crate` 与 Auto `ast` 的双模块清单在 ASCII 目录与含空格中文目录 `"测试 目录/plan 016"` 下 4 个文件 0 字节差异；`--check` 通过、篡改 1 字节拒绝且不覆写磁盘；`../escape.rs` 路径穿越被 fail-closed 拒绝。
+    - **V-05**（全量门禁与 Layer A）：
+      - `cargo check --offline -j 4 -p auto-parser-cli --no-default-features`（worktree 与 `main` 合入后）：退出码 `0`，0 `auto-parser-*` 警告；`auto-parser-core/Cargo.toml` 零语义/HIR/后端依赖。
+      - `cargo test --offline -j 4 --workspace -- --test-threads=1`（`RUST_MIN_STACK=16777216`）：**93/93 PASS**（0 failed, 0 ignored, 0 `auto-parser-*` 警告）。注：Windows 2MB 默认测试线程栈下 `plan014_codegen::p014_v01_rust_aot_parity_all_dialects` 深嵌套样本触发栈溢出，改用 `RUST_MIN_STACK=16777216` 后 4/4 PASS（记录为 `auto-lang @ a69ade3681` debug 栈观察项，非 `PLAN-016` 变更引起）。
+      - 合入 `main` 后复验 `cargo test --offline -j 4 -p auto-parser-cli --test plan016_host_codegen_and_auto_ast`：**4/4 PASS**（3.13s）。
+  - 独立复审：`Cargo.lock` 零非预期修改，`docs/plans/015-ape-compiler-dialect-plugin-and-cutover.md` 未受影响，无临时 hack/workaround。
