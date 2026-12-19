@@ -16,10 +16,14 @@ use auto_parser_core::{compile_grammar, compile_grammar_with_overlays, ApgArtifa
 
 pub use ace_av_core::ExecLimits;
 pub use crate::codegen::{
-    codegen_from_files, compile_and_run_auto_projector_on_av, compile_auto_projector_entry,
-    compute_codegen_source_hash, compute_rust_wire_parity, emit_auto, emit_rust, encode_cst_wire,
-    run_loaded_projector_on_av, runtime_project_for_parity, CodegenIr, CodegenLang, CodegenReport,
-    WireParitySummary, GENERATOR_VERSION,
+    codegen_bundle_from_manifest, codegen_from_files, codegen_from_files_with_options,
+    compile_and_run_auto_projector_on_av, compile_auto_projector_entry,
+    compute_codegen_source_hash, compute_codegen_source_hash_with_options,
+    compute_rust_wire_parity, emit_auto, emit_auto_ast_structs, emit_auto_with_options,
+    emit_rust, emit_rust_host_crate, emit_rust_with_options, encode_cst_wire,
+    run_loaded_projector_on_av, runtime_project_for_parity, AutoCodegenMode,
+    BundleCodegenReport, BundleModuleReport, CodegenIr, CodegenLang, CodegenOptions,
+    CodegenReport, RustCodegenTarget, WireParitySummary, GENERATOR_VERSION,
 };
 pub use crate::corpus::{
     parse_dialect_corpus, run_dialect_test_file, run_dialect_test_path, DialectCaseReport,
@@ -41,8 +45,9 @@ pub use crate::pipeline::{
 };
 pub use crate::project::{project_cst_to_ast, project_cst_with_domain};
 pub use crate::schema::{
-    compile_dialect, DialectCheckSummary, DialectProfile, DialectProgram, DialectUnitKind,
-    UnitDeclSpec,
+    compile_dialect, DeclAttrMapping, DiagRuleSpec, DialectCheckSummary, DialectProfile,
+    DialectProgram, DialectUnitKind, ExtDeclMapping, SpecDeclMapping, TypeAliasMapping,
+    UnitDeclSpec, UseDeclMapping, Wave1DeclsMapping,
 };
 pub use crate::units::{
     content_hash, extract_item_tree, project_unit_body_by_key, shift_domain_row_spans,

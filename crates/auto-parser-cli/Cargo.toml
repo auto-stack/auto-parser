@@ -33,3 +33,8 @@ tempfile.workspace = true
 name = "plan014_codegen"
 path = "tests/plan014_codegen.rs"
 required-features = ["dialect"]
+
+[[test]]
+name = "plan016_host_codegen_and_auto_ast"
+path = "tests/plan016_host_codegen_and_auto_ast.rs"
+required-features = ["dialect"]

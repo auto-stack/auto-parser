@@ -13,16 +13,18 @@ use ace_core::source::SourceProfile;
 use ace_core::verify::verify_auto_language;
 use ace_syntax_runtime::cst::{FLAG_ERROR, FLAG_MISSING, FLAG_TRIVIA};
 use ace_syntax_runtime::program::{GrammarProgram, RULE_KIND_BASE, TOKEN_KIND_BASE};
+use auto_atom::{Atom as AtomDoc, AtomParser};
+use auto_val::{Kid, Node as AtomNode, Value as AtomValue};
 use auto_parser_core::{compile_grammar, compile_grammar_with_overlays, ParserSession};
 use serde::Serialize;
 
 use crate::error::{DialectDiagnostic, DialectError, Result};
 use crate::project::project_cst_to_ast;
 use crate::schema::{
-    compile_dialect, AssignMapping, ClosureMapping, ConstMapping, DialectBinOp, DialectProgram,
-    DialectType, EnumMapping, FnMapping, ForInMapping, GroupMapping, IfMapping,
+    compile_dialect, AssignMapping, ClosureMapping, ConstMapping, DiagRuleSpec, DialectBinOp,
+    DialectProgram, DialectType, EnumMapping, FnMapping, ForInMapping, GroupMapping, IfMapping,
     IndexAssignMapping, IsMatchMapping, LetMapping, ParamItemSpec, ParamListMapping,
-    PilotDeclsMapping, RecordMapping, TryMapping, WhileMapping,
+    PilotDeclsMapping, RecordMapping, TryMapping, Wave1DeclsMapping, WhileMapping,
 };
 
 pub const GENERATOR_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -51,6 +53,85 @@ impl CodegenLang {
     }
 }
 
+/// Target shape for `--lang rust`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RustCodegenTarget {
+    #[default]
+    Default,
+    HostCrate,
+}
+
+impl RustCodegenTarget {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "default" => Some(Self::Default),
+            "host-crate" | "host" => Some(Self::HostCrate),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::HostCrate => "host-crate",
+        }
+    }
+}
+
+/// Emission mode for `--lang auto`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AutoCodegenMode {
+    #[default]
+    WireParity,
+    AstStructs,
+}
+
+impl AutoCodegenMode {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "wire-parity" | "wire" => Some(Self::WireParity),
+            "ast" | "ast-structs" => Some(Self::AstStructs),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::WireParity => "wire-parity",
+            Self::AstStructs => "ast",
+        }
+    }
+}
+
+/// Additional codegen options introduced in PLAN-016 (default preserves PLAN-014 output exactly).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodegenOptions {
+    pub rust_target: RustCodegenTarget,
+    pub ast_crate: String,
+    pub emit_shadow_diff: bool,
+    pub auto_mode: AutoCodegenMode,
+}
+
+impl Default for CodegenOptions {
+    fn default() -> Self {
+        Self {
+            rust_target: RustCodegenTarget::Default,
+            ast_crate: "ace_core::source::ast".to_string(),
+            emit_shadow_diff: false,
+            auto_mode: AutoCodegenMode::WireParity,
+        }
+    }
+}
+
+impl CodegenOptions {
+    pub fn is_default_options(&self) -> bool {
+        self.rust_target == RustCodegenTarget::Default
+            && self.ast_crate == "ace_core::source::ast"
+            && !self.emit_shadow_diff
+            && self.auto_mode == AutoCodegenMode::WireParity
+    }
+}
+
 /// Summary of a codegen or `--check` invocation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CodegenReport {
@@ -62,6 +143,28 @@ pub struct CodegenReport {
     pub bytes: usize,
     pub checked: bool,
     pub mode: String,
+}
+
+/// Per-module summary emitted by `codegen-bundle`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BundleModuleReport {
+    pub name: String,
+    pub lang: String,
+    pub mode: String,
+    pub out: String,
+    pub source_hash: String,
+    pub bytes: usize,
+}
+
+/// Summary returned by `codegen_bundle_from_manifest`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BundleCodegenReport {
+    pub manifest_path: String,
+    pub out_dir: String,
+    pub checked: bool,
+    pub module_count: usize,
+    pub lock_path: String,
+    pub modules: Vec<BundleModuleReport>,
 }
 
 /// Canonical deterministic intermediate representation consumed by both
@@ -114,6 +217,10 @@ pub struct CodegenIr {
     pub list_lit_rule: Option<ListLitIr>,
     pub group: Option<GroupMapping>,
     pub pilot_decls: Option<PilotDeclsMapping>,
+    pub wave1_decls: Option<Wave1DeclsMapping>,
+    pub diag_rules: Vec<DiagRuleSpec>,
+    pub stmt_rule_kinds: Vec<u32>,
+    pub expr_rule_kinds: Vec<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -171,11 +278,12 @@ impl CodegenIr {
     ) -> Result<Self> {
         let is_full = dialect.fn_rule.is_some();
         let is_pilot = dialect.pilot_decls.is_some();
-        if !is_full && !is_pilot {
+        let is_wave1 = dialect.wave1_decls.is_some();
+        if !is_full && !is_pilot && !is_wave1 {
             return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
                 "codegen.unsupported-dialect",
                 "codegen",
-                "domain-only dialects without `fn` or `pilot-decls` mappings cannot be AOT-generated yet",
+                "domain-only dialects without `fn`, `pilot-decls`, or `wave1-decls` mappings cannot be AOT-generated yet",
             )]));
         }
         if dialect.domain.is_some() {
@@ -266,6 +374,29 @@ impl CodegenIr {
             punct_tokens: sorted_vec(&l.punct_tokens),
         });
 
+        let mut stmt_set = std::collections::HashSet::new();
+        if let Some(m) = &dialect.let_rule { stmt_set.insert(m.rule_kind); }
+        if let Some(m) = &dialect.assign_rule { stmt_set.insert(m.rule_kind); }
+        if let Some(m) = &dialect.index_assign_rule { stmt_set.insert(m.rule_kind); }
+        if let Some(m) = &dialect.if_rule { stmt_set.insert(m.rule_kind); }
+        if let Some(m) = &dialect.while_rule { stmt_set.insert(m.rule_kind); }
+        if let Some(m) = &dialect.for_in_rule { stmt_set.insert(m.rule_kind); }
+        if let Some(m) = &dialect.is_match_rule { stmt_set.insert(m.rule_kind); }
+        if let Some(m) = &dialect.try_rule { stmt_set.insert(m.rule_kind); }
+        if let Some(r) = &dialect.return_rule { stmt_set.insert(r.rule_kind); }
+        if let Some(r) = dialect.expr_stmt_rule { stmt_set.insert(r); }
+
+        let mut expr_set = std::collections::HashSet::new();
+        for &k in dialect.unary_rules.keys() { expr_set.insert(k); }
+        for &k in dialect.call_or_var_rules.keys() { expr_set.insert(k); }
+        if let Some(m) = &dialect.list_lit_rule { expr_set.insert(m.rule_kind); }
+        if let Some(m) = &dialect.closure_rule { expr_set.insert(m.rule_kind); }
+        for &k in &dialect.int_lit_tokens { expr_set.insert(k); }
+        for &k in &dialect.float_lit_tokens { expr_set.insert(k); }
+        for &k in &dialect.str_lit_tokens { expr_set.insert(k); }
+        for &k in &dialect.bool_true_tokens { expr_set.insert(k); }
+        for &k in &dialect.bool_false_tokens { expr_set.insert(k); }
+
         Ok(Self {
             grammar_name: grammar.name.clone(),
             grammar_id: grammar.grammar_id().to_string(),
@@ -313,14 +444,20 @@ impl CodegenIr {
             list_lit_rule,
             group: dialect.group,
             pilot_decls: dialect.pilot_decls.clone(),
+            wave1_decls: dialect.wave1_decls.clone(),
+            diag_rules: dialect.diag_rules.clone(),
+            stmt_rule_kinds: sorted_vec(&stmt_set),
+            expr_rule_kinds: sorted_vec(&expr_set),
         })
     }
 
     pub fn mode_name(&self) -> &'static str {
         if self.pilot_decls.is_some() {
             "pilot-decls"
-        } else {
+        } else if self.fn_rule.is_some() {
             "full-dialect"
+        } else {
+            "wave1-decls"
         }
     }
 }
@@ -351,6 +488,44 @@ pub fn compute_codegen_source_hash(
     hasher.finalize().to_hex().to_string()
 }
 
+/// Compute a deterministic BLAKE3 digest including PLAN-016 `CodegenOptions`.
+/// When `options.is_default_options()` is true, returns the exact same hash as
+/// [`compute_codegen_source_hash`] for full PLAN-014 backward compatibility.
+pub fn compute_codegen_source_hash_with_options(
+    grammar_id: &str,
+    dialect_bytes: &[u8],
+    overlay_bytes: &[&[u8]],
+    lang: CodegenLang,
+    options: &CodegenOptions,
+) -> String {
+    if options.is_default_options() {
+        return compute_codegen_source_hash(grammar_id, dialect_bytes, overlay_bytes, lang);
+    }
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"auto-parser-codegen-v2\0");
+    hasher.update(GENERATOR_VERSION.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(lang.as_str().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(options.rust_target.as_str().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(options.ast_crate.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(&[u8::from(options.emit_shadow_diff)]);
+    hasher.update(options.auto_mode.as_str().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(grammar_id.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(&(dialect_bytes.len() as u64).to_le_bytes());
+    hasher.update(dialect_bytes);
+    hasher.update(&(overlay_bytes.len() as u64).to_le_bytes());
+    for ov in overlay_bytes {
+        hasher.update(&(ov.len() as u64).to_le_bytes());
+        hasher.update(ov);
+    }
+    hasher.finalize().to_hex().to_string()
+}
+
 /// Generate source bytes from files, supporting `--check` (compare without modifying)
 /// and atomic write (never corrupting existing valid output on error).
 pub fn codegen_from_files(
@@ -362,6 +537,27 @@ pub fn codegen_from_files(
     output_path: &Path,
     check_only: bool,
 ) -> Result<CodegenReport> {
+    codegen_from_files_with_options(
+        grammar_path,
+        overlay_paths,
+        profile,
+        dialect_path,
+        lang,
+        output_path,
+        check_only,
+        &CodegenOptions::default(),
+    )
+}
+
+/// Render codegen output bytes in memory without touching disk.
+fn render_codegen_in_memory(
+    grammar_path: &Path,
+    overlay_paths: &[PathBuf],
+    profile: Option<&str>,
+    dialect_path: &Path,
+    lang: CodegenLang,
+    options: &CodegenOptions,
+) -> Result<(CodegenIr, String)> {
     let grammar_src = fs::read_to_string(grammar_path)
         .map_err(|e| DialectError::io(grammar_path.display().to_string(), e))?;
     let mut overlay_srcs = Vec::with_capacity(overlay_paths.len());
@@ -383,17 +579,41 @@ pub fn codegen_from_files(
     };
     let dialect = compile_dialect(&dialect_src, &grammar)?;
     let ov_bytes: Vec<&[u8]> = overlay_srcs.iter().map(|s| s.as_bytes()).collect();
-    let source_hash = compute_codegen_source_hash(
+    let source_hash = compute_codegen_source_hash_with_options(
         &grammar.grammar_id().to_string(),
         dialect_src.as_bytes(),
         &ov_bytes,
         lang,
+        options,
     );
     let ir = CodegenIr::build(&grammar, &dialect, source_hash)?;
     let rendered = match lang {
-        CodegenLang::Rust => emit_rust(&ir)?,
-        CodegenLang::Auto => emit_auto(&ir)?,
+        CodegenLang::Rust => emit_rust_with_options(&ir, options)?,
+        CodegenLang::Auto => emit_auto_with_options(&ir, options)?,
     };
+    Ok((ir, rendered))
+}
+
+/// Generate source bytes from files with explicit `CodegenOptions`.
+#[allow(clippy::too_many_arguments)]
+pub fn codegen_from_files_with_options(
+    grammar_path: &Path,
+    overlay_paths: &[PathBuf],
+    profile: Option<&str>,
+    dialect_path: &Path,
+    lang: CodegenLang,
+    output_path: &Path,
+    check_only: bool,
+    options: &CodegenOptions,
+) -> Result<CodegenReport> {
+    let (ir, rendered) = render_codegen_in_memory(
+        grammar_path,
+        overlay_paths,
+        profile,
+        dialect_path,
+        lang,
+        options,
+    )?;
     let rendered_bytes = rendered.as_bytes();
 
     if check_only {
@@ -424,8 +644,29 @@ pub fn codegen_from_files(
         output_path: output_path.display().to_string(),
         bytes: rendered_bytes.len(),
         checked: check_only,
-        mode: ir.mode_name().to_string(),
+        mode: effective_mode_name(&ir, lang, options).to_string(),
     })
+}
+
+fn effective_mode_name(ir: &CodegenIr, lang: CodegenLang, options: &CodegenOptions) -> &'static str {
+    match lang {
+        CodegenLang::Rust => match options.rust_target {
+            RustCodegenTarget::Default => ir.mode_name(),
+            RustCodegenTarget::HostCrate => {
+                if ir.fn_rule.is_some() {
+                    "host-crate"
+                } else if ir.wave1_decls.is_some() {
+                    "host-crate-wave1"
+                } else {
+                    "pilot-decls"
+                }
+            }
+        },
+        CodegenLang::Auto => match options.auto_mode {
+            AutoCodegenMode::WireParity => ir.mode_name(),
+            AutoCodegenMode::AstStructs => "auto-ast-structs",
+        },
+    }
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -461,11 +702,405 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 // ============================================================================
 
 pub fn emit_rust(ir: &CodegenIr) -> Result<String> {
-    if let Some(pilot) = &ir.pilot_decls {
-        emit_rust_pilot_decls(ir, pilot)
-    } else {
-        emit_rust_full_dialect(ir)
+    emit_rust_with_options(ir, &CodegenOptions::default())
+}
+
+pub fn emit_rust_with_options(ir: &CodegenIr, options: &CodegenOptions) -> Result<String> {
+    match options.rust_target {
+        RustCodegenTarget::Default => {
+            if let Some(pilot) = &ir.pilot_decls {
+                emit_rust_pilot_decls(ir, pilot)
+            } else if ir.fn_rule.is_some() {
+                emit_rust_full_dialect(ir)
+            } else {
+                emit_rust_host_crate(ir, options)
+            }
+        }
+        RustCodegenTarget::HostCrate => {
+            if let Some(pilot) = &ir.pilot_decls {
+                emit_rust_pilot_decls(ir, pilot)
+            } else {
+                emit_rust_host_crate(ir, options)
+            }
+        }
     }
+}
+
+/// Emit a self-contained Rust module with zero dependencies on the parser generator crates.
+/// Only imports `ace_syntax_runtime`, `<ast_crate>`, and `Span`.
+pub fn emit_rust_host_crate(ir: &CodegenIr, options: &CodegenOptions) -> Result<String> {
+    let ast_crate = options.ast_crate.trim();
+    if ast_crate.is_empty() {
+        return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "codegen.empty-ast-crate",
+            "codegen",
+            "`--ast-crate` must not be empty",
+        )]));
+    }
+    let span_import = if ast_crate == "ace_core::source::ast" {
+        "ace_core::atom_text::Span".to_string()
+    } else {
+        format!("{ast_crate}::Span")
+    };
+
+    if ir.fn_rule.is_none() {
+        return emit_rust_wave1_only_host(ir, ast_crate, &span_import, options.emit_shadow_diff);
+    }
+
+    // Reuse the exact iterative engine from `emit_rust_full_dialect` and adapt its outer
+    // imports, diagnostic type, and public entry point for zero-dep host crate consumption.
+    let mut base = emit_rust_full_dialect(ir)?;
+    let old_header = concat!(
+        "// mode: full-dialect\n"
+    );
+    base = base.replacen(old_header, "// mode: host-crate\n", 1);
+
+    let old_imports = concat!(
+        "use std::collections::HashSet;\n",
+        "use ace_core::atom_text::Span;\n",
+        "use ace_core::source::ast::*;\n",
+        "use ace_syntax_runtime::cst::{CstTree, FLAG_ERROR, FLAG_MISSING, FLAG_TRIVIA, NO_FIELD};\n",
+        "use ace_syntax_runtime::position::LineIndex;\n",
+        "use ace_syntax_runtime::program::{GrammarProgram, KIND_CALL, KIND_ERROR, KIND_MISSING, KIND_POSTFIX, RULE_KIND_BASE, TOKEN_KIND_BASE};\n",
+        "use ace_syntax_runtime::snapshot::Snapshot;\n",
+        "use auto_parser_core::ParserSession;\n",
+        "use auto_parser_dialect::{DialectDiagnostic, DialectError, Result};\n",
+    );
+    let new_imports = format!(
+        "use std::collections::HashSet;\n\
+         use {span_import};\n\
+         use {ast_crate}::*;\n\
+         use ace_syntax_runtime::cst::{{CstTree, FLAG_ERROR, FLAG_MISSING, FLAG_TRIVIA, NO_FIELD}};\n\
+         use ace_syntax_runtime::position::LineIndex;\n\
+         use ace_syntax_runtime::program::{{GrammarProgram, KIND_CALL, KIND_ERROR, KIND_MISSING, KIND_POSTFIX, RULE_KIND_BASE, TOKEN_KIND_BASE}};\n\
+         use ace_syntax_runtime::snapshot::Snapshot;\n"
+    );
+    if !base.contains(old_imports) {
+        return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "codegen.internal-template-mismatch",
+            "codegen",
+            "failed to adapt generated imports for host-crate target",
+        )]));
+    }
+    base = base.replacen(old_imports, &new_imports, 1);
+
+    // Strip the outer `project_cst_to_ast(session: &ParserSession, ...)` wrapper and replace
+    // with the host-crate `project_cst(source, grammar, tree, snap) -> Result<Program, HostDiag>`.
+    let entry_marker = "pub fn project_cst_to_ast(session: &ParserSession, source: &str) -> Result<Program> {";
+    let Some(entry_pos) = base.find(entry_marker) else {
+        return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "codegen.internal-template-mismatch",
+            "codegen",
+            "failed to locate entry point for host-crate target",
+        )]));
+    };
+    base.truncate(entry_pos);
+    base = base.replace(
+        "fn diag_node(&self, code: &str, nid: u32, message: impl Into<String>) -> DialectDiagnostic {",
+        "fn diag_node(&self, code: &'static str, nid: u32, message: impl Into<String>) -> HostDiag {",
+    );
+    base = base.replace("DialectDiagnostic", "HostDiag");
+
+    emit_host_diag_and_wave1_section(&mut base, ir);
+
+    // Emit host-crate public entry point returning the first deterministic 4-tuple HostDiag.
+    let _ = writeln!(base);
+    let _ = writeln!(
+        base,
+        "pub fn project_cst(source: &str, grammar: &GrammarProgram, tree: &CstTree, snap: &Snapshot) -> std::result::Result<Program, HostDiag> {{"
+    );
+    let _ = writeln!(base, "    let index = LineIndex::build(snap);");
+    let _ = writeln!(base, "    if !tree.diags.is_empty() || tree.has_error_nodes() {{");
+    let _ = writeln!(base, "        if let Some(d) = match_first_diag_rule(tree) {{ return Err(d); }}");
+    let _ = writeln!(base, "        if let Some(sd) = tree.diags.first() {{");
+    let _ = writeln!(base, "            return Err(HostDiag::spanned(\"dialect.syntax-parse\", \"syntax\", sd.message.clone(), snap, &index, sd.start, sd.end));");
+    let _ = writeln!(base, "        }}");
+    let _ = writeln!(base, "        return Err(HostDiag::unspanned(\"dialect.syntax-error-node\", \"syntax\", \"CST contains recovered ERROR/MISSING nodes\"));");
+    let _ = writeln!(base, "    }}");
+    let _ = writeln!(base, "    let mut top_nodes = Vec::new();");
+    let _ = writeln!(base, "    for raw_child in tree.children(tree.root) {{");
+    let _ = writeln!(base, "        let nd = tree.node(raw_child);");
+    let _ = writeln!(base, "        if nd.flags & (FLAG_TRIVIA | FLAG_ERROR | FLAG_MISSING) != 0 {{ continue; }}");
+    let _ = writeln!(base, "        top_nodes.push(raw_child);");
+    let _ = writeln!(base, "    }}");
+    let _ = writeln!(base, "    let mut ctx = CstView {{ grammar, tree, snap, source, index: &index, declared_records: HashSet::new() }};");
+    let _ = writeln!(base, "    let mut declared_records = HashSet::new();");
+    if let Some(rm) = &ir.record_rule {
+        let _ = writeln!(base, "    for &raw_child in &top_nodes {{");
+        let _ = writeln!(base, "        let child = ctx.unwrap_transparent(raw_child);");
+        let _ = writeln!(base, "        if tree.kind(child) == {} {{", rm.rule_kind);
+        let _ = writeln!(base, "            if let Ok(name) = ctx.find_ident_in_field(child, {}, \"record.name\") {{ declared_records.insert(name.name); }}", rm.name_field);
+        let _ = writeln!(base, "        }}");
+        let _ = writeln!(base, "    }}");
+    }
+    if let Some(em) = &ir.enum_rule {
+        let _ = writeln!(base, "    for &raw_child in &top_nodes {{");
+        let _ = writeln!(base, "        let child = ctx.unwrap_transparent(raw_child);");
+        let _ = writeln!(base, "        if tree.kind(child) == {} {{", em.rule_kind);
+        let _ = writeln!(base, "            if let Ok(name) = ctx.find_ident_in_field(child, {}, \"enum.name\") {{ declared_records.insert(name.name); }}", em.name_field);
+        let _ = writeln!(base, "        }}");
+        let _ = writeln!(base, "    }}");
+    }
+    let _ = writeln!(base, "    ctx.declared_records = declared_records;");
+    let _ = writeln!(base, "    let mut items = Vec::new();");
+    let _ = writeln!(base, "    for raw_child in top_nodes {{");
+    let _ = writeln!(base, "        let child = ctx.unwrap_transparent(raw_child);");
+    let _ = writeln!(base, "        let kind = tree.kind(child);");
+    let _ = writeln!(base, "        if ctx.is_token(kind) && is_top_skip_token(kind) {{ continue; }}");
+    let _ = writeln!(base, "        match kind {{");
+    if let Some(fm) = &ir.fn_rule {
+        let _ = writeln!(base, "            {} => items.push(Item::Fn(ctx.project_fn(child)?)),", fm.rule_kind);
+    }
+    if let Some(rm) = &ir.record_rule {
+        let _ = writeln!(base, "            {} => items.push(Item::Type(ctx.project_record(child)?)),", rm.rule_kind);
+    }
+    if let Some(em) = &ir.enum_rule {
+        let _ = writeln!(base, "            {} => items.push(Item::Enum(ctx.project_enum(child)?)),", em.rule_kind);
+    }
+    if let Some(cm) = &ir.const_rule {
+        let _ = writeln!(base, "            {} => items.push(Item::Const(ctx.project_const(child)?)),", cm.rule_kind);
+    }
+    let _ = writeln!(
+        base,
+        "            _ => return Err(ctx.diag_node(\"dialect.unsupported-top-level\", child, format!(\"top-level construct `{{}}` is not mapped in `{{}}` profile\", ctx.kind_name(kind), PROFILE_NAME))),"
+    );
+    let _ = writeln!(base, "        }}");
+    let _ = writeln!(base, "    }}");
+    let _ = writeln!(base, "    Ok(Program {{ items }})");
+    let _ = writeln!(base, "}}");
+
+    if options.emit_shadow_diff {
+        emit_shadow_diff_helpers(&mut base, true);
+    }
+
+    Ok(base)
+}
+
+fn emit_rust_wave1_only_host(
+    ir: &CodegenIr,
+    ast_crate: &str,
+    span_import: &str,
+    emit_shadow_diff: bool,
+) -> Result<String> {
+    let mut o = String::with_capacity(8192);
+    let _ = writeln!(o, "// @generated by auto-parser codegen (v{})", ir.generator_version);
+    let _ = writeln!(o, "// mode: host-crate-wave1");
+    let _ = writeln!(o, "// grammar: {}", ir.grammar_name);
+    let _ = writeln!(o, "// grammar_id: {}", ir.grammar_id);
+    let _ = writeln!(o, "// source_hash: {}", ir.source_hash);
+    let _ = writeln!(o, "// profile: {}", ir.profile);
+    let _ = writeln!(o, "// DO NOT EDIT BY HAND");
+    let _ = writeln!(o);
+    let _ = writeln!(o, "#![allow(dead_code, unused_imports, unused_variables, unused_mut, clippy::all)]");
+    let _ = writeln!(o);
+    let _ = writeln!(o, "use {span_import};");
+    if emit_shadow_diff {
+        let _ = writeln!(o, "use {ast_crate}::Program;");
+    }
+    let _ = writeln!(o, "use ace_syntax_runtime::cst::{{CstTree, FLAG_ERROR, FLAG_MISSING}};");
+    let _ = writeln!(o, "use ace_syntax_runtime::position::LineIndex;");
+    let _ = writeln!(o, "use ace_syntax_runtime::snapshot::Snapshot;");
+    let _ = writeln!(o);
+    let _ = writeln!(o, "pub const GENERATOR_VERSION: &str = {};", rs_str(&ir.generator_version));
+    let _ = writeln!(o, "pub const GRAMMAR_ID: &str = {};", rs_str(&ir.grammar_id));
+    let _ = writeln!(o, "pub const SOURCE_HASH: &str = {};", rs_str(&ir.source_hash));
+    let _ = writeln!(o, "pub const PROFILE_NAME: &str = {};", rs_str(&ir.profile));
+    let _ = writeln!(o);
+    let _ = writeln!(o, "#[inline]");
+    let _ = writeln!(o, "fn is_top_skip_token(kind: u32) -> bool {{");
+    emit_u32_match_bool(&mut o, "kind", &ir.top_skip_tokens);
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    emit_host_diag_and_wave1_section(&mut o, ir);
+
+    if emit_shadow_diff {
+        emit_shadow_diff_helpers(&mut o, true);
+    }
+    Ok(o)
+}
+
+fn emit_host_diag_and_wave1_section(o: &mut String, ir: &CodegenIr) {
+    let _ = writeln!(o);
+    let _ = writeln!(o, "#[derive(Debug, Clone, PartialEq, Eq)]");
+    let _ = writeln!(o, "pub struct HostDiag {{");
+    let _ = writeln!(o, "    pub stage: &'static str,");
+    let _ = writeln!(o, "    pub code: &'static str,");
+    let _ = writeln!(o, "    pub span: Span,");
+    let _ = writeln!(o, "    pub message: String,");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+    let _ = writeln!(o, "impl HostDiag {{");
+    let _ = writeln!(o, "    pub fn spanned(code: &'static str, stage: &'static str, message: impl Into<String>, _snap: &Snapshot, _index: &LineIndex, start: u64, end: u64) -> Self {{");
+    let _ = writeln!(o, "        Self {{ stage, code, span: Span {{ start: start as usize, end: end as usize }}, message: message.into() }}");
+    let _ = writeln!(o, "    }}");
+    let _ = writeln!(o, "    pub fn unspanned(code: &'static str, stage: &'static str, message: impl Into<String>) -> Self {{");
+    let _ = writeln!(o, "        Self {{ stage, code, span: Span {{ start: 0, end: 0 }}, message: message.into() }}");
+    let _ = writeln!(o, "    }}");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    let _ = writeln!(o, "#[derive(Debug, Clone, Copy, PartialEq, Eq)]");
+    let _ = writeln!(o, "pub struct HostDiagRule {{");
+    let _ = writeln!(o, "    pub id: u32,");
+    let _ = writeln!(o, "    pub on_rule: Option<u32>,");
+    let _ = writeln!(o, "    pub on_token: Option<u32>,");
+    let _ = writeln!(o, "    pub missing_field: Option<u32>,");
+    let _ = writeln!(o, "    pub stage: &'static str,");
+    let _ = writeln!(o, "    pub code: &'static str,");
+    let _ = writeln!(o, "    pub message: &'static str,");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    let _ = writeln!(o, "pub const HOST_DIAG_RULES: &[HostDiagRule] = &[");
+    for dr in &ir.diag_rules {
+        let _ = writeln!(
+            o,
+            "    HostDiagRule {{ id: {}, on_rule: {:?}, on_token: {:?}, missing_field: {:?}, stage: {}, code: {}, message: {} }},",
+            dr.id,
+            dr.on_rule,
+            dr.on_token,
+            dr.missing_field,
+            rs_str(&dr.stage),
+            rs_str(&dr.code),
+            rs_str(&dr.message)
+        );
+    }
+    let _ = writeln!(o, "];");
+    let _ = writeln!(o);
+
+    let _ = writeln!(o, "pub fn match_first_diag_rule(tree: &CstTree) -> Option<HostDiag> {{");
+    let _ = writeln!(o, "    if HOST_DIAG_RULES.is_empty() {{ return None; }}");
+    let _ = writeln!(o, "    let mut stack = vec![tree.root];");
+    let _ = writeln!(o, "    while let Some(nid) = stack.pop() {{");
+    let _ = writeln!(o, "        let nd = tree.node(nid);");
+    let _ = writeln!(o, "        if nd.flags & (FLAG_ERROR | FLAG_MISSING) != 0 {{");
+    let _ = writeln!(o, "            let (s, e) = tree.abs_range(nid);");
+    let _ = writeln!(o, "            for r in HOST_DIAG_RULES {{");
+    let _ = writeln!(o, "                let hit = r.on_rule == Some(nd.kind) || r.on_token == Some(nd.kind);");
+    let _ = writeln!(o, "                if hit {{");
+    let _ = writeln!(o, "                    return Some(HostDiag {{ stage: r.stage, code: r.code, span: Span {{ start: s as usize, end: e as usize }}, message: r.message.to_string() }});");
+    let _ = writeln!(o, "                }}");
+    let _ = writeln!(o, "            }}");
+    let _ = writeln!(o, "        }}");
+    let _ = writeln!(o, "        let mut kids = Vec::new();");
+    let _ = writeln!(o, "        tree.for_each_child(nid, |c, f| {{ kids.push((c, f)); }});");
+    let _ = writeln!(o, "        for &(c, f) in &kids {{");
+    let _ = writeln!(o, "            let cnd = tree.node(c);");
+    let _ = writeln!(o, "            if cnd.flags & FLAG_MISSING != 0 {{");
+    let _ = writeln!(o, "                let (s, e) = tree.abs_range(c);");
+    let _ = writeln!(o, "                for r in HOST_DIAG_RULES {{");
+    let _ = writeln!(o, "                    if r.missing_field == Some(f) {{");
+    let _ = writeln!(o, "                        return Some(HostDiag {{ stage: r.stage, code: r.code, span: Span {{ start: s as usize, end: e as usize }}, message: r.message.to_string() }});");
+    let _ = writeln!(o, "                    }}");
+    let _ = writeln!(o, "                }}");
+    let _ = writeln!(o, "            }}");
+    let _ = writeln!(o, "        }}");
+    let _ = writeln!(o, "        for &(c, _) in kids.iter().rev() {{ stack.push(c); }}");
+    let _ = writeln!(o, "    }}");
+    let _ = writeln!(o, "    None");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    // Wave 1 declaration kind constants and classifier
+    if let Some(w1) = &ir.wave1_decls {
+        if let Some(m) = &w1.use_decl {
+            let _ = writeln!(o, "pub const WAVE1_RULE_USE_DECL: u32 = {};", m.rule);
+        }
+        if let Some(m) = &w1.type_alias {
+            let _ = writeln!(o, "pub const WAVE1_RULE_TYPE_ALIAS: u32 = {};", m.rule);
+        }
+        if let Some(m) = &w1.spec_decl {
+            let _ = writeln!(o, "pub const WAVE1_RULE_SPEC_DECL: u32 = {};", m.rule);
+        }
+        if let Some(m) = &w1.ext_decl {
+            let _ = writeln!(o, "pub const WAVE1_RULE_EXT_DECL: u32 = {};", m.rule);
+        }
+        if let Some(m) = &w1.decl_attr {
+            let _ = writeln!(o, "pub const WAVE1_RULE_DECL_ATTR: u32 = {};", m.rule);
+        }
+    }
+    let _ = writeln!(o, "#[derive(Debug, Clone, Copy, PartialEq, Eq)]");
+    let _ = writeln!(o, "pub enum HostDeclKind {{");
+    let _ = writeln!(o, "    Fn, Record, Enum, Const, UseDecl, TypeAlias, SpecDecl, ExtDecl, DeclAttr, Skip, Unknown,");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+    let _ = writeln!(o, "pub fn classify_decl_kind(kind: u32) -> HostDeclKind {{");
+    let _ = writeln!(o, "    match kind {{");
+    if let Some(fm) = &ir.fn_rule {
+        let _ = writeln!(o, "        {} => HostDeclKind::Fn,", fm.rule_kind);
+    }
+    if let Some(rm) = &ir.record_rule {
+        let _ = writeln!(o, "        {} => HostDeclKind::Record,", rm.rule_kind);
+    }
+    if let Some(em) = &ir.enum_rule {
+        let _ = writeln!(o, "        {} => HostDeclKind::Enum,", em.rule_kind);
+    }
+    if let Some(cm) = &ir.const_rule {
+        let _ = writeln!(o, "        {} => HostDeclKind::Const,", cm.rule_kind);
+    }
+    if let Some(w1) = &ir.wave1_decls {
+        if let Some(m) = &w1.use_decl {
+            let _ = writeln!(o, "        {} => HostDeclKind::UseDecl,", m.rule);
+        }
+        if let Some(m) = &w1.type_alias {
+            let _ = writeln!(o, "        {} => HostDeclKind::TypeAlias,", m.rule);
+        }
+        if let Some(m) = &w1.spec_decl {
+            let _ = writeln!(o, "        {} => HostDeclKind::SpecDecl,", m.rule);
+        }
+        if let Some(m) = &w1.ext_decl {
+            let _ = writeln!(o, "        {} => HostDeclKind::ExtDecl,", m.rule);
+        }
+        if let Some(m) = &w1.decl_attr {
+            let _ = writeln!(o, "        {} => HostDeclKind::DeclAttr,", m.rule);
+        }
+    }
+    let _ = writeln!(o, "        k if is_top_skip_token(k) => HostDeclKind::Skip,");
+    let _ = writeln!(o, "        _ => HostDeclKind::Unknown,");
+    let _ = writeln!(o, "    }}");
+    let _ = writeln!(o, "}}");
+}
+
+fn emit_shadow_diff_helpers(o: &mut String, include_programs: bool) {
+    let _ = writeln!(o);
+    let _ = writeln!(o, "#[derive(Debug, Clone, PartialEq, Eq)]");
+    let _ = writeln!(o, "pub struct ShadowDiffMismatch {{");
+    let _ = writeln!(o, "    pub field: &'static str,");
+    let _ = writeln!(o, "    pub expected: String,");
+    let _ = writeln!(o, "    pub actual: String,");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+    if include_programs {
+        let _ = writeln!(o, "pub fn compare_shadow_programs(handwritten: &Program, generated: &Program) -> std::result::Result<(), ShadowDiffMismatch> {{");
+        let _ = writeln!(o, "    if handwritten.items.len() != generated.items.len() {{");
+        let _ = writeln!(o, "        return Err(ShadowDiffMismatch {{ field: \"program.items.len\", expected: handwritten.items.len().to_string(), actual: generated.items.len().to_string() }});");
+        let _ = writeln!(o, "    }}");
+        let _ = writeln!(o, "    for (idx, (h, g)) in handwritten.items.iter().zip(generated.items.iter()).enumerate() {{");
+        let _ = writeln!(o, "        let hs = format!(\"{{h:?}}\");");
+        let _ = writeln!(o, "        let gs = format!(\"{{g:?}}\");");
+        let _ = writeln!(o, "        if hs != gs {{");
+        let _ = writeln!(o, "            return Err(ShadowDiffMismatch {{ field: \"program.item\", expected: format!(\"#[{{idx}}] {{hs}}\"), actual: format!(\"#[{{idx}}] {{gs}}\") }});");
+        let _ = writeln!(o, "        }}");
+        let _ = writeln!(o, "    }}");
+        let _ = writeln!(o, "    Ok(())");
+        let _ = writeln!(o, "}}");
+        let _ = writeln!(o);
+    }
+    let _ = writeln!(o, "pub fn compare_shadow_diags(handwritten: Option<(&str, &str, Span, &str)>, generated: Option<&HostDiag>) -> std::result::Result<(), ShadowDiffMismatch> {{");
+    let _ = writeln!(o, "    match (handwritten, generated) {{");
+    let _ = writeln!(o, "        (None, None) => Ok(()),");
+    let _ = writeln!(o, "        (Some((hs, hc, hsp, hm)), Some(g)) => {{");
+    let _ = writeln!(o, "            if hs != g.stage {{ return Err(ShadowDiffMismatch {{ field: \"diag.stage\", expected: hs.to_string(), actual: g.stage.to_string() }}); }}");
+    let _ = writeln!(o, "            if hc != g.code {{ return Err(ShadowDiffMismatch {{ field: \"diag.code\", expected: hc.to_string(), actual: g.code.to_string() }}); }}");
+    let _ = writeln!(o, "            if hsp != g.span {{ return Err(ShadowDiffMismatch {{ field: \"diag.span\", expected: format!(\"{{}}..{{}}\", hsp.start, hsp.end), actual: format!(\"{{}}..{{}}\", g.span.start, g.span.end) }}); }}");
+    let _ = writeln!(o, "            if hm != g.message.as_str() {{ return Err(ShadowDiffMismatch {{ field: \"diag.message\", expected: hm.to_string(), actual: g.message.clone() }}); }}");
+    let _ = writeln!(o, "            Ok(())");
+    let _ = writeln!(o, "        }}");
+    let _ = writeln!(o, "        (Some((hs, hc, hsp, hm)), None) => Err(ShadowDiffMismatch {{ field: \"diag.presence\", expected: format!(\"{{hs}}:{{hc}}@{{}}..{{}}:{{hm}}\", hsp.start, hsp.end), actual: \"None\".to_string() }}),");
+    let _ = writeln!(o, "        (None, Some(g)) => Err(ShadowDiffMismatch {{ field: \"diag.presence\", expected: \"None\".to_string(), actual: format!(\"{{}}:{{}}@{{}}..{{}}:{{}}\", g.stage, g.code, g.span.start, g.span.end, g.message) }}),");
+    let _ = writeln!(o, "    }}");
+    let _ = writeln!(o, "}}");
 }
 
 fn emit_rust_pilot_decls(ir: &CodegenIr, pilot: &PilotDeclsMapping) -> Result<String> {
@@ -1976,6 +2611,17 @@ const RUST_TYPE_AND_LIT_HELPERS: &str = r#"
 // ============================================================================
 
 pub fn emit_auto(ir: &CodegenIr) -> Result<String> {
+    emit_auto_with_options(ir, &CodegenOptions::default())
+}
+
+pub fn emit_auto_with_options(ir: &CodegenIr, options: &CodegenOptions) -> Result<String> {
+    match options.auto_mode {
+        AutoCodegenMode::WireParity => emit_auto_wire_parity(ir),
+        AutoCodegenMode::AstStructs => emit_auto_ast_structs(ir),
+    }
+}
+
+fn emit_auto_wire_parity(ir: &CodegenIr) -> Result<String> {
     let mut o = String::with_capacity(12288);
     let _ = writeln!(o, "// @generated by auto-parser codegen (v{})", ir.generator_version);
     let _ = writeln!(o, "// mode: {}", ir.mode_name());
@@ -2085,6 +2731,617 @@ pub fn emit_auto(ir: &CodegenIr) -> Result<String> {
     Ok(o)
 }
 
+fn stage_id_of(stage: &str) -> i32 {
+    match stage {
+        "syntax" => 1,
+        "project" => 2,
+        "lex" => 3,
+        "sema" => 4,
+        _ => 5,
+    }
+}
+
+/// Stage A emitter (`--lang auto --auto-mode ast`): emits real `SourceProfile::Auto`
+/// AST/Diagnostic `type` structs, iterative projection into `AutoProgramSummary`,
+/// and AV VM-callable entry wrappers for end-to-end verification.
+pub fn emit_auto_ast_structs(ir: &CodegenIr) -> Result<String> {
+    let mut o = emit_auto_wire_parity(ir)?;
+    let _ = writeln!(o);
+    let _ = writeln!(o, "// === Stage A: Real Auto AST/Diagnostic structs (auto-mode: ast) ===");
+    let _ = writeln!(o);
+    let _ = writeln!(o, "type AutoSpan {{ start int; end int }}");
+    let _ = writeln!(o, "type AutoDiag {{ stage_id int; code_id int; span AutoSpan }}");
+    let _ = writeln!(
+        o,
+        "type AutoProgramSummary {{ fn_count int; record_count int; enum_count int; const_count int; decl_ext_count int; stmt_count int; expr_count int; checksum int; has_diag int; diag AutoDiag }}"
+    );
+    let _ = writeln!(o);
+
+    emit_auto_bool_dispatcher(&mut o, "is_stmt_rule", &ir.stmt_rule_kinds);
+    emit_auto_bool_dispatcher(&mut o, "is_expr_kind", &ir.expr_rule_kinds);
+
+    // Emit Wave 1 top-level classification extension
+    let _ = writeln!(o, "fn classify_wave1_decl(kind int) int {{");
+    if let Some(w1) = &ir.wave1_decls {
+        if let Some(m) = &w1.use_decl {
+            let _ = writeln!(o, "    if kind == {} {{ return 1 }}", m.rule);
+        }
+        if let Some(m) = &w1.type_alias {
+            let _ = writeln!(o, "    if kind == {} {{ return 2 }}", m.rule);
+        }
+        if let Some(m) = &w1.spec_decl {
+            let _ = writeln!(o, "    if kind == {} {{ return 3 }}", m.rule);
+        }
+        if let Some(m) = &w1.ext_decl {
+            let _ = writeln!(o, "    if kind == {} {{ return 4 }}", m.rule);
+        }
+        if let Some(m) = &w1.decl_attr {
+            let _ = writeln!(o, "    if kind == {} {{ return 5 }}", m.rule);
+        }
+    }
+    let _ = writeln!(o, "    return 0");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    // Emit deterministic diag-rules lookup (1-based code_id & stage_id)
+    let _ = writeln!(o, "fn diag_rule_id_for_kind(kind int) int {{");
+    for dr in &ir.diag_rules {
+        if let Some(r) = dr.on_rule {
+            let _ = writeln!(o, "    if kind == {r} {{ return {} }}", dr.id);
+        }
+        if let Some(t) = dr.on_token {
+            let _ = writeln!(o, "    if kind == {t} {{ return {} }}", dr.id);
+        }
+    }
+    let _ = writeln!(o, "    return 0");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    let _ = writeln!(o, "fn diag_rule_stage_for_id(id int) int {{");
+    for dr in &ir.diag_rules {
+        let _ = writeln!(
+            o,
+            "    if id == {} {{ return {} }}",
+            dr.id,
+            stage_id_of(&dr.stage)
+        );
+    }
+    let _ = writeln!(o, "    return 1");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    o.push_str(AUTO_AST_PROJECTOR_BODY);
+    Ok(o)
+}
+
+const AUTO_AST_PROJECTOR_BODY: &str = r#"
+fn project_cst_to_ast(wire str) AutoProgramSummary {
+    var pos = 0
+    let has_err = parse_int_from(wire, pos)
+    pos = next_sep_after(wire, pos)
+    let err_start = parse_int_from(wire, pos)
+    pos = next_sep_after(wire, pos)
+    let err_end = parse_int_from(wire, pos)
+    pos = next_sep_after(wire, pos)
+    let node_count = parse_int_from(wire, pos)
+    pos = next_sep_after(wire, pos)
+
+    var fn_count = 0
+    var record_count = 0
+    var enum_count = 0
+    var const_count = 0
+    var decl_ext_count = 0
+    var stmt_count = 0
+    var expr_count = 0
+    var acc = 17
+    var top_unwrap_depth = 0
+    var matched_diag_id = 0
+    var matched_diag_start = err_start
+    var matched_diag_end = err_end
+
+    if has_err != 0 {
+        var scan_idx = 0
+        var scan_pos = pos
+        for scan_idx < node_count {
+            let skind = parse_int_from(wire, scan_pos)
+            scan_pos = next_sep_after(wire, scan_pos)
+            let sstart = parse_int_from(wire, scan_pos)
+            scan_pos = next_sep_after(wire, scan_pos)
+            let send = parse_int_from(wire, scan_pos)
+            scan_pos = next_sep_after(wire, scan_pos)
+            let sflags = parse_int_from(wire, scan_pos)
+            scan_pos = next_sep_after(wire, scan_pos)
+            let _sdepth = parse_int_from(wire, scan_pos)
+            scan_pos = next_sep_after(wire, scan_pos)
+
+            if matched_diag_id == 0 && (sflags == 2 || sflags == 4 || sflags == 6) {
+                let rid = diag_rule_id_for_kind(skind)
+                if rid != 0 {
+                    matched_diag_id = rid
+                    matched_diag_start = sstart
+                    matched_diag_end = send
+                }
+            }
+            scan_idx = scan_idx + 1
+        }
+        var d_stage = 1
+        var d_code = -1
+        if matched_diag_id != 0 {
+            d_stage = diag_rule_stage_for_id(matched_diag_id)
+            d_code = matched_diag_id
+        }
+        let dspan = AutoSpan { start: matched_diag_start, end: matched_diag_end }
+        let d = AutoDiag { stage_id: d_stage, code_id: d_code, span: dspan }
+        return AutoProgramSummary {
+            fn_count: 0,
+            record_count: 0,
+            enum_count: 0,
+            const_count: 0,
+            decl_ext_count: 0,
+            stmt_count: 0,
+            expr_count: 0,
+            checksum: -1,
+            has_diag: 1,
+            diag: d
+        }
+    }
+
+    var idx = 0
+    for idx < node_count {
+        let kind = parse_int_from(wire, pos)
+        pos = next_sep_after(wire, pos)
+        let nstart = parse_int_from(wire, pos)
+        pos = next_sep_after(wire, pos)
+        let nend = parse_int_from(wire, pos)
+        pos = next_sep_after(wire, pos)
+        let flags = parse_int_from(wire, pos)
+        pos = next_sep_after(wire, pos)
+        let depth = parse_int_from(wire, pos)
+        pos = next_sep_after(wire, pos)
+
+        if flags == 0 {
+            if depth == 1 {
+                top_unwrap_depth = 0
+            }
+            if depth == 1 || (top_unwrap_depth > 0 && depth == top_unwrap_depth) {
+                if is_unwrap_rule(kind) {
+                    top_unwrap_depth = depth + 1
+                } else if !is_top_skip_token(kind) {
+                    top_unwrap_depth = 0
+                    var cls = classify_top_item(kind)
+                    if cls == 0 && classify_wave1_decl(kind) != 0 {
+                        cls = 6
+                    }
+                    if cls == 0 {
+                        let dspan = AutoSpan { start: nstart, end: nend }
+                        let d = AutoDiag { stage_id: 2, code_id: -2, span: dspan }
+                        return AutoProgramSummary {
+                            fn_count: fn_count,
+                            record_count: record_count,
+                            enum_count: enum_count,
+                            const_count: const_count,
+                            decl_ext_count: decl_ext_count,
+                            stmt_count: stmt_count,
+                            expr_count: expr_count,
+                            checksum: -2,
+                            has_diag: 1,
+                            diag: d
+                        }
+                    }
+                    if cls == 1 { fn_count = fn_count + 1 }
+                    if cls == 2 { record_count = record_count + 1 }
+                    if cls == 3 { enum_count = enum_count + 1 }
+                    if cls == 4 { const_count = const_count + 1 }
+                    if cls == 6 { decl_ext_count = decl_ext_count + 1 }
+                    acc = (acc * 31 + cls * 1009 + kind + (nstart % 1000003) * 7 + (nend % 1000003) * 13) % 1000003
+                } else {
+                    top_unwrap_depth = 0
+                }
+            } else {
+                if top_unwrap_depth > 0 && depth < top_unwrap_depth {
+                    top_unwrap_depth = 0
+                }
+                if is_stmt_rule(kind) { stmt_count = stmt_count + 1 }
+                if is_expr_kind(kind) { expr_count = expr_count + 1 }
+                let b = classify_binop(kind)
+                let u = classify_unary(kind)
+                let tag = b * 17 + u * 23
+                if tag != 0 {
+                    acc = (acc * 31 + tag + kind + (nstart % 1000003) + (nend % 1000003)) % 1000003
+                }
+            }
+        }
+        idx = idx + 1
+    }
+
+    let ok_span = AutoSpan { start: 0, end: 0 }
+    let ok_diag = AutoDiag { stage_id: 0, code_id: 0, span: ok_span }
+    return AutoProgramSummary {
+        fn_count: fn_count,
+        record_count: record_count,
+        enum_count: enum_count,
+        const_count: const_count,
+        decl_ext_count: decl_ext_count,
+        stmt_count: stmt_count,
+        expr_count: expr_count,
+        checksum: acc,
+        has_diag: 0,
+        diag: ok_diag
+    }
+}
+
+fn ast_fn_count(wire str) int { let s = project_cst_to_ast(wire); return s.fn_count }
+fn ast_record_count(wire str) int { let s = project_cst_to_ast(wire); return s.record_count }
+fn ast_enum_count(wire str) int { let s = project_cst_to_ast(wire); return s.enum_count }
+fn ast_const_count(wire str) int { let s = project_cst_to_ast(wire); return s.const_count }
+fn ast_stmt_count(wire str) int { let s = project_cst_to_ast(wire); return s.stmt_count }
+fn ast_expr_count(wire str) int { let s = project_cst_to_ast(wire); return s.expr_count }
+fn ast_checksum(wire str) int { let s = project_cst_to_ast(wire); return s.checksum }
+fn ast_has_diag(wire str) int { let s = project_cst_to_ast(wire); return s.has_diag }
+fn ast_diag_stage(wire str) int { let s = project_cst_to_ast(wire); return s.diag.stage_id }
+fn ast_diag_code(wire str) int { let s = project_cst_to_ast(wire); return s.diag.code_id }
+fn ast_diag_start(wire str) int { let s = project_cst_to_ast(wire); return s.diag.span.start }
+fn ast_diag_end(wire str) int { let s = project_cst_to_ast(wire); return s.diag.span.end }
+"#;
+
+// ============================================================================
+// Multi-Module Manifest Bundle Codegen (`codegen-bundle`)
+// ============================================================================
+
+struct BundleModuleSpec {
+    name: String,
+    grammar: PathBuf,
+    overlays: Vec<PathBuf>,
+    profile: Option<String>,
+    dialect: PathBuf,
+    lang: CodegenLang,
+    options: CodegenOptions,
+    out_rel: String,
+}
+
+fn atom_prop_str(node: &AtomNode, key: &str) -> Option<String> {
+    match node.get_prop(key) {
+        AtomValue::Str(s) => Some(s.to_string()),
+        _ => None,
+    }
+}
+
+fn atom_prop_int(node: &AtomNode, key: &str) -> Option<i64> {
+    match node.get_prop(key) {
+        AtomValue::Int(v) => Some(v.into()),
+        _ => None,
+    }
+}
+
+fn atom_prop_bool(node: &AtomNode, key: &str) -> Option<bool> {
+    match node.get_prop(key) {
+        AtomValue::Bool(b) => Some(b),
+        _ => None,
+    }
+}
+
+fn atom_prop_str_list(node: &AtomNode, key: &str) -> Vec<String> {
+    match node.get_prop(key) {
+        AtomValue::Array(items) => items
+            .iter()
+            .filter_map(|v| match v {
+                AtomValue::Str(s) => Some(s.to_string()),
+                _ => None,
+            })
+            .collect(),
+        AtomValue::Str(s) => vec![s.to_string()],
+        _ => Vec::new(),
+    }
+}
+
+fn validate_safe_rel_path(raw: &str) -> Result<String> {
+    let normalized = raw.replace('\\', "/");
+    if normalized.is_empty()
+        || normalized.starts_with('/')
+        || normalized.contains(':')
+    {
+        return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "codegen-bundle.unsafe-path",
+            "codegen",
+            format!("bundle output path `{raw}` must be a relative path inside `-o <out-dir>`"),
+        )]));
+    }
+    for seg in normalized.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.unsafe-path",
+                "codegen",
+                format!("bundle output path `{raw}` contains illegal segment `{seg}`"),
+            )]));
+        }
+    }
+    Ok(normalized)
+}
+
+fn is_valid_rust_mod_ident(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn parse_bundle_manifest(manifest_path: &Path) -> Result<Vec<BundleModuleSpec>> {
+    let src = fs::read_to_string(manifest_path)
+        .map_err(|e| DialectError::io(manifest_path.display().to_string(), e))?;
+    let base_dir = manifest_path.parent().unwrap_or_else(|| Path::new("."));
+    let doc = AtomParser::parse(&src).map_err(|e| {
+        DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "codegen-bundle.atom-parse",
+            "codegen",
+            format!("failed to parse codegen bundle manifest: {e:?}"),
+        )])
+    })?;
+    let root = match &doc {
+        AtomDoc::Node(n) => n,
+        _ => {
+            return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.missing-root",
+                "codegen",
+                "expected root `codegen-bundle(version: 1) { ... }` node",
+            )]));
+        }
+    };
+    if root.name.as_str() != "codegen-bundle" {
+        return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "codegen-bundle.bad-root",
+            "codegen",
+            format!("expected root `codegen-bundle`, got `{}`", root.name),
+        )]));
+    }
+    if atom_prop_int(root, "version") != Some(1) {
+        return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "codegen-bundle.unsupported-version",
+            "codegen",
+            "`codegen-bundle` requires `version: 1`",
+        )]));
+    }
+
+    let mut seen_names = BTreeSet::new();
+    let mut seen_outs = BTreeSet::new();
+    let mut specs = Vec::new();
+    for (_k, kid) in root.kids_iter() {
+        let Kid::Node(node_box) = kid else {
+            continue;
+        };
+        let node = node_box.as_ref();
+        if node.name.as_str() != "module" {
+            return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.unknown-entry",
+                "codegen",
+                format!("unknown entry `{}` in `codegen-bundle` (expected `module`)", node.name),
+            )]));
+        }
+        let name = atom_prop_str(node, "name").unwrap_or_default();
+        if !is_valid_rust_mod_ident(&name) {
+            return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.invalid-name",
+                "codegen",
+                format!("module name `{name}` must be a valid ASCII identifier"),
+            )]));
+        }
+        if !seen_names.insert(name.clone()) {
+            return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.duplicate-name",
+                "codegen",
+                format!("duplicate module name `{name}` in `codegen-bundle`"),
+            )]));
+        }
+        let grammar_s = atom_prop_str(node, "grammar").ok_or_else(|| {
+            DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.missing-prop",
+                "codegen",
+                format!("module `{name}` missing required `grammar` property"),
+            )])
+        })?;
+        let dialect_s = atom_prop_str(node, "dialect").ok_or_else(|| {
+            DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.missing-prop",
+                "codegen",
+                format!("module `{name}` missing required `dialect` property"),
+            )])
+        })?;
+        let lang_s = atom_prop_str(node, "lang").ok_or_else(|| {
+            DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.missing-prop",
+                "codegen",
+                format!("module `{name}` missing required `lang` property"),
+            )])
+        })?;
+        let lang = CodegenLang::parse(&lang_s).ok_or_else(|| {
+            DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.invalid-lang",
+                "codegen",
+                format!("module `{name}` has unsupported `lang: \"{lang_s}\"`"),
+            )])
+        })?;
+        let out_raw = atom_prop_str(node, "out").ok_or_else(|| {
+            DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.missing-prop",
+                "codegen",
+                format!("module `{name}` missing required `out` property"),
+            )])
+        })?;
+        let out_rel = validate_safe_rel_path(&out_raw)?;
+        if !seen_outs.insert(out_rel.clone()) {
+            return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "codegen-bundle.duplicate-out",
+                "codegen",
+                format!("duplicate output path `{out_rel}` in `codegen-bundle`"),
+            )]));
+        }
+        let mut options = CodegenOptions::default();
+        if let Some(t) = atom_prop_str(node, "target") {
+            options.rust_target = RustCodegenTarget::parse(&t).ok_or_else(|| {
+                DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                    "codegen-bundle.invalid-target",
+                    "codegen",
+                    format!("module `{name}` has unsupported `target: \"{t}\"`"),
+                )])
+            })?;
+        }
+        if let Some(ac) = atom_prop_str(node, "ast-crate") {
+            options.ast_crate = ac;
+        }
+        if let Some(sd) = atom_prop_bool(node, "shadow-diff") {
+            options.emit_shadow_diff = sd;
+        }
+        if let Some(am) = atom_prop_str(node, "auto-mode") {
+            options.auto_mode = AutoCodegenMode::parse(&am).ok_or_else(|| {
+                DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                    "codegen-bundle.invalid-auto-mode",
+                    "codegen",
+                    format!("module `{name}` has unsupported `auto-mode: \"{am}\"`"),
+                )])
+            })?;
+        }
+        let overlays = atom_prop_str_list(node, "overlays")
+            .into_iter()
+            .map(|p| base_dir.join(p))
+            .collect();
+        let profile = atom_prop_str(node, "profile");
+
+        specs.push(BundleModuleSpec {
+            name,
+            grammar: base_dir.join(grammar_s),
+            overlays,
+            profile,
+            dialect: base_dir.join(dialect_s),
+            lang,
+            options,
+            out_rel,
+        });
+    }
+    if specs.is_empty() {
+        return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "codegen-bundle.empty",
+            "codegen",
+            "`codegen-bundle` manifest must declare at least one `module(...)`",
+        )]));
+    }
+    specs.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(specs)
+}
+
+/// Validate and generate all modules declared in an Atom `codegen-bundle` manifest.
+/// All files are rendered in memory before writing atomically; `--check` verifies every
+/// module output, `mod.rs`, and `bundle-lock.json` byte-for-byte without touching disk.
+pub fn codegen_bundle_from_manifest(
+    manifest_path: &Path,
+    out_dir: &Path,
+    check_only: bool,
+) -> Result<BundleCodegenReport> {
+    let specs = parse_bundle_manifest(manifest_path)?;
+    let mut rendered_files: Vec<(PathBuf, Vec<u8>, String)> = Vec::new();
+    let mut module_reports = Vec::with_capacity(specs.len());
+    let mut rust_mods: Vec<(String, String)> = Vec::new();
+
+    for spec in &specs {
+        let (ir, rendered) = render_codegen_in_memory(
+            &spec.grammar,
+            &spec.overlays,
+            spec.profile.as_deref(),
+            &spec.dialect,
+            spec.lang,
+            &spec.options,
+        )?;
+        let bytes = rendered.into_bytes();
+        let mode = effective_mode_name(&ir, spec.lang, &spec.options).to_string();
+        if spec.lang == CodegenLang::Rust {
+            rust_mods.push((spec.name.clone(), spec.out_rel.clone()));
+        }
+        module_reports.push(BundleModuleReport {
+            name: spec.name.clone(),
+            lang: spec.lang.as_str().to_string(),
+            mode,
+            out: spec.out_rel.clone(),
+            source_hash: ir.source_hash.clone(),
+            bytes: bytes.len(),
+        });
+        rendered_files.push((out_dir.join(&spec.out_rel), bytes, spec.out_rel.clone()));
+    }
+
+    if !rust_mods.is_empty() {
+        let mut mod_rs = String::new();
+        let _ = writeln!(mod_rs, "// @generated by auto-parser codegen-bundle (v{GENERATOR_VERSION})");
+        let _ = writeln!(mod_rs, "// DO NOT EDIT BY HAND");
+        let _ = writeln!(mod_rs);
+        for (name, rel) in &rust_mods {
+            let _ = writeln!(mod_rs, "#[path = {}]", rs_str(rel));
+            let _ = writeln!(mod_rs, "pub mod {name};");
+        }
+        rendered_files.push((
+            out_dir.join("mod.rs"),
+            mod_rs.into_bytes(),
+            "mod.rs".to_string(),
+        ));
+    }
+
+    #[derive(Serialize)]
+    struct BundleLockFile<'a> {
+        schema_version: u32,
+        generator_version: &'static str,
+        modules: &'a [BundleModuleReport],
+    }
+
+    let lock_json = serde_json::to_string_pretty(&BundleLockFile {
+        schema_version: 1,
+        generator_version: GENERATOR_VERSION,
+        modules: &module_reports,
+    })
+    .map_err(|e| {
+        DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "codegen-bundle.lock-encode",
+            "codegen",
+            format!("failed to serialize bundle-lock.json: {e}"),
+        )])
+    })? + "\n";
+
+    let lock_path = out_dir.join("bundle-lock.json");
+    rendered_files.push((
+        lock_path.clone(),
+        lock_json.into_bytes(),
+        "bundle-lock.json".to_string(),
+    ));
+
+    if check_only {
+        for (abs, expected, rel) in &rendered_files {
+            let existing = fs::read(abs)
+                .map_err(|e| DialectError::io(abs.display().to_string(), e))?;
+            if existing != *expected {
+                return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                    "codegen-bundle.drift-detected",
+                    "codegen",
+                    format!(
+                        "bundle output `{rel}` is out of date (expected {} bytes, found {} bytes)",
+                        expected.len(),
+                        existing.len()
+                    ),
+                )]));
+            }
+        }
+    } else {
+        for (abs, bytes, _) in &rendered_files {
+            write_atomic(abs, bytes)?;
+        }
+    }
+
+    Ok(BundleCodegenReport {
+        manifest_path: manifest_path.display().to_string(),
+        out_dir: out_dir.display().to_string(),
+        checked: check_only,
+        module_count: module_reports.len(),
+        lock_path: lock_path.display().to_string(),
+        modules: module_reports,
+    })
+}
+
 const AUTO_WIRE_PROJECTOR_BODY: &str = r#"
 // Parse the next non-negative decimal integer starting at byte offset `pos`.
 // Returns packed value in `parse_next_val` via helper pair (val / end_pos).
@@ -2166,7 +3423,7 @@ fn project_cst_wire_mode(wire str, mode int) int {
                         if mode == 2 { return nstart }
                         return nend
                     }
-                    acc = (acc * 31 + cls * 1009 + kind + nstart * 7 + nend * 13) % 1000000007
+                    acc = (acc * 31 + cls * 1009 + kind + (nstart % 1000003) * 7 + (nend % 1000003) * 13) % 1000003
                 } else {
                     top_unwrap_depth = 0
                 }
@@ -2178,7 +3435,7 @@ fn project_cst_wire_mode(wire str, mode int) int {
                 let u = classify_unary(kind)
                 let tag = b * 17 + u * 23
                 if tag != 0 {
-                    acc = (acc * 31 + tag + kind + nstart + nend) % 1000000007
+                    acc = (acc * 31 + tag + kind + (nstart % 1000003) + (nend % 1000003)) % 1000003
                 }
             }
         }
@@ -2359,8 +3616,12 @@ pub fn compute_rust_wire_parity(
                         error_end: e as i32,
                     };
                 }
-                acc = (acc * 31 + cls * 1009 + nd.kind as i64 + s as i64 * 7 + e as i64 * 13)
-                    % 1_000_000_007;
+                acc = (acc * 31
+                    + cls * 1009
+                    + nd.kind as i64
+                    + (s as i64 % 1_000_003) * 7
+                    + (e as i64 % 1_000_003) * 13)
+                    % 1_000_003;
             } else {
                 top_unwrap_depth = 0;
             }
@@ -2379,7 +3640,8 @@ pub fn compute_rust_wire_parity(
                 .unwrap_or(0);
             let tag = b * 17 + u * 23;
             if tag != 0 {
-                acc = (acc * 31 + tag + nd.kind as i64 + s as i64 + e as i64) % 1_000_000_007;
+                acc = (acc * 31 + tag + nd.kind as i64 + (s as i64 % 1_000_003) + (e as i64 % 1_000_003))
+                    % 1_000_003;
             }
         }
         for &c in tree.children(nid).iter().rev() {

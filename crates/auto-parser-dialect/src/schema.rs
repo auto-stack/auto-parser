@@ -611,6 +611,89 @@ pub struct PilotDeclsMapping {
     pub use_py: Option<PilotUsePySpec>,
 }
 
+/// Wave 1 `use-decl` mapping (module import declaration).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UseDeclMapping {
+    pub rule: u32,
+    pub rule_name: String,
+    pub path_field: Option<u32>,
+    pub alias_field: Option<u32>,
+    pub items_rule: Option<u32>,
+    pub wildcard_token: Option<u32>,
+}
+
+/// Wave 1 `type-alias` mapping (`type Name = Target`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeAliasMapping {
+    pub rule: u32,
+    pub rule_name: String,
+    pub name_field: u32,
+    pub type_rule: Option<u32>,
+    pub type_field: Option<u32>,
+}
+
+/// Wave 1 `spec-decl` mapping (`spec Name { ... }`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpecDeclMapping {
+    pub rule: u32,
+    pub rule_name: String,
+    pub name_field: u32,
+    pub method_rule: Option<u32>,
+}
+
+/// Wave 1 `ext-decl` mapping (`ext Target (as Spec)? { ... }`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtDeclMapping {
+    pub rule: u32,
+    pub rule_name: String,
+    pub target_field: Option<u32>,
+    pub target_rule: Option<u32>,
+    pub spec_field: Option<u32>,
+    pub method_rule: Option<u32>,
+}
+
+/// Wave 1 `decl-attr` mapping (`@attr(...)` attached to declarations).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclAttrMapping {
+    pub rule: u32,
+    pub rule_name: String,
+    pub name_field: Option<u32>,
+    pub arg_rule: Option<u32>,
+    pub targets: Vec<String>,
+}
+
+/// Optional container for Wave 1 core declaration mappings (`wave1-decls { ... }`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Wave1DeclsMapping {
+    pub use_decl: Option<UseDeclMapping>,
+    pub type_alias: Option<TypeAliasMapping>,
+    pub spec_decl: Option<SpecDeclMapping>,
+    pub ext_decl: Option<ExtDeclMapping>,
+    pub decl_attr: Option<DeclAttrMapping>,
+}
+
+impl Wave1DeclsMapping {
+    pub fn count(&self) -> usize {
+        self.use_decl.is_some() as usize
+            + self.type_alias.is_some() as usize
+            + self.spec_decl.is_some() as usize
+            + self.ext_decl.is_some() as usize
+            + self.decl_attr.is_some() as usize
+    }
+}
+
+/// Declarative first-diagnostic rule (`diag-rules { diag(...) }`) with stable 1-based ID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiagRuleSpec {
+    pub id: u32,
+    pub on_rule: Option<u32>,
+    pub on_token: Option<u32>,
+    pub missing_field: Option<u32>,
+    pub stage: String,
+    pub code: String,
+    pub message: String,
+}
+
 /// Incremental unit boundary specification declared under `units { unit(...) }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnitDeclSpec {
@@ -643,6 +726,10 @@ pub struct DialectCheckSummary {
     pub domain_id: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub unit_count: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub wave1_decl_count: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub diag_rule_count: usize,
 }
 
 /// Compiled, fail-closed `dialect-schema/1` or `dialect-schema/2` program bound to a `GrammarProgram`.
@@ -692,6 +779,8 @@ pub struct DialectProgram {
     pub domain: Option<DomainMapping>,
     pub units: Vec<UnitDeclSpec>,
     pub pilot_decls: Option<PilotDeclsMapping>,
+    pub wave1_decls: Option<Wave1DeclsMapping>,
+    pub diag_rules: Vec<DiagRuleSpec>,
     pub rule_clause_count: usize,
 }
 
@@ -711,6 +800,8 @@ impl DialectProgram {
             rule_count: self.rule_clause_count,
             domain_id: self.domain.as_ref().map(|d| d.id.clone()),
             unit_count: self.units.len(),
+            wave1_decl_count: self.wave1_decls.as_ref().map_or(0, Wave1DeclsMapping::count),
+            diag_rule_count: self.diag_rules.len(),
         }
     }
 }
@@ -912,6 +1003,8 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
     let mut domain: Option<DomainMapping> = None;
     let mut units: Vec<UnitDeclSpec> = Vec::new();
     let mut pilot_decls: Option<PilotDeclsMapping> = None;
+    let mut wave1_decls: Option<Wave1DeclsMapping> = None;
+    let mut diag_rules: Vec<DiagRuleSpec> = Vec::new();
     let mut rule_clause_count = 0usize;
 
     for (_k, kid) in root.kids_iter() {
@@ -967,6 +1060,31 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
                     pilot_decls = parse_pilot_decls_section(section, grammar, &mut diags);
                 }
             }
+            "wave1-decls" => {
+                if version < 2 {
+                    diags.push(schema_diag(
+                        "dialect.requires-v2",
+                        "`wave1-decls` section requires `dialect(version: 2, ...)`",
+                    ));
+                } else if wave1_decls.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.duplicate-section",
+                        "duplicate `wave1-decls` section",
+                    ));
+                } else {
+                    wave1_decls = parse_wave1_decls_section(section, grammar, &mut diags);
+                }
+            }
+            "diag-rules" => {
+                if version < 2 {
+                    diags.push(schema_diag(
+                        "dialect.requires-v2",
+                        "`diag-rules` section requires `dialect(version: 2, ...)`",
+                    ));
+                } else {
+                    parse_diag_rules_section(section, grammar, &mut diag_rules, &mut diags);
+                }
+            }
             "rules" => parse_rules_section(
                 section,
                 grammar,
@@ -1005,7 +1123,7 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
             other => diags.push(schema_diag(
                 "dialect.unknown-section",
                 format!(
-                    "unknown section `{other}` in `dialect` (expected `unwrap`, `types`, `binops`, `rules`, or `domain`)"
+                    "unknown section `{other}` in `dialect` (expected `unwrap`, `types`, `binops`, `rules`, `domain`, `units`, `pilot-decls`, `wave1-decls`, or `diag-rules`)"
                 ),
             )),
         }
@@ -1013,7 +1131,8 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
 
     let is_domain_only = domain.is_some() && fn_rule.is_none();
     let is_pilot_only = pilot_decls.is_some() && fn_rule.is_none();
-    if !is_domain_only && !is_pilot_only {
+    let is_wave1_only = wave1_decls.is_some() && fn_rule.is_none();
+    if !is_domain_only && !is_pilot_only && !is_wave1_only {
         if fn_rule.is_none() {
             diags.push(schema_diag(
                 "dialect.missing-fn",
@@ -1102,6 +1221,8 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         domain,
         units,
         pilot_decls,
+        wave1_decls,
+        diag_rules,
         rule_clause_count,
     })
 }
@@ -2678,6 +2799,242 @@ fn parse_pilot_decls_section(
     }
 
     Some(out)
+}
+
+fn parse_wave1_decls_section(
+    section: &AtomNode,
+    grammar: &GrammarProgram,
+    diags: &mut Vec<DialectDiagnostic>,
+) -> Option<Wave1DeclsMapping> {
+    let mut out = Wave1DeclsMapping::default();
+    let mut count = 0usize;
+
+    for (_k, kid) in section.kids_iter() {
+        let Kid::Node(node_box) = kid else {
+            continue;
+        };
+        let node = node_box.as_ref();
+        count += 1;
+        match node.name.as_str() {
+            "use-decl" => {
+                if out.use_decl.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.wave1-duplicate",
+                        "duplicate `use-decl` entry in `wave1-decls`",
+                    ));
+                    continue;
+                }
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let rule = req_rule(node, "rule", "wave1-decls.use-decl", grammar, diags);
+                let path_field = opt_field(node, "path", "wave1-decls.use-decl", grammar, diags);
+                let alias_field = opt_field(node, "alias", "wave1-decls.use-decl", grammar, diags);
+                let items_rule = opt_rule(node, "items-rule", "wave1-decls.use-decl", grammar, diags);
+                let wildcard_token =
+                    opt_token(node, "wildcard-token", "wave1-decls.use-decl", grammar, diags);
+                if let Some(rule) = rule {
+                    out.use_decl = Some(UseDeclMapping {
+                        rule,
+                        rule_name,
+                        path_field,
+                        alias_field,
+                        items_rule,
+                        wildcard_token,
+                    });
+                }
+            }
+            "type-alias" => {
+                if out.type_alias.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.wave1-duplicate",
+                        "duplicate `type-alias` entry in `wave1-decls`",
+                    ));
+                    continue;
+                }
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let rule = req_rule(node, "rule", "wave1-decls.type-alias", grammar, diags);
+                let name_field = req_field(node, "name", "wave1-decls.type-alias", grammar, diags);
+                let type_rule = opt_rule(node, "type-rule", "wave1-decls.type-alias", grammar, diags);
+                let type_field =
+                    opt_field(node, "type-field", "wave1-decls.type-alias", grammar, diags);
+                if let (Some(rule), Some(name_field)) = (rule, name_field) {
+                    out.type_alias = Some(TypeAliasMapping {
+                        rule,
+                        rule_name,
+                        name_field,
+                        type_rule,
+                        type_field,
+                    });
+                }
+            }
+            "spec-decl" => {
+                if out.spec_decl.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.wave1-duplicate",
+                        "duplicate `spec-decl` entry in `wave1-decls`",
+                    ));
+                    continue;
+                }
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let rule = req_rule(node, "rule", "wave1-decls.spec-decl", grammar, diags);
+                let name_field = req_field(node, "name", "wave1-decls.spec-decl", grammar, diags);
+                let method_rule =
+                    opt_rule(node, "method-rule", "wave1-decls.spec-decl", grammar, diags);
+                if let (Some(rule), Some(name_field)) = (rule, name_field) {
+                    out.spec_decl = Some(SpecDeclMapping {
+                        rule,
+                        rule_name,
+                        name_field,
+                        method_rule,
+                    });
+                }
+            }
+            "ext-decl" => {
+                if out.ext_decl.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.wave1-duplicate",
+                        "duplicate `ext-decl` entry in `wave1-decls`",
+                    ));
+                    continue;
+                }
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let rule = req_rule(node, "rule", "wave1-decls.ext-decl", grammar, diags);
+                let target_field = opt_field(node, "target", "wave1-decls.ext-decl", grammar, diags);
+                let target_rule =
+                    opt_rule(node, "target-rule", "wave1-decls.ext-decl", grammar, diags);
+                let spec_field = opt_field(node, "spec", "wave1-decls.ext-decl", grammar, diags);
+                let method_rule =
+                    opt_rule(node, "method-rule", "wave1-decls.ext-decl", grammar, diags);
+                if let Some(rule) = rule {
+                    out.ext_decl = Some(ExtDeclMapping {
+                        rule,
+                        rule_name,
+                        target_field,
+                        target_rule,
+                        spec_field,
+                        method_rule,
+                    });
+                }
+            }
+            "decl-attr" => {
+                if out.decl_attr.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.wave1-duplicate",
+                        "duplicate `decl-attr` entry in `wave1-decls`",
+                    ));
+                    continue;
+                }
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let rule = req_rule(node, "rule", "wave1-decls.decl-attr", grammar, diags);
+                let name_field = opt_field(node, "name", "wave1-decls.decl-attr", grammar, diags);
+                let arg_rule = opt_rule(node, "arg-rule", "wave1-decls.decl-attr", grammar, diags);
+                let targets = prop_str_list(node, "targets");
+                if let Some(rule) = rule {
+                    out.decl_attr = Some(DeclAttrMapping {
+                        rule,
+                        rule_name,
+                        name_field,
+                        arg_rule,
+                        targets,
+                    });
+                }
+            }
+            other => diags.push(schema_diag(
+                "dialect.wave1-unknown-entry",
+                format!(
+                    "unknown entry `{other}` in `wave1-decls` (expected `use-decl`, `type-alias`, `spec-decl`, `ext-decl`, or `decl-attr`)"
+                ),
+            )),
+        }
+    }
+
+    if count == 0 {
+        diags.push(schema_diag(
+            "dialect.wave1-empty",
+            "`wave1-decls` section must contain at least one declaration rule",
+        ));
+        return None;
+    }
+    Some(out)
+}
+
+fn parse_diag_rules_section(
+    section: &AtomNode,
+    grammar: &GrammarProgram,
+    out: &mut Vec<DiagRuleSpec>,
+    diags: &mut Vec<DialectDiagnostic>,
+) {
+    let mut seen_codes: HashSet<String> = out.iter().map(|d| d.code.clone()).collect();
+    for (_k, kid) in section.kids_iter() {
+        let Kid::Node(node_box) = kid else {
+            continue;
+        };
+        let node = node_box.as_ref();
+        if node.name.as_str() != "diag" {
+            diags.push(schema_diag(
+                "dialect.diag-unknown-entry",
+                format!("unknown entry `{}` in `diag-rules` section (expected `diag`)", node.name),
+            ));
+            continue;
+        }
+        let on_rule = opt_rule(node, "on-rule", "diag-rules.diag", grammar, diags);
+        let on_token = opt_token(node, "on-token", "diag-rules.diag", grammar, diags);
+        let missing_field =
+            opt_field(node, "missing-field", "diag-rules.diag", grammar, diags);
+        if on_rule.is_none() && on_token.is_none() && missing_field.is_none() {
+            // Only emit missing-target if none of those props were provided at all.
+            if prop_str(node, "on-rule").is_none()
+                && prop_str(node, "on-token").is_none()
+                && prop_str(node, "missing-field").is_none()
+            {
+                diags.push(schema_diag(
+                    "dialect.diag-missing-target",
+                    "`diag-rules.diag` requires at least one of `on-rule`, `on-token`, or `missing-field`",
+                ));
+            }
+            continue;
+        }
+        let stage = prop_str(node, "stage").unwrap_or_default();
+        let code = prop_str(node, "code").unwrap_or_default();
+        let message = prop_str(node, "message").unwrap_or_default();
+        if stage.trim().is_empty() {
+            diags.push(schema_diag(
+                "dialect.diag-empty-stage",
+                "`diag-rules.diag` requires non-empty `stage`",
+            ));
+            continue;
+        }
+        if code.trim().is_empty() {
+            diags.push(schema_diag(
+                "dialect.diag-empty-code",
+                "`diag-rules.diag` requires non-empty `code`",
+            ));
+            continue;
+        }
+        if message.trim().is_empty() {
+            diags.push(schema_diag(
+                "dialect.diag-empty-message",
+                "`diag-rules.diag` requires non-empty `message`",
+            ));
+            continue;
+        }
+        if !seen_codes.insert(code.clone()) {
+            diags.push(schema_diag(
+                "dialect.diag-duplicate-code",
+                format!("duplicate diagnostic code `{code}` in `diag-rules`"),
+            ));
+            continue;
+        }
+        let id = (out.len() as u32) + 1;
+        out.push(DiagRuleSpec {
+            id,
+            on_rule,
+            on_token,
+            missing_field,
+            stage,
+            code,
+            message,
+        });
+    }
 }
 
 fn parse_units_section(

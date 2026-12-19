@@ -5,10 +5,12 @@ use std::process;
 
 use auto_parser_core::{CoreError, Result, TextEditSpec};
 use auto_parser_dialect::{
-    check_dialect_files_with_overlays, codegen_from_files, compile_dialect,
-    emit_target_with_options, load_grammar_any_with_overlays, lower_to_hir_with_options,
-    run_av_with_options, run_dialect_test_path, run_differential_oracle_with_options, CodegenLang,
-    DialectDiagnostic, DialectError, DialectUnitSession, EmitTarget, ExecLimits, OracleOptions,
+    check_dialect_files_with_overlays, codegen_bundle_from_manifest,
+    codegen_from_files_with_options, compile_dialect, emit_target_with_options,
+    load_grammar_any_with_overlays, lower_to_hir_with_options, run_av_with_options,
+    run_dialect_test_path, run_differential_oracle_with_options, AutoCodegenMode, CodegenLang,
+    CodegenOptions, DialectDiagnostic, DialectError, DialectUnitSession, EmitTarget, ExecLimits,
+    OracleOptions, RustCodegenTarget,
 };
 use serde::Serialize;
 
@@ -1049,6 +1051,7 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
     let mut lang_raw: Option<String> = None;
     let mut out_path: Option<PathBuf> = None;
     let mut check_only = false;
+    let mut options = CodegenOptions::default();
 
     let mut i = 0;
     while i < args.len() {
@@ -1057,7 +1060,7 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
                 println!(
                     "Generate deterministic AOT Rust or Auto projector code from `grammar.at + dialect.at`.\n\n\
                      USAGE:\n    \
-                         auto-parser codegen --grammar <g.at> [--overlay <o.at>...] [--profile <p>] --dialect <d.at> --lang rust|auto -o <out-file> [--check] [--json]"
+                         auto-parser codegen --grammar <g.at> [--overlay <o.at>...] [--profile <p>] --dialect <d.at> --lang rust|auto -o <out-file> [--target default|host-crate] [--ast-crate <path>] [--emit-shadow-diff] [--auto-mode wire-parity|ast] [--check] [--json]"
                 );
                 return Ok(());
             }
@@ -1080,6 +1083,29 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
             "--lang" => {
                 i += 1;
                 lang_raw = Some(req_val(args, i, "--lang")?);
+            }
+            "--target" => {
+                i += 1;
+                let raw = req_val(args, i, "--target")?;
+                options.rust_target = RustCodegenTarget::parse(&raw).ok_or_else(|| {
+                    DialectError::Core(CoreError::InvalidInput(format!(
+                        "unsupported `--target {raw}` (expected `default` or `host-crate`)"
+                    )))
+                })?;
+            }
+            "--ast-crate" => {
+                i += 1;
+                options.ast_crate = req_val(args, i, "--ast-crate")?;
+            }
+            "--emit-shadow-diff" => options.emit_shadow_diff = true,
+            "--auto-mode" => {
+                i += 1;
+                let raw = req_val(args, i, "--auto-mode")?;
+                options.auto_mode = AutoCodegenMode::parse(&raw).ok_or_else(|| {
+                    DialectError::Core(CoreError::InvalidInput(format!(
+                        "unsupported `--auto-mode {raw}` (expected `wire-parity` or `ast`)"
+                    )))
+                })?;
             }
             "-o" | "--out" | "--output" => {
                 i += 1;
@@ -1127,7 +1153,7 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
         )))
     })?;
 
-    let report = codegen_from_files(
+    let report = codegen_from_files_with_options(
         &gpath,
         &overlay_paths,
         profile.as_deref(),
@@ -1135,6 +1161,7 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
         lang,
         &opath,
         check_only,
+        &options,
     )?;
 
     #[derive(Serialize)]
@@ -1155,6 +1182,106 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
         println!(
             "generated `{}` ({}, {}, {} bytes, source_hash={})",
             report.output_path, report.lang, report.mode, report.bytes, report.source_hash
+        );
+    }
+    Ok(())
+}
+
+pub fn cmd_codegen_bundle(args: &[String]) -> Result<()> {
+    let json = args.iter().any(|a| a == "--json");
+    match cmd_codegen_bundle_inner(args, json) {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            if json {
+                let payload = JsonDialectErrorEnvelope {
+                    ok: false,
+                    error: err.to_string(),
+                    diagnostics: err.diagnostics(),
+                };
+                if let Ok(s) = serde_json::to_string_pretty(&payload) {
+                    eprintln!("{s}");
+                } else {
+                    eprintln!("error: {err}");
+                }
+            } else {
+                eprintln!("error: {err}");
+            }
+            process::exit(1);
+        }
+    }
+}
+
+fn cmd_codegen_bundle_inner(args: &[String], json: bool) -> std::result::Result<(), DialectError> {
+    let mut manifest_path: Option<PathBuf> = None;
+    let mut out_dir: Option<PathBuf> = None;
+    let mut check_only = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Generate all modules declared in an Atom `codegen-bundle` manifest.\n\n\
+                     USAGE:\n    \
+                         auto-parser codegen-bundle --manifest <bundle.at> -o <out-dir> [--check] [--json]"
+                );
+                return Ok(());
+            }
+            "--manifest" | "-m" => {
+                i += 1;
+                manifest_path = Some(PathBuf::from(req_val(args, i, "--manifest")?));
+            }
+            "-o" | "--out" | "--output" => {
+                i += 1;
+                out_dir = Some(PathBuf::from(req_val(args, i, "-o")?));
+            }
+            "--check" => check_only = true,
+            "--json" => {}
+            arg if arg.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{arg}` for `codegen-bundle`"
+                ))));
+            }
+            pos => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unexpected positional argument `{pos}` for `codegen-bundle`"
+                ))));
+            }
+        }
+        i += 1;
+    }
+
+    let mpath = manifest_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`codegen-bundle` requires `--manifest <bundle.at>`".into(),
+        ))
+    })?;
+    let odir = out_dir.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`codegen-bundle` requires `-o <out-dir>`".into(),
+        ))
+    })?;
+
+    let report = codegen_bundle_from_manifest(&mpath, &odir, check_only)?;
+
+    #[derive(Serialize)]
+    struct JsonBundleEnvelope {
+        ok: bool,
+        #[serde(flatten)]
+        report: auto_parser_dialect::BundleCodegenReport,
+    }
+
+    if json {
+        print_dialect_json(&JsonBundleEnvelope { ok: true, report })?;
+    } else if report.checked {
+        println!(
+            "ok: bundle `{}` matches {} generated modules ({})",
+            report.out_dir, report.module_count, report.lock_path
+        );
+    } else {
+        println!(
+            "generated {} modules in `{}` (lock={})",
+            report.module_count, report.out_dir, report.lock_path
         );
     }
     Ok(())
