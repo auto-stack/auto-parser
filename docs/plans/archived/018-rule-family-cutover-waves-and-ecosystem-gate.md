@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-018
-status: executing
+status: archived
 feature_name: Phase 6C：规则族分波迁移（Wave 1–4）、全生态门禁与手写 project.rs 退役
 author: [Antigravity]
 created_at: 2026-12-19
-updated_at: 2026-12-19
+updated_at: 2026-12-20
 plan_revision: 1
-current_step: 5
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-016, PLAN-017]
 ---
@@ -39,7 +39,7 @@ depends_on: [PLAN-016, PLAN-017]
 - [x] T-03 · Wave 3：`diag-rules` 首诊断四元组迁移 + 全诊断快照对齐
 - [x] T-04 · Wave 4：`auto-config.at`、`auto-age.at`、`auto-ui-component.at` Overlay 拆分与 `codegen-bundle --check`
 - [x] T-05 · 全生态验收门：`--features autoparser-frontend` 跑通 `auto-lang` 全量固定组 + AutoUI / AGE / AutoOS 真实程序
-- [ ] T-06 · 切换默认 feature、退役手写 `project.rs`、独立复审并合入归档
+- [x] T-06 · 切换默认 feature、退役手写 `project.rs`、独立复审并合入归档
 
 ## 4. 复审记录
 
@@ -135,3 +135,28 @@ depends_on: [PLAN-016, PLAN-017]
     - `auto-lang`（`run-d2mr8_44`，prep 135.386s，run 5.22s）：**78/78 PASS**（0 excluded）。
   - **环境事件留痕**：首次 `ace-av`（`task-2901`）期间 `03:03:12` 发生外部目标目录清理（D 盘跳增 +40.8 GB，`owner.json` 与非 `.exe` deps 被删），重跑 `task-2934` 正常收口。探针目录 `plan-artifacts/plan-018/e2e_probe` 已单点清理（2.0 GiB，未触碰无关 `plan-artifacts/plan-018/auto-forge/`）。
   - **清理状态**：还原 `crates/core/Cargo.toml`、`cargo clean`、`wt-guard.ps1` 核验 `clean` 后移除 `.wt/lang-018-t05/auto-lang`、`plan-018-t05-dev` 及空目录 `.wt/lang-018-t05`。
+
+- 2026-12-20 · stage: t06-default-cutover-and-review · PLAN-018 / T-06 · outcome: pass（`status: archived`，6/6，Windows `x86_64-pc-windows-msvc`）· next: `PLAN-019`（Stage A 完整 AACE Auto 前端与 Stage B 自举不动点）：
+  - **受控回退锚点与提交身份**：
+    - `auto-lang` annotated tag **`pre-autoparser-default`** → `6de0a9ac6a`（T-06 切换前基线，可随时通过 `--no-default-features` 瞬时回退或回退至该 tag）。
+    - `auto-lang` `master` `--ff-only`：**`32913f2c1b`**（2 files, `+22/-4`：`crates/core/Cargo.toml`、`crates/core/src/source/cst/project.rs`；主检出无关 dirty `docs/`/`rust/` 未触碰）。
+  - **默认切换与警告清零**：
+    - `crates/core/Cargo.toml`：`default = ["autoparser-frontend"]` 默认开启（保留 `--no-default-features` 回退轨与 `--features autoparser-shadow-diff` 对拍轨）。
+    - `crates/core/src/source/cst/project.rs`：门控/清理全部 13 处 `autoparser-frontend`-only 告警及随之产生的未用 `SurfaceFact` 导入，4 档编译检查全部收敛回 **28 个历史警告（0 新增）**。
+    - **范围透明说明**：默认构建中 Wave 0–4（核心声明、字面量/运算符/后缀/模式/CT 表达式、`structural_first_diag`/`Walker` 首诊断四元组、`auto-config.at`/`auto-age.at`/`auto-ui-component.at` Overlay 与领域分发）均已切换至 `ace-frontend-autoparser`，对应手写分支在默认构建下已**编译期不可达**；`project.rs` 中承接剩余 AST 构造体的宿主 `Frame` 步进驱动（`Engine`）及 `#[cfg(...)]` 影子对照分支按计划保留，后续可按需彻底移除或演进。
+  - **T-06 验证结果（Windows `x86_64-pc-windows-msvc`，Linux/WSL 腿按裁定排除）**：
+    - `codegen-bundle --check`（worktree 与合入后 `master`）：exit 0（**6/6** 模块一致，零绝对路径，零 `auto_parser_*` 依赖）。
+    - **4 档 `ace-core` 编译检查**：`default`（`autoparser-frontend`）/ `--no-default-features` / `--features autoparser-shadow-diff` / `--all-features` 全部 exit 0，均为 **28 个历史警告（0 新增）**。
+    - 下游检查（`ace-lowering` / `ace-av-core` / `ace-a2x-rust` / `auto-lang`）：exit 0。
+    - 叶 crate 单测（`ace-source-ast` + `ace-frontend-autoparser`）：**7/7 PASS**，0 警告。
+    - **`--features autoparser-shadow-diff` 全量 `ace-core`**：**1,451/1,451 PASS**（1 skipped，21.612s，**0 shadow-diff 差异**）。
+    - **默认轨固定组（`run-lot687ay/results.json`，Driver 24.716s，已默认走 `ace-frontend-autoparser`）**：`ace-syntax` **180/180**（0 excluded，4.50s）、`ace-source` **1,449/1,449**（1 excluded，11.42s）、`ace-semantics` **308/308 PASS**（0 excluded，8.75s）。
+    - 首次准备 `ac` 工具时遇 `cranelift-codegen` 生成文件 `isle_opt.rs` 瞬时 `E0384`（与前端改动无关），清理该 build-script 目录后重跑一次绿通。
+    - **合入后 `master`**：`codegen-bundle --check` 6/6 exit 0；`cargo check --offline -j 4 -p ace-core` exit 0（**28 历史警告，0 新增**）。
+  - **独立复审（V-01..V-05 对账）**：
+    - **V-01（Wave 1–3 影子零差异）**：✅ 通过（Wave 1 `1,440/1,440`、Wave 2 `1,444/1,444`、Wave 3 `1,447/1,447`、T-06 终验 `1,451/1,451`，全部 0 差异）。
+    - **V-02（Wave 4 领域 Overlay 完整覆盖）**：✅ 通过（`auto-config.at` 实抽 25 条 `cfg-*` 规则、`auto-source.at` 净减 153 行；`auto-age.at`/`auto-ui-component.at` 实编通过；`codegen-bundle --check` 6/6；14 个冻结 `GrammarId` + `AgePackage` + `AgeComponent` 零漂移）。
+    - **V-03（全量测试门禁）**：✅ 通过（T-05 覆盖 `6,267/6,267 PASS`，含 `ace-av` 1 项回环抖动与 `ace-abi` 9 项并发墙钟超时的隔离重放绿通；Linux/WSL 腿按裁定排除）。
+    - **V-04（真实生态端到端门禁）**：✅ 通过（AutoOS / AutoUI / AGE 7 项真实文件三档 `baseline`/`frontend`/`shadow` 逐行完全一致，0 差异）。
+    - **V-05（默认切换与受控回退）**：✅ 通过（`default = ["autoparser-frontend"]` 已合入 `master` `32913f2c1b`，保留 `pre-autoparser-default` tag 与 `--no-default-features` 回退轨；Wave 0–4 手写分支在默认构建已编译期不可达，宿主 `Frame` 步进驱动保留状态已如实登记）。
+  - **清理状态**：`cargo clean`、`wt-guard.ps1` 核验 `clean` 后移除 `.wt/lang-018-t06/auto-lang`、`plan-018-t06-dev` 及空目录 `.wt/lang-018-t06`。

@@ -1,6 +1,6 @@
 # 05 · Phase 6–7：双轨并行前端替换、规则族分波迁移与两阶段 Auto 自举架构
 
-> **状态**：In Progress（`PLAN-016` / `PLAN-017` 已交付并归档；`PLAN-018` ～ `PLAN-019` 规划中） · **日期**：2026-12-19 · **适用范围**：`auto-parser` Phase 6A & `auto-lang` / AACE Phase 6B–7
+> **状态**：In Progress（`PLAN-016` / `PLAN-017` / `PLAN-018` 已交付并归档；`PLAN-019` 规划中） · **日期**：2026-12-20 · **适用范围**：`auto-parser` Phase 6A & `auto-lang` / AACE Phase 6B–7
 > **前置基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · [04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md) · `PLAN-011` ～ `PLAN-014`
 
 ---
@@ -84,10 +84,10 @@ ace-core (pub use ace_source_ast::*; 外部调用方 0 破坏)
 | 波次 | 范围（`project.rs` 行段 / 估算行数） | 主要规则族与 Overlay 拆分 | 出口门禁（必须通过才推进下波） |
 | :--- | :--- | :--- | :--- |
 | **Wave 0**<br>地基 + 试点 | L1–122 + `PLAN-014` 试点（6 类声明） | 抽离 `ace-source-ast`、建 `ace-frontend-autoparser`、`autoparser-frontend`/`shadow-diff` feature、迁入 `auto-file-mode.at`（`file-mode`/`retired-decl`/`extern-type`/`use-foreign`/`use-py`） | ✅ 已交付（`PLAN-017`，`auto-lang` `6a85db0f00` / `auto-parser` `6a577ab`）：默认轨 0 变更；14 个冻结 `GrammarId` 零漂移；三档全绿（`shadow-diff` 1,436/1,436 PASS，0 差异） |
-| **Wave 1**<br>核心声明 | L9320–10727, L11491–12250（~2,170 行） | `use`、`const`/`var`、`type`/泛型/别名、`enum`、`fn`/`fn proto`/`@host`/`require`、`spec`/`ext`、`task` | 核心声明全族 `shadow-diff` 0 差异；`ace-source`/`ace-semantics` 固定组全绿 |
-| **Wave 2**<br>语句与表达式 | L12251–19131（~6,880 行） | 全量语句、表达式、模式匹配、`if`/聚合匹配、`f-string`、集合、闭包、类型化字面量与迭代帧引擎 | 语句/表达式全族 `shadow-diff` 0 差异；深嵌套（250+ 层）无栈溢出 |
-| **Wave 3**<br>诊断规则化 | L891–4109（~3,220 行） | `structural_first_diag`、`walk_expectations`、`Walker` 首诊断四元组（`stage`/`code`/`span`/`message`）声明式 `diag-rules` 化 | 负控与诊断快照测试 100% 四元组精确对齐 |
-| **Wave 4**<br>领域 Overlay & 收口 | L4737–9319, L10728–11490（~5,343 行） | 拆分 `auto-config.at`（L4898–5780，~883 行）与 `auto-age.at` / `auto-ui-component.at`（~4,460 行）Overlay；清理剩余 glue | **全生态门禁**：`--features autoparser-frontend` 下 `auto-lang` 全量测试 + 真实 **AutoUI / AGE / AutoOS** 端到端编译运行通过 → 切换默认 feature → 退役手写 `project.rs` |
+| **Wave 1**<br>核心声明 | L9320–10727, L11491–12250（~2,170 行） | `use`、`const`/`var`、`type`/泛型/别名、`enum`、`fn`/`fn proto`/`@host`/`require`、`spec`/`ext`、`task` | ✅ 已交付（`PLAN-018` T-01，`auto-lang` `1e0e60c76b` / `0091bfbdaa`）：`shadow-diff` 1,440/1,440 PASS，0 差异 |
+| **Wave 2**<br>语句与表达式 | L12251–19131（~6,880 行） | 全量语句、表达式、模式匹配、`if`/聚合匹配、`f-string`、集合、闭包、类型化字面量与迭代帧引擎 | ✅ 已交付（`PLAN-018` T-02，`auto-lang` `ab2b3d5e3e` / `00bea2bbb7`）：含 260 层深嵌套压测，`shadow-diff` 1,444/1,444 PASS，0 差异 |
+| **Wave 3**<br>诊断规则化 | L891–4109（~3,220 行） | `structural_first_diag`、`walk_expectations`、`Walker` 首诊断四元组（`stage`/`code`/`span`/`message`）声明式 `diag-rules` 化 | ✅ 已交付（`PLAN-018` T-03，`auto-lang` `099771ea5e` / `auto-parser` `85d0c06`）：`shadow-diff` 1,447/1,447 PASS，0 差异 |
+| **Wave 4**<br>领域 Overlay & 收口 | L4737–9319, L10728–11490（~5,343 行） | 拆分 `auto-config.at`（25 条 `cfg-*` 规则，`auto-source.at` 净减 153 行）与 `auto-age.at` / `auto-ui-component.at` Overlay；T-05 全生态门禁 + T-06 默认切换 | ✅ 已交付（`PLAN-018` T-04..T-06，`auto-lang` `32913f2c1b` / 回退 tag `pre-autoparser-default` @ `6de0a9ac6a`）：6/6 `codegen-bundle --check`、14 冻结 `GrammarId` 零漂移、T-05 `6,267/6,267 PASS` + 7/7 真实生态探针一致；默认开启 `autoparser-frontend`（Wave 0–4 手写分支默认编译期不可达，宿主 `Frame` 步进驱动按计划保留） |
 
 ---
 
