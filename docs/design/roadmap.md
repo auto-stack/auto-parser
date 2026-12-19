@@ -122,7 +122,7 @@
 
 2026-12-19 · 用户批准 012～015 改为 Spark First。正式实施顺序为 012 → 013 → 014 → 015。UI-167 独立并行。012 冻结 schema/2 后，013 可研究增量标注，015 可只读调查贡献点。未到前置条件时不提前改共享代码。保留各案的 V-01～05 和 T-01～06。
 
-**后续交接**　按[本期 Windows 集中验收](../../../auto-lang/docs/guides/m35-spark-execution.md#w-handoff)办理。下表保留三端职责，普通 Spark 案完成真实 Linux 验证并在本案复审记录登记 W 项后可独立归档。已归档 012、013 和已复审 014 保留原证据，采用时只补差额。015 的 Windows 签名、路径、装载和恢复归首次采用里程碑，涉及格式与权限的高风险样本优先早验。
+**后续交接**　按[里程碑双端交接](../../../auto-lang/docs/guides/m35-spark-execution.md#w-handoff)办理。下表保留三端职责，普通 Spark 案完成Spark 本机验证并在本案复审记录登记两端影响后可独立归档。已归档 012、013 和已复审 014 保留原证据，采用时只补差额。015 的 Aunix x64 运行及 Windows 签名、路径、装载和恢复归首次采用里程碑，涉及格式与权限的高风险样本优先早验。
 
 | 计划 | Spark · Linux ARM64 唯一实施树 | Windows · AMD64 回签 | Aunix · Linux AMD64 |
 |---|---|---|---|
@@ -165,5 +165,5 @@ git -C auto-lang worktree add --detach "$G/auto-lang" master
 
 - 在 Spark 本案 auto-parser 根清空 `RUSTC_WRAPPER`，Cargo 用 `--offline -j 4`。Windows PowerShell 用 `$env:RUSTC_WRAPPER=""`。缺缓存记录缺包与版本，避免以联网升级改变分母。自动生成的非预期锁差异只清理本案造成的部分。Windows 禁跑 Linux／WSL 用例。固定组由对应仓在该机按准入范围执行，受影响组在合并前按冻结候选取并集。
 - 回签给出各仓完整 SHA、锁和输入摘要、工具版本、后端、目标及 ABI、命令、预期、实际结果、逐项判定、首败与复验。按 [D 路线](../../../auto-lang/docs/guides/m35-spark-execution.md#d-work)交同一候选。必验缺工具记未执行，交原责任方复验。条件项不适用要写触面依据。候选变更后重测受影响项。 Windows 普通待验限制本期 W4 结论，不能据此等待跨机在线回执。
-- Linux AMD64 由已验制备路径出包，Spark 走 [C 开发通道](../../../auto-lang/docs/guides/m35-spark-execution.md#dev-tunnel)。先用 `ssh -nT aunix 'uname -sm; readlink -f /run/current-system'` 核来宾，再比对来源、目标和摘要。在来宾独立目录运行目标程序并回收退出、输出与诊断。不要在来宾编译或覆盖系统安装。命令成功仅说明连接可用。
+- Linux AMD64 由首次采用期的 Mx-A 从 Spark 集中制备。按[正式交付](../../../auto-lang/docs/guides/m35-spark-execution.md#transfer)在来宾核目标、来源、摘要并于独立目录实跑，回收退出、输出与诊断。Windows 原生归 Mx-W。下游专属签收保留，普通来源无需逐案开机或 SSH。
 - 独立复审核 V-01～05、负控与零新增警告，记录遗漏和未验项。复审通过后按各案顺序合入，auto-parser 使用 `--ff-only` 回 main，归档到 `docs/plans/archived/`。摘要与复审进入计划自身。清理前按各仓规则核无活动进程、无遗留修改、无链接并执行规定的 `wt-guard.ps1`，只在明确 clean 后移除。此次 Spark 在非交互会话未找到 pwsh 或根目录守卫。先核实际安装或由维护者提供合规守卫，无法检查时保留专树并登记待清理，不用直接删除代替。

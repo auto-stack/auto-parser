@@ -5,7 +5,7 @@ feature_name: Phase 5B：APE compiler.dialect/v1 插件契约与 .apepkg 动态�
 author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
-plan_revision: 2
+plan_revision: 4
 current_step: 0
 total_steps: 6
 depends_on: [PLAN-011, PLAN-012, PLAN-014]
@@ -17,13 +17,13 @@ depends_on: [PLAN-011, PLAN-012, PLAN-014]
 
 ## 0. 变更摘要
 
-**r2 · Spark 主办。** 接 011、012、014，按[开工与交接](../design/roadmap.md#spark-4-5)实施。012 冻结后只读调查 T-01/02。正式实现先核 014 已交生成器、动态对照和样本。auto-lang 负责 APE 合同和编译边界，auto-parser 负责 APD 和打包，auto-man 必须验证实际宿主消费。若需要改宿主代码，先核其仓规、授权和占用，再在同组独立分支实施。
+**r4 · Spark 主办。** 接 011、012、014，按[开工与交接](../design/roadmap.md#spark-4-5)实施。012 冻结后只读调查 T-01/02。正式实现先核 014 已交生成器、动态对照和样本。auto-lang 负责 APE 合同和编译边界，auto-parser 负责 APD 和打包，auto-man 必须验证实际宿主消费。若需要改宿主代码，先核其仓规、授权和占用，再在同组独立分支实施。首次采用预计 M5。下文 T-02、03、05 所列 Windows 动作为平台方的验证清单，高风险首样可提前抽验，其余随候选集中执行。按[交接模板](../../../auto-lang/docs/guides/m35-spark-execution.md#w-handoff)在 §6 登记 M5-W 的生成、语义、装载和工具消费以及 M5-A 的 Linux x64 项。普通目标待验不阻塞本案，不能把未验宿主标成通过。
 
 | 机器 | 接手点 | 输出 |
 |---|---|---|
 | Spark | T-01～05 | 在隔离的本地插件目录交新贡献点、签名包、真实宿主编译、v1 → v2 更新、坏候选保旧、撤回恢复和静态晋升对拍 |
 | Windows | T-02 核签名／声明，T-03 读同包，T-05 真宿主回签 | 用 Windows AMD64 宿主核真实目录、路径、句柄占用、签名信任、旧会话释放和重启恢复。签名包与公钥摘要和 Spark 对齐 |
-| Aunix | T-05 | 若 Linux AMD64 宿主或包纳入本次交付，核目标机已有依赖和可写的独立测试存储。实跑装载、更新、损坏拒绝与重启保旧。未纳入时列明范围，不宣称已认证 Linux 发行 |
+| Aunix | T-05 登记，Mx-A 集中实测 | 若 Linux AMD64 宿主或包纳入本次交付，核目标机已有依赖和可写的独立测试存储。实跑装载、更新、损坏拒绝与重启保旧。未纳入时列明范围，不宣称已认证 Linux 发行 |
 
 **避免跨仓循环。** 当前 `auto-parser-dialect` 依赖 `ace-core`，`auto-parser-core` 引用 `auto-ape`，`auto-ape` 的 av 特性又引入 `ace-core`。在现有宿主装配层组合包服务与方言，向 core 传受限候选。禁止令 ace-core 反向依赖解析器或 APE。若缺公开接缝，T-01 标出最小接口及所有者，确认依赖图后再写代码。
 
@@ -77,8 +77,8 @@ depends_on: [PLAN-011, PLAN-012, PLAN-014]
 - [ ] T-02 · Spark / work，Windows 首验 · 接 T-01（V-01、04）。在 auto-ape 注册贡献点，逐层核声明、资源清单、签名、权限和宿主准入。保留旧 editor.syntax/v2。安装阶段校验通用信任、结构和必需绑定，首次激活前再校验方言载荷及语义。已激活插件升级需候选验证通过再发布。越权、错签名、未受信签发者和过期 revision 不能改变有效代。
 - [ ] T-03 · Spark / work，Windows 读包 · 接 T-01、02（V-01、02、05）。复用 `crates/auto-parser-core/src/pack.rs` 的 `pack_grammar_dir`、`inspect_apepkg_file` 和现有签名通道。core 仅校验外层 APD1 结构和绑定。dialect 实施语义编译与解码，CLI 仅在 dialect 特性启用时装配复合包。标准编辑包及无默认特性入口继续可用。对调不同语法的 APD、截断长度、换错 ABC 和分别翻转字节，逐层定位拒绝点。
 - [ ] T-04 · Spark / work · 接 T-02、03（V-03、04）。沿 `crates/core/src/source/domain.rs` 的受检合同和宿主适配层接真实外包。冻结一次宿主构建与二进制摘要，之后只换包。测试并存旧请求、新请求和更新失败。旧请求按原代完成或受控退出，后续请求只看已发布代。核缓存、卸载排空、重启和最后持有者。拒绝候选必须保持有效版本、目录索引及业务可用。
-- [ ] T-05 · Spark / work，Windows、Aunix 回签 · 接 T-04（V-01～05）。用真实 AGE 或 pac.at 方言跑 §5 矩阵。Windows 取同一已签包和独立预期，Aunix 按 §0 执行。以 014 的同源输入执行静态晋升，核与动态版的 AST、诊断和行为一致。独立记录静态构建，不影响 V-03 的宿主哈希不变要求。
-- [ ] T-06 · review → merge · 接 T-05（V-01～05）。复核权限、验签、编译期唯一信任门、事务、负控真实命中和两端原有包兼容。先合入无反向依赖的 auto-lang 服务合同，再合入消费它的 auto-parser。实际改动 auto-man 时按其流程接宿主并重验组合。每仓留可回退基面与采用 SHA，任一必需项未交不归档。
+- [ ] T-05 · Spark / work，登记两端集中验收 · 接 T-04（V-01～05）。用真实 AGE 或 pac.at 方言跑 §5 矩阵。向本期两案交同一已签包身份、可重建步骤和独立预期，Mx-A 按 §0 另行执行。以 014 的同源输入执行静态晋升，核与动态版的 AST、诊断和行为一致。独立记录静态构建，不影响 V-03 的宿主哈希不变要求。
+- [ ] T-06 · review → merge · 接 T-05（V-01～05）。复核权限、验签、编译期唯一信任门、事务、负控真实命中和 Linux 侧原有包兼容及两端交接。先合入无反向依赖的 auto-lang 服务合同，再合入消费它的 auto-parser。实际改动 auto-man 时按其流程接宿主并重验组合。每仓留可回退基面与采用 SHA，本案依赖的真实宿主或 Spark 必验项缺失时不归档。目标缺签阻塞本期对应平台签收。
 
 ## 5. 依赖、跨仓边界与风险
 
@@ -96,7 +96,7 @@ cargo check --offline -j 4 -p auto-parser-cli --no-default-features
 cargo test --offline -j 4 --workspace
 ```
 
-每轮记各仓 SHA、锁、输入和独立预期、工具链、构建机、目标与运行机、命令、退出码、实际值、首败和复验。交接仅传已核候选及摘要。Aunix 通过[开发通道 C](../../../auto-lang/docs/guides/m35-spark-execution.md#dev-tunnel)收件，目标机核 AMD64 和摘要后在独立目录执行并回传结果。必验未执行时保留未勾选任务，列负责人和恢复条件。T-06 复核差异、零新增警告与实际清理。证据摘要写 §6，本仓归档目录 `docs/plans/archived/`。缺少仓规要求的清理守卫时保留树并登记待清理。
+每轮记各仓 SHA、锁、输入和独立预期、工具链、构建机、目标与运行机、命令、退出码、实际值、首败和复验。交接仅传已核候选及摘要。Mx-A 按[集中交付指南](../../../auto-lang/docs/guides/m35-spark-execution.md#transfer)收件，目标机核 AMD64 和摘要后在独立目录执行并回传结果。必验未执行时保留未勾选任务，列负责人和恢复条件。T-06 复核差异、零新增警告与实际清理。证据摘要写 §6，本仓归档目录 `docs/plans/archived/`。缺少仓规要求的清理守卫时保留树并登记待清理。
 - **风险与缓解**：
   - *风险*：`auto-parser-core` 打包 `dialect.apd` 时若直接依赖 `auto-parser-dialect` 会破坏 Layer A 零语义红线。
   - *缓解*：`APD1` 外层字节容器校验（magic/checksum/GrammarId 头）放在 `auto-parser-core`（零语义依赖），语义编译 `dialect.at → .apd` 留在 `auto-parser-dialect`，`auto-parser-cli` 在启用 `dialect` feature 时串联两者。
@@ -131,3 +131,5 @@ SD-01 · `docs/design/04-overlay-dialect-v2-and-codegen.md` §2.4 记录复合�
 - 2026-12-19 · stage: new · PLAN-015 r1 · 规划草案落盘（`status: drafting`, `0/6`），未建 worktree、未修改任何代码。待用户确认后开工。
 
 - 2026-12-19 · stage: new · PLAN-015 r2 · outcome: pass（仅计划修订）· next: work / T-01 前核前置交付与 Spark 基面。用户已确认三机分工。r1 的历史记录保留，实施、测试、独立复审和合入均未执行。
+
+- 2026-12-19 · stage: new · PLAN-015 r4 · outcome: pass · next: work / T-01 前核实际采用的 014。按用户批准的 M3.5 路线 r16 修订。真实 Spark 宿主验证不变。采用期接收 Windows 与 Aunix 契约。 保留原状态、已验范围与历史记录。此处只评审计划，不计产品实测。
