@@ -4,6 +4,7 @@ pub mod domain;
 pub mod error;
 pub mod oracle;
 pub mod pipeline;
+pub mod plugin_host;
 pub mod project;
 pub mod schema;
 pub mod units;
@@ -42,6 +43,12 @@ pub use crate::pipeline::{
     emit_target, emit_target_with_options, lower_to_hir, lower_to_hir_with_options, run_av,
     run_av_with_options, AvRunReport, EmitReport, EmitTarget, EmittedFileEntry, HirArtifact,
     HirFnSummary,
+};
+pub use crate::plugin_host::{
+    compile_dialect_to_apd, prepare_dialect_pack_input, DialectCacheKey, DialectExecReport,
+    DialectGenerationHandle, DialectPluginHost, LoadedDialectGeneration,
+    DEFAULT_DIALECT_CTE_MAX_FUEL, DEFAULT_DIALECT_CTE_MAX_MEM_BYTES,
+    DEFAULT_DIALECT_CTE_MAX_OUTPUT_NODES,
 };
 pub use crate::project::{project_cst_to_ast, project_cst_with_domain};
 pub use crate::schema::{

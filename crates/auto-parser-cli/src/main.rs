@@ -12,7 +12,8 @@ use auto_parser_core::{
     compile_grammar_file_with_overlays, compile_grammar_with_overlays, compile_highlights,
     compile_injections, compile_outline, discover_and_run_corpus_with_queries, fold_session,
     highlight_injected_session, highlight_session, init_project, inspect_apepkg_file,
-    outline_tree_session, pack_all_grammars, pack_grammar_dir, render_ansi_highlights,
+    outline_tree_session, pack_all_grammars, pack_grammar_dir_with_dialect,
+    render_ansi_highlights,
     render_ansi_joint_highlights, render_injected_parse_output, render_outline_tree_text,
     render_parse_output, verify_pack_dist, ApgArtifact, CoreError, FoldRegion, GrammarProgram,
     HighlightProgram, HighlightSpan, InjectionProgram, InjectionSession, JointHighlightSpan,
@@ -1296,6 +1297,7 @@ fn cmd_pack(args: &[String]) -> Result<()> {
     let mut publisher: Option<String> = None;
     let mut sign_key: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut embed_apg = true;
     let mut json = false;
 
@@ -1352,6 +1354,10 @@ fn cmd_pack(args: &[String]) -> Result<()> {
                 i += 1;
                 profile = Some(require_value(args, i, "--profile")?);
             }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(require_value(args, i, "--overlay")?));
+            }
             "--no-apg" => embed_apg = false,
             "--json" => json = true,
             flag if flag.starts_with('-') => {
@@ -1374,7 +1380,7 @@ fn cmd_pack(args: &[String]) -> Result<()> {
     let gdir = grammar_dir.ok_or_else(|| {
         CoreError::InvalidInput("missing required `<pack-dir>` argument for `pack`".into())
     })?;
-    let summary = pack_grammar_dir(&PackOptions {
+    let pack_opts = PackOptions {
         grammar_dir: &gdir,
         out_path: out_path.as_deref(),
         id: id.as_deref(),
@@ -1387,7 +1393,26 @@ fn cmd_pack(args: &[String]) -> Result<()> {
         sign_key: sign_key.as_deref(),
         embed_apg,
         profile: profile.as_deref(),
-    })?;
+    };
+    #[cfg(feature = "dialect")]
+    let summary = {
+        let dialect_input = auto_parser_dialect::prepare_dialect_pack_input(
+            &gdir,
+            profile.as_deref(),
+            &overlay_paths,
+            language.as_deref(),
+        )
+        .map_err(|e| CoreError::InvalidInput(e.to_string()))?;
+        pack_grammar_dir_with_dialect(&pack_opts, &overlay_paths, dialect_input.as_ref())?
+    };
+    #[cfg(not(feature = "dialect"))]
+    let summary = {
+        if !overlay_paths.is_empty() {
+            pack_grammar_dir_with_dialect(&pack_opts, &overlay_paths, None)?
+        } else {
+            auto_parser_core::pack_grammar_dir(&pack_opts)?
+        }
+    };
 
     if json {
         print_json(&summary)?;
@@ -1467,6 +1492,18 @@ fn cmd_inspect_pkg(args: &[String]) -> Result<()> {
                 apg.has_folds,
                 apg.has_outline,
                 apg.blake3
+            );
+        }
+        if let Some(ref d) = report.dialect_info {
+            println!(
+                "  embedded compiler.dialect/v1: {} (grammar_id={}, schema=v{}, profile={}, binding={}, apd_blake3={}, lower_abc={})",
+                d.dialect_id,
+                d.grammar_id,
+                d.schema_version,
+                d.profile,
+                if d.grammar_binding_ok { "ok" } else { "mismatch" },
+                d.apd_blake3,
+                d.has_lower_abc
             );
         }
         for c in &report.contributions {

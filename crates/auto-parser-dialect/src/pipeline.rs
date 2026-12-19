@@ -497,15 +497,16 @@ pub(crate) fn emit_from_checked(
                     &exec_cfg,
                     entry,
                 );
-                let mut written = Vec::with_capacity(fileset.files.len() + 1);
+                let mut out_files = Vec::with_capacity(fileset.files.len() + 1);
                 for (name, body) in &fileset.files {
-                    written.push(write_emitted_file(out_dir, name, body.as_bytes())?);
+                    out_files.push(write_emitted_file(out_dir, name, body.as_bytes())?);
                 }
-                written.push(write_emitted_file(
+                out_files.push(write_emitted_file(
                     out_dir,
                     "manifest.json",
                     fileset.manifest.as_bytes(),
                 )?);
+                written = out_files;
             } else {
                 written = emit_with_provider(
                     &RustTargetProvider::v1(),

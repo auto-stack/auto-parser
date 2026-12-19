@@ -88,6 +88,7 @@ fn inspect_cli_json(pkg_path: &Path) -> PkgInspectReport {
         has_injections: val["has_injections"].as_bool().unwrap(),
         has_outline: val["has_outline"].as_bool().unwrap_or(false),
         apg_info: None,
+        dialect_info: None,
         contributions: Vec::new(),
     }
 }

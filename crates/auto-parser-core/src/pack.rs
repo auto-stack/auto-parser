@@ -7,19 +7,23 @@ use auto_ape::editor_view::{FoldingKind, FoldingRule, FoldingRules, ViewportSynt
 use auto_ape::pkg::{read_apepkg, valid_suffix, write_apepkg, Contribution};
 use auto_ape::store::{inspect_apepkg, pack_apepkg, sign_apepkg, Package};
 use auto_ape::trust::KeyPairFile;
-use auto_ape::{OutlineRules, FOLDING_POINT, OUTLINE_POINT, SYNTAX_V2_POINT};
+use auto_ape::{
+    parse_compiler_dialect_manifest, sha256_hex, CompilerDialectManifest, OutlineRules,
+    COMPILER_DIALECT_POINT, COMPILER_DIALECT_SCHEMA, FOLDING_POINT, OUTLINE_POINT, SYNTAX_V2_POINT,
+};
 use auto_atom::{Atom as AtomDoc, AtomParser};
 use auto_val::{Node as AtomNode, Value};
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 
+use crate::apd::ApdArtifact;
 use crate::apg::{AbiVersions, ApgArtifact};
 use crate::error::{CoreError, Diagnostic, Result};
 use crate::fold::{compile_folds, FoldKind, FoldMatcher, FoldProgram};
 use crate::highlight::{compile_highlights, HighlightKind, HighlightMatcher, HighlightProgram};
 use crate::injection::{compile_injections, InjectionProgram};
 use crate::outline::{compile_outline, LevelSpec, NameSelector, OutlineProgram};
-use crate::compile_grammar;
+use crate::{compile_grammar, compile_grammar_with_overlays};
 
 const MAX_APE_SYNTAX_WORDS: usize = 64;
 const MAX_APE_LINE_COMMENTS: usize = 8;
@@ -27,7 +31,36 @@ const MAX_APE_STRING_DELIMITERS: usize = 4;
 const MAX_APE_FOLDING_RULES: usize = 32;
 const MAX_APE_OUTLINE_RULES: usize = 32;
 const EMBEDDED_APG_ENTRY: &str = "grammar.apg";
+const EMBEDDED_APD_ENTRY: &str = "dialect.apd";
+const EMBEDDED_LOWER_ABC_ENTRY: &str = "lower.abc";
+const EMBEDDED_DIALECT_MANIFEST_ENTRY: &str = "dialect_manifest.json";
 const EMBEDDED_INJECTIONS_ENTRY: &str = "injections.at";
+
+/// Pure Layer-A payload input for embedding a `compiler.dialect/v1` contribution.
+#[derive(Debug, Clone)]
+pub struct DialectPackInput {
+    pub dialect_id: String,
+    pub apd_bytes: Vec<u8>,
+    pub lower_abc_bytes: Option<Vec<u8>>,
+    pub cte_budget: BTreeMap<String, u64>,
+}
+
+/// Embedded `compiler.dialect/v1` verification summary reported by `inspect_apepkg_file`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DialectEmbeddedInfo {
+    pub dialect_id: String,
+    pub grammar_id: String,
+    pub schema_version: u16,
+    pub profile: String,
+    pub apd_sha256: String,
+    pub apd_blake3: String,
+    pub grammar_sha256: String,
+    pub grammar_blake3: String,
+    pub has_lower_abc: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lower_abc_blake3: Option<String>,
+    pub grammar_binding_ok: bool,
+}
 
 /// Parsed / resolved plugin metadata for generating an `ape.plugin/v2` `.apepkg`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,6 +163,8 @@ pub struct PkgInspectReport {
     pub has_outline: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apg_info: Option<ApgEmbeddedInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dialect_info: Option<DialectEmbeddedInfo>,
     pub contributions: Vec<PackContributionSummary>,
 }
 
@@ -245,6 +280,16 @@ struct OutlineRuleWire {
 /// Compiles a grammar pack directory (`grammar.at` + optional `highlights.at`, `folds.at`, `pack.at`)
 /// into a validated APE `ape.plugin/v2` `.apepkg` distribution.
 pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
+    pack_grammar_dir_with_dialect(opts, &[], None)
+}
+
+/// Compiles a grammar pack directory with optional ordered overlays and an optional
+/// Layer-A validated `compiler.dialect/v1` (`APD1` + optional `lower.abc`) contribution.
+pub fn pack_grammar_dir_with_dialect(
+    opts: &PackOptions<'_>,
+    overlay_paths: &[std::path::PathBuf],
+    dialect_input: Option<&DialectPackInput>,
+) -> Result<PackSummary> {
     let grammar_path = opts.grammar_dir.join("grammar.at");
     if !grammar_path.exists() {
         return Err(CoreError::InvalidInput(format!(
@@ -254,7 +299,19 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
     }
     let grammar_src = fs::read_to_string(&grammar_path)
         .map_err(|e| CoreError::io(grammar_path.display().to_string(), e))?;
-    let program = compile_grammar(&grammar_src, opts.profile)?;
+    let (program, overlay_manifest) = if overlay_paths.is_empty() {
+        (compile_grammar(&grammar_src, opts.profile)?, None)
+    } else {
+        let mut ov_sources = Vec::with_capacity(overlay_paths.len());
+        for op in overlay_paths {
+            ov_sources.push(
+                fs::read_to_string(op).map_err(|e| CoreError::io(op.display().to_string(), e))?,
+            );
+        }
+        let ov_refs: Vec<&str> = ov_sources.iter().map(String::as_str).collect();
+        let (prog, man) = compile_grammar_with_overlays(&grammar_src, opts.profile, &ov_refs)?;
+        (prog, man)
+    };
 
     let highlights_path = opts.grammar_dir.join("highlights.at");
     let highlights_prog = if highlights_path.exists() {
@@ -327,7 +384,7 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
         .map(|op| op.encode_canonical())
         .transpose()?;
 
-    let artifact = ApgArtifact::new(
+    let mut artifact = ApgArtifact::new(
         program.clone(),
         opts.profile.map(str::to_string),
         hl_payload,
@@ -335,9 +392,12 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
     )
     .with_injection_payload(inj_payload)
     .with_outline_payload(out_payload);
+    if let Some(man) = overlay_manifest {
+        artifact = artifact.with_overlay_manifest(Some(man));
+    }
     let encoded_apg = artifact.encode()?;
     let grammar_blake3 = blake3::hash(&encoded_apg).to_hex().to_string();
-    let apg_bytes = opts.embed_apg.then_some(encoded_apg);
+    let apg_bytes = (opts.embed_apg || dialect_input.is_some()).then_some(encoded_apg.clone());
 
     let out_path = opts
         .out_path
@@ -374,15 +434,66 @@ pub fn pack_grammar_dir(opts: &PackOptions<'_>) -> Result<PackSummary> {
         contrib_specs.push(("outline", OUTLINE_POINT, outline_rel));
     }
 
+    if let Some(di) = dialect_input {
+        let apd = ApdArtifact::decode(&di.apd_bytes)?;
+        apd.verify_against_grammar_id(&program.grammar_id().to_string())?;
+        if apd.has_lower_abc() != di.lower_abc_bytes.is_some() {
+            return Err(CoreError::InvalidContainer(
+                "APD1 has_lower_abc flag does not match provided lower.abc bytes".into(),
+            ));
+        }
+        fs::write(payload_dir.join(EMBEDDED_APG_ENTRY), &encoded_apg)
+            .map_err(|e| CoreError::io(Some(EMBEDDED_APG_ENTRY.into()), e))?;
+        fs::write(payload_dir.join(EMBEDDED_APD_ENTRY), &di.apd_bytes)
+            .map_err(|e| CoreError::io(Some(EMBEDDED_APD_ENTRY.into()), e))?;
+        let (lower_abc_entry, lower_abc_sha256, lower_abc_blake3) =
+            if let Some(ref abc) = di.lower_abc_bytes {
+                fs::write(payload_dir.join(EMBEDDED_LOWER_ABC_ENTRY), abc)
+                    .map_err(|e| CoreError::io(Some(EMBEDDED_LOWER_ABC_ENTRY.into()), e))?;
+                (
+                    Some(EMBEDDED_LOWER_ABC_ENTRY.to_string()),
+                    Some(sha256_hex(abc)),
+                    Some(blake3::hash(abc).to_hex().to_string()),
+                )
+            } else {
+                (None, None, None)
+            };
+        let manifest = CompilerDialectManifest {
+            schema: COMPILER_DIALECT_SCHEMA.to_string(),
+            dialect_id: di.dialect_id.clone(),
+            grammar_id: program.grammar_id().to_string(),
+            grammar_entry: EMBEDDED_APG_ENTRY.to_string(),
+            grammar_sha256: sha256_hex(&encoded_apg),
+            grammar_blake3: grammar_blake3.clone(),
+            apd_entry: EMBEDDED_APD_ENTRY.to_string(),
+            apd_sha256: sha256_hex(&di.apd_bytes),
+            apd_blake3: blake3::hash(&di.apd_bytes).to_hex().to_string(),
+            lower_abc_entry,
+            lower_abc_sha256,
+            lower_abc_blake3,
+            cte_budget: di.cte_budget.clone(),
+        };
+        let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| {
+            CoreError::InvalidInput(format!("failed to encode dialect manifest JSON: {e}"))
+        })?;
+        fs::write(payload_dir.join(EMBEDDED_DIALECT_MANIFEST_ENTRY), &manifest_bytes)
+            .map_err(|e| CoreError::io(Some(EMBEDDED_DIALECT_MANIFEST_ENTRY.into()), e))?;
+        contrib_specs.push((
+            "compiler-dialect",
+            COMPILER_DIALECT_POINT,
+            EMBEDDED_DIALECT_MANIFEST_ENTRY,
+        ));
+    }
+
     let pac_at_src = render_pac_at(&meta, &contrib_specs);
     fs::write(&pac_path, pac_at_src).map_err(|e| CoreError::io(pac_path.display().to_string(), e))?;
 
     pack_apepkg(&pac_path, &payload_dir, &out_path).map_err(map_ape_error)?;
 
-    if apg_bytes.is_some() || injections_pair.is_some() {
+    if (apg_bytes.is_some() && dialect_input.is_none()) || injections_pair.is_some() {
         let mut entries = read_apepkg(&out_path).map_err(map_ape_error)?;
         if let Some(apg) = apg_bytes {
-            entries.insert(EMBEDDED_APG_ENTRY.to_string(), apg);
+            entries.entry(EMBEDDED_APG_ENTRY.to_string()).or_insert(apg);
         }
         if let Some((inj_src, _)) = injections_pair {
             entries.insert(EMBEDDED_INJECTIONS_ENTRY.to_string(), inj_src.into_bytes());
@@ -478,6 +589,76 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
         None
     };
 
+    let dialect_info = if let Some(dc) = pkg
+        .contributions()
+        .into_iter()
+        .find(|c| c.point == COMPILER_DIALECT_POINT)
+    {
+        let man_bytes = entries.get(&dc.file).ok_or_else(|| {
+            CoreError::InvalidContainer(format!("apepkg missing dialect manifest `{}`", dc.file))
+        })?;
+        let manifest = parse_compiler_dialect_manifest(man_bytes).map_err(map_ape_error)?;
+        let g_bytes = entries.get(&manifest.grammar_entry).ok_or_else(|| {
+            CoreError::InvalidContainer(format!(
+                "apepkg missing grammar entry `{}`",
+                manifest.grammar_entry
+            ))
+        })?;
+        let g_b3 = blake3::hash(g_bytes).to_hex().to_string();
+        if sha256_hex(g_bytes) != manifest.grammar_sha256 || g_b3 != manifest.grammar_blake3 {
+            return Err(CoreError::InvalidContainer(
+                "dialect manifest grammar digest mismatch".into(),
+            ));
+        }
+        let g_art = ApgArtifact::decode(g_bytes)?;
+        let a_bytes = entries.get(&manifest.apd_entry).ok_or_else(|| {
+            CoreError::InvalidContainer(format!("apepkg missing apd entry `{}`", manifest.apd_entry))
+        })?;
+        let a_b3 = blake3::hash(a_bytes).to_hex().to_string();
+        if sha256_hex(a_bytes) != manifest.apd_sha256 || a_b3 != manifest.apd_blake3 {
+            return Err(CoreError::InvalidContainer(
+                "dialect manifest apd digest mismatch".into(),
+            ));
+        }
+        let apd = ApdArtifact::decode(a_bytes)?;
+        let apg_gid = g_art.program.grammar_id().to_string();
+        apd.verify_against_grammar_id(&manifest.grammar_id)?;
+        apd.verify_against_grammar_id(&apg_gid)?;
+        let (has_lower_abc, lower_abc_blake3) = if let (Some(ae), Some(as256), Some(ab3)) = (
+            &manifest.lower_abc_entry,
+            &manifest.lower_abc_sha256,
+            &manifest.lower_abc_blake3,
+        ) {
+            let l_bytes = entries.get(ae).ok_or_else(|| {
+                CoreError::InvalidContainer(format!("apepkg missing lower_abc entry `{ae}`"))
+            })?;
+            let actual_b3 = blake3::hash(l_bytes).to_hex().to_string();
+            if sha256_hex(l_bytes) != *as256 || actual_b3 != *ab3 {
+                return Err(CoreError::InvalidContainer(
+                    "dialect manifest lower_abc digest mismatch".into(),
+                ));
+            }
+            (true, Some(actual_b3))
+        } else {
+            (false, None)
+        };
+        Some(DialectEmbeddedInfo {
+            dialect_id: manifest.dialect_id,
+            grammar_id: manifest.grammar_id,
+            schema_version: apd.schema_version,
+            profile: apd.profile,
+            apd_sha256: manifest.apd_sha256,
+            apd_blake3: a_b3,
+            grammar_sha256: manifest.grammar_sha256,
+            grammar_blake3: g_b3,
+            has_lower_abc,
+            lower_abc_blake3,
+            grammar_binding_ok: true,
+        })
+    } else {
+        None
+    };
+
     let has_injections = entries.contains_key(EMBEDDED_INJECTIONS_ENTRY)
         || apg_info.as_ref().is_some_and(|i| i.has_injections);
     let has_outline = apg_info.as_ref().is_some_and(|i| i.has_outline);
@@ -499,6 +680,7 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
         has_injections,
         has_outline,
         apg_info,
+        dialect_info,
         contributions,
     })
 }

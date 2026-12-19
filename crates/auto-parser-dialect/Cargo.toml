@@ -20,6 +20,7 @@ ace-a2x-rust.workspace = true
 ace-a2x-c.workspace = true
 ace-a2x-python.workspace = true
 ace-native.workspace = true
+auto-ape.workspace = true
 auto-atom.workspace = true
 auto-val.workspace = true
 blake3.workspace = true
