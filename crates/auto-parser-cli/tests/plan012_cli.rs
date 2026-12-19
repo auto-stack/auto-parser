@@ -193,4 +193,58 @@ fn p012_cli_check_hir_emit_python_diff_and_overlay() {
         stderr.contains("mini-base+mini-ui"),
         "expected composed overlay grammar name in stderr, got: {stderr}"
     );
+
+    // 7. Chinese / UTF-8 path check through 4-way `dialect diff --json`.
+    let utf8_dir = tmp.path().join("中文路径");
+    std::fs::create_dir_all(&utf8_dir).unwrap();
+    let utf8_src = utf8_dir.join("样例.am");
+    std::fs::write(&utf8_src, "fn main() -> int { return 40 + 2; }\n").unwrap();
+    let utf8_out = run_cli(&[
+        "dialect",
+        "diff",
+        "--grammar",
+        am_g.to_str().unwrap(),
+        "--dialect",
+        am_d.to_str().unwrap(),
+        "--require-python",
+        utf8_src.to_str().unwrap(),
+        "--json",
+    ]);
+    assert!(
+        utf8_out.status.success(),
+        "UTF-8 path dialect diff failed: {}",
+        String::from_utf8_lossy(&utf8_out.stderr)
+    );
+    let utf8_json: Value = serde_json::from_slice(&utf8_out.stdout).expect("utf8 diff json");
+    assert_eq!(utf8_json["matched"], true, "utf8 diff mismatch: {utf8_json}");
+    assert_eq!(utf8_json["av"]["value_i32"], 42);
+    assert_eq!(utf8_json["rust"]["value_i32"], 42);
+    assert_eq!(utf8_json["python"]["value_i32"], 42);
+    assert!(
+        utf8_json.get("ac_native").is_some() || utf8_json.get("ac_native_excluded_reason").is_some(),
+        "expected ac_native outcome or explicit excluded reason on UTF-8 path: {utf8_json}"
+    );
+
+    // 8. Disk-loaded Level 2 `.abc` plugin via CLI `dialect run --json`.
+    let cte_g = root.join("dialects/mini-cte/grammar.at");
+    let cte_d = root.join("dialects/mini-cte/dialect.at");
+    let cte_s = root.join("dialects/mini-cte/sample.cte");
+    let cte_run = run_cli(&[
+        "dialect",
+        "run",
+        "--grammar",
+        cte_g.to_str().unwrap(),
+        "--dialect",
+        cte_d.to_str().unwrap(),
+        cte_s.to_str().unwrap(),
+        "--json",
+    ]);
+    assert!(
+        cte_run.status.success(),
+        "disk CTE dialect run failed: {}",
+        String::from_utf8_lossy(&cte_run.stderr)
+    );
+    let cte_json: Value = serde_json::from_slice(&cte_run.stdout).expect("cte run json");
+    assert_eq!(cte_json["status"], "ok", "cte run status: {cte_json}");
+    assert_eq!(cte_json["value_i32"], 42, "cte run value: {cte_json}");
 }

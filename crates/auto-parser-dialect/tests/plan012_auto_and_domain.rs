@@ -524,3 +524,62 @@ fn main() -> int {
         trap_report.ac_native, trap_report.ac_native_excluded_reason
     );
 }
+
+#[test]
+fn p012_v02_schema_v2_negative_diagnostics() {
+    let (_dir, g, _d) = load_pack("dialects/auto-mini");
+
+    // 1. Unknown schema version -> `dialect.unsupported-version`.
+    let bad_ver = r#"
+dialect(version: 99, grammar: "auto-mini", profile: "auto") {
+    rules {
+        fn(rule: "fn-decl", name: "name", params: "params", body: "body")
+        block(rule: "block")
+        return(rule: "return-stmt", value: "value")
+    }
+}
+"#;
+    assert!(
+        matches!(
+            compile_dialect(bad_ver, &g),
+            Err(DialectError::Schema(ds)) if ds.iter().any(|d| d.code == "dialect.unsupported-version")
+        ),
+        "unknown version must fail with dialect.unsupported-version"
+    );
+
+    // 2. `profile: "auto"` under `version: 1` -> fail-closed schema rejection.
+    let v1_auto = r#"
+dialect(version: 1, grammar: "auto-mini", profile: "auto") {
+    rules {
+        fn(rule: "fn-decl", name: "name", params: "params", body: "body")
+        block(rule: "block")
+        return(rule: "return-stmt", value: "value")
+    }
+}
+"#;
+    assert!(
+        matches!(
+            compile_dialect(v1_auto, &g),
+            Err(DialectError::Schema(ds)) if !ds.is_empty()
+        ),
+        "profile `auto` on version 1 must be rejected"
+    );
+
+    // 3. Unknown rule field in `dialect.at` -> fail-closed schema rejection (never degraded).
+    let bad_field = r#"
+dialect(version: 2, grammar: "auto-mini", profile: "auto") {
+    rules {
+        fn(rule: "fn-decl", name: "no_such_field", params: "params", body: "body")
+        block(rule: "block")
+        return(rule: "return-stmt", value: "value")
+    }
+}
+"#;
+    assert!(
+        matches!(
+            compile_dialect(bad_field, &g),
+            Err(DialectError::Schema(ds)) if !ds.is_empty()
+        ),
+        "unknown rule field must fail closed"
+    );
+}
