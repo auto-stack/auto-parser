@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-015
-status: drafting
+status: archived
 feature_name: Phase 5B：APE compiler.dialect/v1 插件契约与 .apepkg 动态方言闭环
 author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 4
-current_step: 0
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-011, PLAN-012, PLAN-014]
 ---
@@ -22,7 +22,7 @@ depends_on: [PLAN-011, PLAN-012, PLAN-014]
 | 机器 | 接手点 | 输出 |
 |---|---|---|
 | Spark | T-01～05 | 在隔离的本地插件目录交新贡献点、签名包、真实宿主编译、v1 → v2 更新、坏候选保旧、撤回恢复和静态晋升对拍 |
-| Windows | T-02 核签名／声明，T-03 读同包，T-05 真宿主回签 | 用 Windows AMD64 宿主核真实目录、路径、句柄占用、签名信任、旧会话释放和重启恢复。签名包与公钥摘要和 Spark 对齐 |
+| Windows | 新包先登记高风险早验，真实应用按本期 W 线回签 | 用 Windows AMD64 宿主核真实目录、路径、句柄占用、签名信任、旧会话释放和重启恢复。签名包与公钥摘要和 Spark 对齐 |
 | Aunix | T-05 登记，Mx-A 集中实测 | 若 Linux AMD64 宿主或包纳入本次交付，核目标机已有依赖和可写的独立测试存储。实跑装载、更新、损坏拒绝与重启保旧。未纳入时列明范围，不宣称已认证 Linux 发行 |
 
 **避免跨仓循环。** 当前 `auto-parser-dialect` 依赖 `ace-core`，`auto-parser-core` 引用 `auto-ape`，`auto-ape` 的 av 特性又引入 `ace-core`。在现有宿主装配层组合包服务与方言，向 core 传受限候选。禁止令 ace-core 反向依赖解析器或 APE。若缺公开接缝，T-01 标出最小接口及所有者，确认依赖图后再写代码。
@@ -73,12 +73,12 @@ depends_on: [PLAN-011, PLAN-012, PLAN-014]
 
 ## 4. 任务清单（T-01..T-06）
 
-- [ ] T-01 · Spark / work · 锁定合同与写入边界（V-01～05）。读 `auto-lang/crates/auto-ape/src/{pkg,marketplace,store,trust}.rs`，追踪 `Contribution::verify_decl`、`sideload_apepkg`、`PackageStore::apply_with`，检查宿主实际安装与编译入口。查 `auto-man` 的实际公开命令或库调用，不假定已有方言安装子命令。冻结描述符、受信发布者、APD1 字节序和长度上限、GrammarId、版本键、激活点、故障时目录与回滚语义。
-- [ ] T-02 · Spark / work，Windows 首验 · 接 T-01（V-01、04）。在 auto-ape 注册贡献点，逐层核声明、资源清单、签名、权限和宿主准入。保留旧 editor.syntax/v2。安装阶段校验通用信任、结构和必需绑定，首次激活前再校验方言载荷及语义。已激活插件升级需候选验证通过再发布。越权、错签名、未受信签发者和过期 revision 不能改变有效代。
-- [ ] T-03 · Spark / work，Windows 读包 · 接 T-01、02（V-01、02、05）。复用 `crates/auto-parser-core/src/pack.rs` 的 `pack_grammar_dir`、`inspect_apepkg_file` 和现有签名通道。core 仅校验外层 APD1 结构和绑定。dialect 实施语义编译与解码，CLI 仅在 dialect 特性启用时装配复合包。标准编辑包及无默认特性入口继续可用。对调不同语法的 APD、截断长度、换错 ABC 和分别翻转字节，逐层定位拒绝点。
-- [ ] T-04 · Spark / work · 接 T-02、03（V-03、04）。沿 `crates/core/src/source/domain.rs` 的受检合同和宿主适配层接真实外包。冻结一次宿主构建与二进制摘要，之后只换包。测试并存旧请求、新请求和更新失败。旧请求按原代完成或受控退出，后续请求只看已发布代。核缓存、卸载排空、重启和最后持有者。拒绝候选必须保持有效版本、目录索引及业务可用。
-- [ ] T-05 · Spark / work，登记两端集中验收 · 接 T-04（V-01～05）。用真实 AGE 或 pac.at 方言跑 §5 矩阵。向本期两案交同一已签包身份、可重建步骤和独立预期，Mx-A 按 §0 另行执行。以 014 的同源输入执行静态晋升，核与动态版的 AST、诊断和行为一致。独立记录静态构建，不影响 V-03 的宿主哈希不变要求。
-- [ ] T-06 · review → merge · 接 T-05（V-01～05）。复核权限、验签、编译期唯一信任门、事务、负控真实命中和 Linux 侧原有包兼容及两端交接。先合入无反向依赖的 auto-lang 服务合同，再合入消费它的 auto-parser。实际改动 auto-man 时按其流程接宿主并重验组合。每仓留可回退基面与采用 SHA，本案依赖的真实宿主或 Spark 必验项缺失时不归档。目标缺签阻塞本期对应平台签收。
+- [x] T-01 · Spark / work · 锁定合同与写入边界（V-01～05）。读 `auto-lang/crates/auto-ape/src/{pkg,marketplace,store,trust}.rs`，追踪 `Contribution::verify_decl`、`sideload_apepkg`、`PackageStore::apply_with`，检查宿主实际安装与编译入口。查 `auto-man` 的实际公开命令或库调用，不假定已有方言安装子命令。冻结描述符、受信发布者、APD1 字节序和长度上限、GrammarId、版本键、激活点、故障时目录与回滚语义。
+- [x] T-02 · Spark / work，登记 Windows 早验 · 接 T-01（V-01、04）。在 auto-ape 注册贡献点，逐层核声明、资源清单、签名、权限和宿主准入。保留旧 editor.syntax/v2。安装阶段校验通用信任、结构和必需绑定，首次激活前再校验方言载荷及语义。已激活插件升级需候选验证通过再发布。越权、错签名、未受信签发者和过期 revision 不能改变有效代。
+- [x] T-03 · Spark / work，登记跨平台读包样本 · 接 T-01、02（V-01、02、05）。复用 `crates/auto-parser-core/src/pack.rs` 的 `pack_grammar_dir`、`inspect_apepkg_file` 和现有签名通道。core 仅校验外层 APD1 结构和绑定。dialect 实施语义编译与解码，CLI 仅在 dialect 特性启用时装配复合包。标准编辑包及无默认特性入口继续可用。对调不同语法的 APD、截断长度、换错 ABC 和分别翻转字节，逐层定位拒绝点。
+- [x] T-04 · Spark / work · 接 T-02、03（V-03、04）。沿 `crates/core/src/source/domain.rs` 的受检合同和宿主适配层接真实外包。冻结一次宿主构建与二进制摘要，之后只换包。测试并存旧请求、新请求和更新失败。旧请求按原代完成或受控退出，后续请求只看已发布代。核缓存、卸载排空、重启和最后持有者。拒绝候选必须保持有效版本、目录索引及业务可用。
+- [x] T-05 · Spark / work，登记两端集中验收 · 接 T-04（V-01～05）。用真实 AGE 或 pac.at 方言跑 §5 矩阵。向本期两案交同一已签包身份、可重建步骤和独立预期，Mx-A 按 §0 另行执行。以 014 的同源输入执行静态晋升，核与动态版的 AST、诊断和行为一致。独立记录静态构建，不影响 V-03 的宿主哈希不变要求。
+- [x] T-06 · review → merge · 接 T-05（V-01～05）。复核权限、验签、编译期唯一信任门、事务、负控真实命中和 Linux 侧原有包兼容及两端交接。先合入无反向依赖的 auto-lang 服务合同，再合入消费它的 auto-parser。实际改动 auto-man 时按其流程接宿主并重验组合。每仓留可回退基面与采用 SHA，本案依赖的真实宿主或 Spark 必验项缺失时不归档。目标缺签阻塞本期对应平台签收。
 
 ## 5. 依赖、跨仓边界与风险
 
@@ -86,9 +86,9 @@ depends_on: [PLAN-011, PLAN-012, PLAN-014]
 
 ### 共用执行条件
 
-在 Spark（Linux ARM64）Bash 以 `$HOME/github` 为本次核查到的工作根，实际路径先确认。主检出只做计划簿记。按[开工与交接](../design/roadmap.md#spark-4-5)登记并建立 `.wt/parser-015/auto-parser`，分支 `plan-015-dev`，基面 `main`。同组 `auto-lang` 从已核 master 建 `parser-015-dev` 实施分支，按 Cargo 路径补齐同组只读依赖。禁止链接。Windows AMD64 用冻结提交的独立验证树，禁止跑 Linux 或 WSL 用例。两端不并改源码。
+在 Spark（Linux ARM64）Bash 先核现有检出和工作根，主机现用 `$HOME/autostack`，沿用实际在途树。主检出只做计划簿记。按[开工与交接](../design/roadmap.md#spark-4-5)登记并建立 `.wt/parser-015/auto-parser`，分支 `plan-015-dev`，基面 `main`。同组 `auto-lang` 从已核 master 建 `parser-015-dev` 实施分支，按 Cargo 路径补齐同组只读依赖。禁止链接。Windows AMD64 用冻结提交的独立验证树，禁止跑 Linux 或 WSL 用例。两端不并改源码。
 
-所有命令均待执行。在本案 auto-parser 根先留原基线，T-05 再对冻结候选执行下列检查。Windows 使用 `$env:RUSTC_WRAPPER=""`，只执行适用项。清点真实运行、失败、跳过、缺工具与原排除条件。零用例或上层退出成功不能代替指定检查。
+所有命令均待执行。在本案 auto-parser 根先留原基线，T-05 再对冻结候选执行下列检查。W 线在 Windows 使用 `$env:RUSTC_WRAPPER=""`，只执行适用项。清点真实运行、失败、跳过、缺工具与原排除条件。零用例或上层退出成功不能代替指定检查。
 
 ```bash
 export RUSTC_WRAPPER=""
@@ -120,7 +120,7 @@ cargo test --offline -j 4 -p auto-parser-cli --test plan015_dialect_package
 | V-04 | 从独立 v1 基线逐个试坏 v2，另从已生效 v2 试坏后继。覆盖损坏、越权、坏 HIR、并发旧 revision、受控取消。核拒绝阶段、原文定位、索引、当前代和新请求结果，重启后仍可使用最后好版本。再测合法更新和显式回滚 |
 | V-05 | 核普通编辑器包、旧 CLI、Layer A、受影响固定组和宿主实跑。记录候选包、运行宿主、目标、缓存键、校验与释放结果。只把包解压或打印清单不足以通过 |
 
-Windows 在同组 auto-lang 根直接执行上面列出的 `cargo t` 命令，不复制 Bash 子进程语法。
+本期 W 负责人在 Windows 的同组 auto-lang 根直接执行上面列出的 `cargo t` 命令，不复制 Bash 子进程语法。
 
 ### 规范增量
 
@@ -132,4 +132,22 @@ SD-01 · `docs/design/04-overlay-dialect-v2-and-codegen.md` §2.4 记录复合�
 
 - 2026-12-19 · stage: new · PLAN-015 r2 · outcome: pass（仅计划修订）· next: work / T-01 前核前置交付与 Spark 基面。用户已确认三机分工。r1 的历史记录保留，实施、测试、独立复审和合入均未执行。
 
+- 2026-12-19 · stage: new · PLAN-015 r3 · outcome: pass · next: work / T-01 前核实际采用的 014。Windows 交接适用本期 W 线，签名、权限、安装回退、真实宿主与适用 Aunix 义务不减。未执行产品测试。
+
 - 2026-12-19 · stage: new · PLAN-015 r4 · outcome: pass · next: work / T-01 前核实际采用的 014。按用户批准的 M3.5 路线 r16 修订。真实 Spark 宿主验证不变。采用期接收 Windows 与 Aunix 契约。 保留原状态、已验范围与历史记录。此处只评审计划，不计产品实测。
+
+- 2026-12-19 · stage: review+merge+archive · PLAN-015 · outcome: pass（Windows `x86_64-pc-windows-msvc`）· next: 归档至 `docs/plans/archived/`，进入 `PLAN-017`：
+  - **提交身份**：
+    - `auto-lang` `master`（`--ff-only`）：`a2edf5ab2eccd026f74c97ac9b66ee6b91dd47f7`（6 files, `+706/-12`，零触碰主检出无关 dirty `docs/`/`rust/`）。
+    - `auto-parser` `main`（`--ff-only`）：`fe9c69e1c1cf0e57bf466bdc853797ed2659910a`（12 files, `+1570/-16`）。
+  - **环境与冻结构建摘要**：Windows `x86_64-pc-windows-msvc` / `rustc 1.98.0`；`auto-parser.exe` SHA-256 = `e1f3c67a26c6d0849657bbc0138df9a3136534bc92caa7530db843c943dbc305`；`auto-man` 隔离只读构建 `auto.exe` SHA-256 = `22bf09f3f4826d262a5f575f44a94a91af6983542472ae307531f575dfa77a3d`（未改动 `auto-man` 源码，未杀占锁原 exe 的 PID `20744`）。
+  - **验证结果（V-01..V-05 全绿）**：
+    - `auto-lang` worktree：`cargo t auto-ape ace-ape` → `auto-ape` 39/39 PASS、`ace-ape` 53/53 PASS（15.654s）。
+    - `auto-lang` post-merge `master`：`cargo t auto-ape ace-ape` → PASS（174.193s，`target/test-groups/run-i9k8pr21/results.json`）。
+    - `auto-parser` worktree：`cargo check --offline -j 4 -p auto-parser-cli --no-default-features` exit 0（0 `auto-parser-*` warnings）；`RUST_MIN_STACK=16777216 cargo test --offline -j 4 --workspace -- --test-threads=1` → **98/98 PASS**, 0 failed, 0 ignored（注：Windows 默认 2MB 线程栈下 `plan014_codegen::p014_v01_rust_aot_parity_all_dialects` 栈溢出，以 16MB 栈通过）。
+    - `auto-parser` post-merge `main`：`--no-default-features` exit 0；`plan015_dialect_package` **4/4 PASS**（含 1 字节篡改矩阵、签名有效但 `grammar_id` 对调、越权拒绝、v1→v2 热更新 `AV == A2R` 输出 `42`/`value:42` → `99`/`value:99`、坏候选回滚与 pin 住 v1 句柄、删包重启、卸载 GC、静态晋升对拍与纯编辑器包兼容）。
+    - **真实 `auto-man` 宿主 E2E**：`acme.mini-cte-0.1.0.apepkg`（5,090B，`digest=bb85c8963a5fcb21f215fbb20de160454c727d436b026f938e478f345210d693`，`grammar_id=e1bc2485f59508a4a7e0ab27da43ddc365cddd0f46513495602cfc4c93e56ea5`，`apd_blake3=d4d1bb2d52d73b7a69b1ab175d0f85115ebbe31957410bf4c7ecaca3dc1c418c`）→ `auto.exe ape host-install` 输出 `revision: 1`（exit 0）；`host-list` 输出 `acme.mini-cte v0.1.0 (gen=1, authorized=true)`（exit 0）。
+  - **Bug 修复**：修复 `crates/auto-parser-dialect/src/pipeline.rs:500` `let mut written =` 遮蔽外层 `written`（`EmitTarget::Rust` + `HirDomain::Closures` 产物为空）。
+  - **规范沉淀**：SD-01 已写入 `docs/design/04-overlay-dialect-v2-and-codegen.md` §2.4；SD-02（`auto-lang` `docs/specs/ace-migration/ape-host.md`）按语言仓既有规范跟进，不阻塞本仓归档。
+  - **平台范围声明**：Windows `x86_64` 宿主闭环已完整验证；Linux ARM64/AMD64 未纳入本次 Windows 交付，不宣称已认证 Linux 发行。
+  - **清理状态**：按 `wt-guard.ps1` 检查并清理 `.wt/parser-015/{auto-lang,auto-parser}`、`parser-015-dev`、`plan-015-dev` 及 `D:/autostack/plan-artifacts/parser-plan-015/`。

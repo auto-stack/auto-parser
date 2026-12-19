@@ -1,6 +1,6 @@
 # 04 · Phase 4–5：Grammar Overlay、`dialect-schema/2`、增量骨架、双模 AOT Codegen 与 APE 方言插件
 
-> **状态**：In Progress（`PLAN-011` / `PLAN-012` / `PLAN-013` 已交付并归档；`PLAN-014` 生成器已合入 `main` 且 `auto-lang` 试点分支已通过全部测试待合入 `master`；`PLAN-015` 规划中） · **日期**：2026-12-19 · **适用范围**：`D:\autostack\auto-parser` Phase 4–5（`PLAN-011` ～ `PLAN-015`）
+> **状态**：In Progress（`PLAN-011` / `PLAN-012` / `PLAN-013` / `PLAN-015` 已交付并归档；`PLAN-014` 生成器已合入 `main` 且 `auto-lang` 试点分支已通过全部测试待迁入 `PLAN-017` Wave 0） · **日期**：2026-12-19 · **适用范围**：`D:\autostack\auto-parser` Phase 4–5（`PLAN-011` ～ `PLAN-015`）
 > **后续架构**：双轨并行独立 crate 替换 `project.rs`、规则族分波迁移及两阶段 Auto 自举见 [05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md)（`PLAN-016` ～ `PLAN-019`）。
 > **前置基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · `PLAN-001` ～ `PLAN-010`（全部已归档）
 > **上游对齐**：`auto-lang` `v0.6-M2` 已签收（ACE crate 已毕业入 `crates/*`）；对接 [Design 39](../../../auto-lang/docs/design/39-ac-incremental-syntax-and-language-platform.md)、[Design 70 (APE)](../../../auto-lang/docs/design/70-auto-plugin-engine.md)、[Design 76 (按需流式管线)](../../../auto-lang/docs/design/76-ace-demand-driven-streaming-pipeline.md) 与 [v0.6 Roadmap M4/M5/M7](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13)
@@ -125,6 +125,11 @@ auto-parser-core (APG1/APG2 / Overlay Link / Query / APE Pack)
 - `.apepkg` 载荷内容：`grammar.apg`（含 Overlay 与 `APG2` 摘要）+ `dialect.apd`（编译并校验过的 `dialect-schema/2`）+ 可选 `lower.abc`（Level 2 CTE 降落插件）；
 - 安全与生命周期：沿用 `auto-ape` 既有 SHA-256 + Ed25519 验签、原子发布、代际切换与回滚机制；`lower.abc` 仅授予纯计算 CTE 预算（无 `fs`/`net`/`process`/`ffi` 权限）；
 - 宿主发现：供 `ace-core::source::domain` 与 `auto-man` 按需加载，无需修改编译器源码即可热插拔方言。
+- **SD-01 落地摘要（`PLAN-015`，`auto-lang` `a2edf5ab2eccd026f74c97ac9b66ee6b91dd47f7` / `auto-parser` `fe9c69e1c1cf0e57bf466bdc853797ed2659910a`）**：
+  - `auto-ape` 合同（`crates/auto-ape/src/dialect.rs` + `{lib,pkg,store,host_sdk,tests}.rs`）：新增 `COMPILER_DIALECT_POINT = "compiler.dialect/v1"`、`COMPILER_DIALECT_SCHEMA = "compiler.dialect.manifest/v1"`、`CompilerDialectManifest`、`DialectBundleBytes`、`sha256_hex`、`ApeHostSdk::select_dialect_bundle` 与零宿主权限红线校验（拒绝 `fs.*`/`net.*`/`process.*`/`ffi` 等越权能力）；`ExtensionRegistry::automan_default()` 注册 `compiler.dialect/v1`、`editor.syntax/v2`、`folding`、`outline`；支持文件+目录资产 SHA-256 校验、GC 引用追踪及热重载回滚。
+  - `APD1` 容器与打包（`crates/auto-parser-core/src/{apd,pack}.rs` + `auto-parser-cli`）：定义 `APD1` LE 容器（`source_blake3` + 尾部 `container_blake3` + `grammar_id` 绑定），扩展 `pack_grammar_dir_with_dialect` / `inspect_apepkg_file` 及 CLI `--overlay` / 方言自动封装；`--no-default-features` 保持 Layer A 零语义依赖。
+  - `DialectPluginHost` 与 Bug 修复（`crates/auto-parser-dialect/src/plugin_host.rs` + `pipeline.rs:500`）：实现惰性激活、发布前语义校验、`Arc` 代际 Pinning、代际隔离缓存与 `AV == A2R` 执行；修复 `pipeline.rs:500` 在 `EmitTarget::Rust` + `HirDomain::Closures` 路径上 `let mut written =` 遮蔽外层 `written` 导致产物为空的既有缺陷。
+  - 真实宿主与静态晋升验证：不改 `auto-man` 源码在隔离 `target` 构建 `auto.exe`（`SHA-256: 22bf09f3f4826d262a5f575f44a94a91af6983542472ae307531f575dfa77a3d`），完成 `acme.mini-cte-0.1.0.apepkg` `host-install`（rev 1）与 `host-list`（`gen=1, authorized=true`）闭环；同源 `PLAN-014` 静态晋升对照一致；Windows `x86_64-pc-windows-msvc` 完整通过（Linux ARM64/AMD64 未纳入本次 Windows 交付）。
 
 ---
 
@@ -136,7 +141,7 @@ auto-parser-core (APG1/APG2 / Overlay Link / Query / APE Pack)
 | 2 | [PLAN-012](../plans/archived/012-dialect-schema-v2-full-auto-and-domain.md) | 4B | `PLAN-010`, `PLAN-011` | 否（只读消费；若需小接口扩展再建兄弟树） | `crates/core::source::{adapter,domain}`、`crates/core::verify`、`crates/lowering::hir_adapter`、`crates/av-core`、`crates/native`、`crates/a2x-python` |
 | 3 | [PLAN-013](../plans/archived/013-incremental-unit-projection-and-tier-a.md) | 4C | `PLAN-011`, `PLAN-012` | 否（默认只读消费 `UnitCatalog`/CST 契约） | `crates/syntax-runtime::cst`、`crates/core::source::cst::units`、`Design 76` |
 | 4 | [PLAN-014](../plans/014-aot-dual-mode-codegen-rust-and-auto.md) | 5A | `PLAN-011`, `PLAN-012`, `PLAN-013` | **是**（试点替换 `project.rs` 子集） | `grammars/auto-source.at`、`crates/core/src/source/cst/project.rs` |
-| 5 | [PLAN-015](../plans/015-ape-compiler-dialect-plugin-and-cutover.md) | 5B | `PLAN-011`, `PLAN-012`, `PLAN-014` | **是** | `crates/auto-ape`、`crates/core::source::domain`、`auto-man` 宿主联调 |
+| 5 | [PLAN-015](../plans/archived/015-ape-compiler-dialect-plugin-and-cutover.md) | 5B | `PLAN-011`, `PLAN-012`, `PLAN-014` | **是** | `crates/auto-ape`、`crates/core::source::domain`、`auto-man` 宿主联调 |
 
 ```mermaid
 flowchart LR
