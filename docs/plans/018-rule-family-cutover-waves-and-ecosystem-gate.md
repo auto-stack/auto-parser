@@ -6,7 +6,7 @@ author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 1
-current_step: 1
+current_step: 2
 total_steps: 6
 depends_on: [PLAN-016, PLAN-017]
 ---
@@ -35,7 +35,7 @@ depends_on: [PLAN-016, PLAN-017]
 ## 3. 任务清单（T-01..T-06）
 
 - [x] T-01 · Wave 1：核心声明与类型系统迁移 + `shadow-diff` 验绿
-- [ ] T-02 · Wave 2：语句、表达式、模式匹配与字面量迁移 + 深嵌套压测 + `shadow-diff` 验绿
+- [x] T-02 · Wave 2：语句、表达式、模式匹配与字面量迁移 + 深嵌套压测 + `shadow-diff` 验绿
 - [ ] T-03 · Wave 3：`diag-rules` 首诊断四元组迁移 + 全诊断快照对齐
 - [ ] T-04 · Wave 4：`auto-config.at`、`auto-age.at`、`auto-ui-component.at` Overlay 拆分与 `codegen-bundle --check`
 - [ ] T-05 · 全生态验收门：`--features autoparser-frontend` 跑通 `auto-lang` 全量固定组 + AutoUI / AGE / AutoOS 真实程序
@@ -60,3 +60,18 @@ depends_on: [PLAN-016, PLAN-017]
     - **Mode 1（default）**：`cargo t ace-syntax ace-source ace-semantics` → `ace-syntax` **180/180**、`ace-source` **1,437/1,437**、`ace-semantics` **308/308 PASS**（驱动 24.394s）。
     - **合入后 `master`**：`codegen-bundle --check` exit 0（2/2）；`cargo check --offline -j 4 -p ace-core --features autoparser-shadow-diff` exit 0（14.90s）。
   - **清理状态**：经 `wt-guard.ps1` 核验 clean 后移除 `.wt/lang-018-w1/auto-lang`、`plan-018-w1-dev` 及空目录 `.wt/lang-018-w1`。
+
+- 2026-12-20 · stage: wave2-fold · PLAN-018 / T-02 · outcome: pass（Windows `x86_64-pc-windows-msvc`）· next: T-03（Wave 3：`diag-rules` 首诊断四元组迁移）：
+  - **提交身份**：`auto-lang` `master` `--ff-only`：`ab2b3d5e3e`（10 files, `+1971/-21`，基于 `1e0e60c76b`；主检出无关 dirty `docs/`/`rust/` 未触碰）。
+  - **产物与依赖隔离**：
+    - `crates/ace-frontend-autoparser/src/wave2/{mod,literals,ops,patterns,ct}.rs` 与 `shadow_diff.rs` Wave 2 严格比较器（`compare_expr`、`compare_match_pattern`、`compare_ct_expr`、`compare_ct_range`、`compare_typed_lit_result` + 负控单测）；`Cargo.toml` 依赖未变（仅 `ace-source-ast`、`ace-syntax-runtime`、`ace-syntax-grammar`，零 `auto-parser-*` / `ace-core`）。
+    - `crates/core/src/source/cst/project.rs`：接入 15 个 Wave 2 方法三档切换（`decode_typed_literal_neg`、`decode_typed_literal`、`ct_expr`、`ct_range`、`unary_operator`、`project_int_literal`、`split_postfix`、`step_member`、`step_is_index`、`step_is_dotquestion`、`callee_base_leading_dot`、`first_ident_opt`、`describe_node`、`is_op_token`、`op_of_token`、`project_agg_pat`），新增 `crates/core/tests/cases/plan018_wave2_stmts_exprs.rs`（含类型化/进制/浮点/有符号最小值字面量、运算符/后缀/`AggIsMatch` 模式、**260 层深嵌套无栈溢出压测**及负控）。
+  - **三档验证结果（Windows `x86_64-pc-windows-msvc`，未运行 Linux/WSL 用例）**：
+    - `cargo test --offline -j 4 -p ace-source-ast -p ace-frontend-autoparser`：5/5 PASS，0 警告。
+    - 4 档 `ace-core` 编译检查（`--no-default-features` / `--features autoparser-frontend` / `--features autoparser-shadow-diff` / `--all-features`）及下游（`ace-lowering`/`ace-av-core`/`ace-a2x-rust`）：exit 0，0 新增警告（保持原 28 个历史警告）。
+    - 冒烟 `plan018_wave2_stmts_exprs`（`autoparser-shadow-diff`）：4/4 PASS（0.665s，含 260 层深嵌套压测）。
+    - **Mode 3（`autoparser-shadow-diff`）**：`ace-core` **1,444/1,444 PASS**（1 skipped，24.402s，**0 shadow-diff 差异**）。
+    - **Mode 2（`autoparser-frontend`）**：`ace-core` **1,442/1,442 PASS**（1 skipped，30.357s）、`ace-semantics*` **318/318 PASS**（0 skipped，94.052s）。
+    - **Mode 1（default）**：`cargo t ace-syntax ace-source ace-semantics` → `ace-syntax` **180/180**、`ace-source` **1,440/1,440**、`ace-semantics` **308/308 PASS**（驱动 21.968s，prepare 1612.058s，`run-skgqw952/results.json`）。
+    - **合入后 `master`**：`codegen-bundle --check` exit 0（2/2）；`cargo check --offline -j 4 -p ace-core --features autoparser-shadow-diff` exit 0（13.36s，28 历史警告，0 新增）。
+  - **清理状态**：经 `wt-guard.ps1` 核验 clean 后移除 `.wt/lang-018-w2/auto-lang`、`plan-018-w2-dev` 及空目录 `.wt/lang-018-w2`。
