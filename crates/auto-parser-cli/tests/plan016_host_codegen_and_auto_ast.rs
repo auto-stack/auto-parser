@@ -323,6 +323,41 @@ dialect(version: 2, grammar: "wave1-test", profile: "auto") {
             "case `{label}` expected DialectError::Schema, got {err:?}"
         );
     }
+
+    // Standalone diag-rules-only v2 dialect (PLAN-018 T-03 Wave 3)
+    let diag_only_dialect = r#"
+dialect(version: 2, grammar: "wave1-test", profile: "auto", overlay: true) {
+    diag-rules {
+        diag(on-rule: "spec-item", stage: "text", code: "wave3.spec.syntax", message: "invalid spec declaration")
+        diag(missing-field: "name", stage: "text", code: "wave3.missing-name", message: "expected declaration name")
+    }
+}
+"#;
+    let diag_only = compile_dialect(diag_only_dialect, &grammar).expect("compile standalone diag-rules dialect");
+    assert_eq!(diag_only.check_summary().diag_rule_count, 2);
+    let diag_ir = CodegenIr::build(&grammar, &diag_only, "diag-hash".to_string()).expect("build diag-only ir");
+    assert_eq!(diag_ir.mode_name(), "diag-rules");
+    let diag_emitted = emit_rust_host_crate(
+        &diag_ir,
+        &CodegenOptions {
+            rust_target: RustCodegenTarget::HostCrate,
+            ast_crate: "ace_source_ast".to_string(),
+            emit_shadow_diff: true,
+            auto_mode: AutoCodegenMode::WireParity,
+        },
+    )
+    .expect("emit diag-only host-crate");
+    for needle in [
+        "// mode: host-crate-diag-rules",
+        "HOST_DIAG_RULES",
+        "wave3.spec.syntax",
+        "wave3.missing-name",
+        "use ace_source_ast::Span;",
+    ] {
+        assert!(diag_emitted.contains(needle), "missing `{needle}` in diag-only host output");
+    }
+    assert!(!diag_emitted.contains("auto_parser_dialect"));
+    assert!(!diag_emitted.contains("auto_parser_core"));
 }
 
 #[test]

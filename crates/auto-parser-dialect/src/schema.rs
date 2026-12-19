@@ -1132,7 +1132,8 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
     let is_domain_only = domain.is_some() && fn_rule.is_none();
     let is_pilot_only = pilot_decls.is_some() && fn_rule.is_none();
     let is_wave1_only = wave1_decls.is_some() && fn_rule.is_none();
-    if !is_domain_only && !is_pilot_only && !is_wave1_only {
+    let is_diag_only = !diag_rules.is_empty() && fn_rule.is_none();
+    if !is_domain_only && !is_pilot_only && !is_wave1_only && !is_diag_only {
         if fn_rule.is_none() {
             diags.push(schema_diag(
                 "dialect.missing-fn",
