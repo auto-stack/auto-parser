@@ -1,6 +1,6 @@
 # 05 · Phase 6–7：双轨并行前端替换、规则族分波迁移与两阶段 Auto 自举架构
 
-> **状态**：Approved Architecture（`PLAN-016` 待启动，`PLAN-017` ～ `PLAN-019` 规划中） · **日期**：2026-12-19 · **适用范围**：`auto-parser` Phase 6A & `auto-lang` / AACE Phase 6B–7
+> **状态**：In Progress（`PLAN-016` / `PLAN-017` 已交付并归档；`PLAN-018` ～ `PLAN-019` 规划中） · **日期**：2026-12-19 · **适用范围**：`auto-parser` Phase 6A & `auto-lang` / AACE Phase 6B–7
 > **前置基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · [04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md) · `PLAN-011` ～ `PLAN-014`
 
 ---
@@ -83,7 +83,7 @@ ace-core (pub use ace_source_ast::*; 外部调用方 0 破坏)
 
 | 波次 | 范围（`project.rs` 行段 / 估算行数） | 主要规则族与 Overlay 拆分 | 出口门禁（必须通过才推进下波） |
 | :--- | :--- | :--- | :--- |
-| **Wave 0**<br>地基 + 试点 | L1–122 + `PLAN-014` 试点（6 类声明） | 抽离 `ace-source-ast`、建 `ace-frontend-autoparser`、`autoparser-frontend`/`shadow-diff` feature、迁入 `auto-file-mode.at`（`file-mode`/`retired-decl`/`extern-type`/`use-foreign`/`use-py`） | 默认轨 0 变更；14 个冻结 `GrammarId` 零漂移；Wave 0 `shadow-diff` 全绿 |
+| **Wave 0**<br>地基 + 试点 | L1–122 + `PLAN-014` 试点（6 类声明） | 抽离 `ace-source-ast`、建 `ace-frontend-autoparser`、`autoparser-frontend`/`shadow-diff` feature、迁入 `auto-file-mode.at`（`file-mode`/`retired-decl`/`extern-type`/`use-foreign`/`use-py`） | ✅ 已交付（`PLAN-017`，`auto-lang` `6a85db0f00` / `auto-parser` `6a577ab`）：默认轨 0 变更；14 个冻结 `GrammarId` 零漂移；三档全绿（`shadow-diff` 1,436/1,436 PASS，0 差异） |
 | **Wave 1**<br>核心声明 | L9320–10727, L11491–12250（~2,170 行） | `use`、`const`/`var`、`type`/泛型/别名、`enum`、`fn`/`fn proto`/`@host`/`require`、`spec`/`ext`、`task` | 核心声明全族 `shadow-diff` 0 差异；`ace-source`/`ace-semantics` 固定组全绿 |
 | **Wave 2**<br>语句与表达式 | L12251–19131（~6,880 行） | 全量语句、表达式、模式匹配、`if`/聚合匹配、`f-string`、集合、闭包、类型化字面量与迭代帧引擎 | 语句/表达式全族 `shadow-diff` 0 差异；深嵌套（250+ 层）无栈溢出 |
 | **Wave 3**<br>诊断规则化 | L891–4109（~3,220 行） | `structural_first_diag`、`walk_expectations`、`Walker` 首诊断四元组（`stage`/`code`/`span`/`message`）声明式 `diag-rules` 化 | 负控与诊断快照测试 100% 四元组精确对齐 |
