@@ -6,7 +6,7 @@ author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 1
-current_step: 3
+current_step: 4
 total_steps: 6
 depends_on: [PLAN-016, PLAN-017]
 ---
@@ -37,7 +37,7 @@ depends_on: [PLAN-016, PLAN-017]
 - [x] T-01 · Wave 1：核心声明与类型系统迁移 + `shadow-diff` 验绿
 - [x] T-02 · Wave 2：语句、表达式、模式匹配与字面量迁移 + 深嵌套压测 + `shadow-diff` 验绿
 - [x] T-03 · Wave 3：`diag-rules` 首诊断四元组迁移 + 全诊断快照对齐
-- [ ] T-04 · Wave 4：`auto-config.at`、`auto-age.at`、`auto-ui-component.at` Overlay 拆分与 `codegen-bundle --check`
+- [x] T-04 · Wave 4：`auto-config.at`、`auto-age.at`、`auto-ui-component.at` Overlay 拆分与 `codegen-bundle --check`
 - [ ] T-05 · 全生态验收门：`--features autoparser-frontend` 跑通 `auto-lang` 全量固定组 + AutoUI / AGE / AutoOS 真实程序
 - [ ] T-06 · 切换默认 feature、退役手写 `project.rs`、独立复审并合入归档
 
@@ -94,3 +94,19 @@ depends_on: [PLAN-016, PLAN-017]
     - **Mode 1（default）**：`cargo t ace-syntax ace-source ace-semantics` → `ace-syntax` **180/180**、`ace-source` **1,442/1,442**、`ace-semantics` **308/308 PASS**（驱动 21.909s，prepare 1352.136s，`run-ogfsqm1z/results.json`）。
     - **合入后 `master`**：`codegen-bundle --check` exit 0（3/3）；`cargo check --offline -j 4 -p ace-core --features autoparser-shadow-diff` exit 0（13.98s，28 历史警告，0 新增）。
   - **清理状态**：经 `wt-guard.ps1` 核验 clean 后移除 `.wt/parser-018-w3/{auto-parser,auto-lang}`、`.wt/lang-018-w3/auto-lang`、对应 `plan-018-w3-dev` 分支及空组目录。
+
+- 2026-12-20 · stage: wave4-fold · PLAN-018 / T-04 · outcome: pass（Windows `x86_64-pc-windows-msvc`）· next: T-05（全生态验收门）与 T-06（默认切换与退役）：
+  - **提交身份**：`auto-lang` `master` `--ff-only`：`a9f2dd391a`（Wave 4 主体，20 files, `+1679/-285`）+ `6de0a9ac6a`（修正 Windows CRLF → LF 的 `wave4_config.rs` / `bundle-lock.json` `source_hash`，2 files, `+3/-3`，`grammar_id` 与 7,214 字节不变；主检出无关 dirty `docs/`/`rust/` 未触碰）。
+  - **Overlay 拆分与依赖隔离**：
+    - `grammars/overlays/auto-config.at`（实抽全部 25 条 `cfg-*` 规则 `cfg-document-item`..`cfg-body`，`grammars/auto-source.at` 净减 **153 行**，`frontdoor.rs` 接线 `AUTO_CONFIG_OVERLAY`）；`grammars/overlays/auto-age.at` 与 `auto-ui-component.at` 无漂移注册并经 `compile_profile_overlay` 实编通过。
+    - `dialects/auto-wave4-{config,age,ui-component}.at`（采用 `profile: "auto"` 方言头 + `bundle.at` 真实裁剪 grammar profile，零 `auto-parser` 改动）+ `generated/wave4_{config,age,ui_component}.rs`；`codegen-bundle --check`（**6/6 模块一致**，零绝对路径，零 `auto_parser_*` 导入）。
+    - `crates/ace-frontend-autoparser/src/wave4/mod.rs`、`shadow_diff.rs` Wave 4 比较器（`compare_wave4_{u32_vec,diag_opt,kind_tag}` + 单测）与 `project.rs` 5 处三档切换（`project_program_with_caps_and_specs` 通用领域声明分类、`project_age_nodes`、`project_component_nodes`、`project_component_stores`、`project_config_document` 的 `cfg-document-slot` 解包与 surfaced/empty 诊断、`run_cfg_line`）；新增 `crates/core/tests/cases/plan018_wave4_overlays.rs`。
+  - **三档验证结果（Windows `x86_64-pc-windows-msvc`，未运行 Linux/WSL 用例）**：
+    - `cargo test --offline -j 4 -p ace-source-ast -p ace-frontend-autoparser`：7/7 PASS，0 警告。
+    - 4 档 `ace-core` 编译检查及下游（`ace-lowering`/`ace-av-core`/`ace-a2x-rust`）：exit 0，0 新增警告（28 历史警告）。
+    - 冒烟 `plan018_wave4_overlays` + `plan981_grammar_scope` + `plan982_config_document`（`autoparser-shadow-diff`）：**23/23 PASS**（0.657s — **14 个冻结 `GrammarId` + `AgePackage` + `AgeComponent` 零漂移**，**15/15 `config-document` 经 `auto-config.at` 实时通过**）。
+    - **Mode 3（`autoparser-shadow-diff`）**：`ace-core` **1,451/1,451 PASS**（1 skipped，22.947s，**0 shadow-diff 差异**）。
+    - **Mode 2（`autoparser-frontend`）**：`ace-core` **1,449/1,449 PASS**（1 skipped，22.458s）、`ace-semantics*` **318/318 PASS**（0 skipped，86.387s）。
+    - **Mode 1（default）**：`cargo t ace-syntax ace-source ace-semantics` → `ace-syntax` **180/180**、`ace-source` **1,445/1,445**、`ace-semantics` **308/308 PASS**（驱动 28.686s，prepare 1109.948s，`run-p9dllz3m/results.json`）。
+    - **合入后 `master`**：`codegen-bundle --check` exit 0（6/6）；`cargo check --offline -j 4 -p ace-core --features autoparser-shadow-diff` exit 0（28.06s，28 历史警告，0 新增）。
+  - **清理状态**：经 `wt-guard.ps1` 核验 clean 后移除 `.wt/lang-018-w4/auto-lang`、`plan-018-w4-dev` 及空目录 `.wt/lang-018-w4`。
