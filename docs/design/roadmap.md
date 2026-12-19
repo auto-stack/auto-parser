@@ -1,8 +1,8 @@
 # AutoParser 分期交付路线图
 
-> **日期**：2026-12-19 · **版本**：r4 · **架构基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · [04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)
+> **日期**：2026-12-19 · **版本**：r6 · **架构基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · [04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md) · [05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md)
 
-本路线图将 `auto-parser` 从独立解析器生成器工具（Phase 1）到 APE 多宿主语言插件生态（Phase 2），再到 HIR 方言工具链（Phase 3），以及可组合方言插件、完整 Auto 车道、增量骨架与双模 AOT Codegen 反哺 `auto-lang` M4/M7（Phase 4–5）清晰划分为五个阶段，确保各阶段独立可用、向后兼容且零返工。
+本路线图将 `auto-parser` 从独立解析器生成器工具（Phase 1）到 APE 多宿主语言插件生态（Phase 2），再到 HIR 方言工具链（Phase 3），可组合方言插件、完整 Auto 车道、增量骨架与双模 AOT Codegen（Phase 4–5），以及双轨并行前端替换与两阶段 Auto 自举（Phase 6–7）清晰划分为七个阶段，确保各阶段独立可用、向后兼容且零返工。
 
 ---
 
@@ -18,6 +18,8 @@
 | **Phase 3 · HIR 方言降落与生态独立发行（✅ 已完成）** | 在稳定 CST 之上挂接独立 `auto-parser-dialect`（`CST → ACE HIR → AV/Rust/C`）映射工具链、`dialect diff` 差分 Oracle 与 `.dtest` 语料运行器 | `auto-lang` ACE M2（`crates/*` 已就绪） | `PLAN-009` ～ `PLAN-010`（全部已归档） |
 | **Phase 4 · 可组合 Overlay、`dialect-schema/2` 与增量骨架（✅ 已完成）** | `extends` + `@slot` 语法叠加、`Auto` 完整语言车道与四端差分、领域双产出（`DomainRow` + Level 1/2 脱糖），以及对接 `Design 76` 的 Tier A/B 增量投影 | Phase 3 完成（**已就绪**） | `PLAN-011` ～ `PLAN-013` 全部已归档 |
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（🚧 进行中）** | 同源生成零开销 Rust/Auto 静态投影代码（反哺 `project.rs` 减法与 M7 AACE 自举），并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态 | Phase 4 完成 | `PLAN-014`（`reviewed`：生成器已合入 `main`，`auto-lang` 试点分支待合入 `master`）；`PLAN-015`（`drafting`） |
+| **Phase 6 · 双轨并行前端替换与生态收口（📝 规划中）** | `auto-parser` 侧补齐 `host-crate`/Wave 1/`diag-rules`/Stage A Auto AST/`codegen-bundle`；`auto-lang` 抽离 `ace-source-ast` + 独立 `ace-frontend-autoparser` + feature flag 双轨分波迁移并通过 AutoUI/AGE/AutoOS 门禁 | Phase 5A 完成 | `PLAN-016`（`drafting`）；`PLAN-017`（`drafting`）；`PLAN-018`（`drafting`） |
+| **Phase 7 · Stage A AACE 前端与 Stage B 自举不动点（📝 规划中）** | 同源 `--lang auto` 生成完整 AACE 前端，并在规则冻结后重写 `auto-parser-auto` 验证 Gen1==Gen2==Gen3（0-Byte-Diff） | Phase 6C 完成 | `PLAN-019`（`drafting`） |
 
 ---
 
@@ -65,7 +67,7 @@
    - 新增 `grammars/{yaml,tsmini,css,html}`（`<style>`/`<script>` 非围栏式混合注入）及 `autodown`/`toml` 的 `outline.at`；
    - 新增 `auto-parser pack-all` 与 `verify-dist` 多语言 `.apepkg` + `manifest.json` 批量打包与完整性校验流水线。
 2. ✅ **[PLAN-008 · AutoEdit / AutoDown 真实宿主端到端联调与投影闭环](../plans/archived/008-real-host-autoedit-autodown-e2e.md)**（已交付并归档）
-   - 对接真实宿主 [jade-garden](../../auto-down/jade-garden/back/server/src/ape.rs)（升级至 `ape.plugin/v2`）与 [auto-ui-runtime CodeEditor](../../auto-ui/crates/auto-ui-runtime/src/ui/code_editor/core/ape.rs)，闭合 `syntax_v2` (`ignore_case`)、`folding`（`IndentBlock` / `DelimitedString`）与多级 `outline.json` 投影并完成 9 门语言 `.apepkg` 端到端验证。
+   - 对接真实宿主 [jade-garden](../../../auto-down/jade-garden/back/server/src/ape.rs)（升级至 `ape.plugin/v2`）与 [auto-ui-runtime CodeEditor](../../../auto-ui/crates/auto-ui-runtime/src/ui/code_editor/core/ape.rs)，闭合 `syntax_v2` (`ignore_case`)、`folding`（`IndentBlock` / `DelimitedString`）与多级 `outline.json` 投影并完成 9 门语言 `.apepkg` 端到端验证。
 
 ---
 
@@ -100,11 +102,27 @@
 - 2. 📝 **[PLAN-015 · APE `compiler.dialect/v1` 插件契约与 `.apepkg` 动态方言闭环](../plans/015-ape-compiler-dialect-plugin-and-cutover.md)**（Phase 5B，`drafting 0/6`，依赖 `011`, `012`, `014`，需 `auto-lang` 兄弟 worktree）
    - 在 `auto-ape` 注册 `compiler.dialect/v1` 贡献点与零越权红线，扩展 `auto-parser pack` 封装 `.apg` + `APD1` + 可选 `.abc` 签名包，完成外部方言包热插拔、热更新与失败回滚端到端验证。
 
+---
+
+## Phase 6：双轨并行前端替换与全生态收口（📝 规划中 · 基准：[05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md)）
+
+- 1. 📝 **[PLAN-016 · `auto-parser` `host-crate` 生成器、Wave 1/`diag-rules` Schema、Stage A Auto AST 与 `codegen-bundle` 就绪](../plans/016-autoparser-host-codegen-and-auto-ast-readiness.md)**（Phase 6A，`drafting 0/6`，依赖 `014`，纯 `auto-parser` 侧准备、零侵入 `auto-lang`）
+- 2. 📝 **[PLAN-017 · `auto-lang` 双轨并行前端 crate（`ace-source-ast` / `ace-frontend-autoparser`）与 Wave 0 试点迁入](../plans/017-autolang-parallel-frontend-crate-and-wave0.md)**（Phase 6B，`drafting 0/6`，依赖 `014`, `016`）
+- 3. 📝 **[PLAN-018 · 规则族分波迁移（Wave 1–4）、全生态门禁与手写 `project.rs` 退役](../plans/018-rule-family-cutover-waves-and-ecosystem-gate.md)**（Phase 6C，`drafting 0/6`，依赖 `016`, `017`）
+
+---
+
+## Phase 7：Stage A 完整 AACE 前端与 Stage B 自举不动点（📝 规划中 · 基准：[05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md)）
+
+- 1. 📝 **[PLAN-019 · Stage A 完整 AACE Auto 前端生成与 Stage B `auto-parser-auto` 0-Byte-Diff 自举不动点](../plans/019-stage-a-aace-auto-frontend-and-stage-b-bootstrap.md)**（Phase 7，`drafting 0/6`，依赖 `016`, `018`）
+
 <a id="spark-4-5"></a>
 
 ## Phase 4B 至 5B 的开工与交接
 
 2026-12-19 · 用户批准 012～015 改为 Spark First。正式实施顺序为 012 → 013 → 014 → 015。UI-167 独立并行。012 冻结 schema/2 后，013 可研究增量标注，015 可只读调查贡献点。未到前置条件时不提前改共享代码。保留各案的 V-01～05 和 T-01～06。
+
+**后续交接**　按[本期 Windows 集中验收](../../../auto-lang/docs/guides/m35-spark-execution.md#w-handoff)办理。下表保留三端职责，普通 Spark 案完成真实 Linux 验证并在本案复审记录登记 W 项后可独立归档。已归档 012、013 和已复审 014 保留原证据，采用时只补差额。015 的 Windows 签名、路径、装载和恢复归首次采用里程碑，涉及格式与权限的高风险样本优先早验。
 
 | 计划 | Spark · Linux ARM64 唯一实施树 | Windows · AMD64 回签 | Aunix · Linux AMD64 |
 |---|---|---|---|
@@ -146,6 +164,6 @@ git -C auto-lang worktree add --detach "$G/auto-lang" master
 ### 验证与收尾
 
 - 在 Spark 本案 auto-parser 根清空 `RUSTC_WRAPPER`，Cargo 用 `--offline -j 4`。Windows PowerShell 用 `$env:RUSTC_WRAPPER=""`。缺缓存记录缺包与版本，避免以联网升级改变分母。自动生成的非预期锁差异只清理本案造成的部分。Windows 禁跑 Linux／WSL 用例。固定组由对应仓在该机按准入范围执行，受影响组在合并前按冻结候选取并集。
-- 回签给出各仓完整 SHA、锁和输入摘要、工具版本、后端、目标及 ABI、命令、预期、实际结果、逐项判定、首败与复验。按 [D 路线](../../../auto-lang/docs/guides/m35-spark-execution.md#d-work)交同一候选。必验缺工具记未执行，交原责任方复验。条件项不适用要写触面依据。候选变更后重测受影响项。
+- 回签给出各仓完整 SHA、锁和输入摘要、工具版本、后端、目标及 ABI、命令、预期、实际结果、逐项判定、首败与复验。按 [D 路线](../../../auto-lang/docs/guides/m35-spark-execution.md#d-work)交同一候选。必验缺工具记未执行，交原责任方复验。条件项不适用要写触面依据。候选变更后重测受影响项。 Windows 普通待验限制本期 W4 结论，不能据此等待跨机在线回执。
 - Linux AMD64 由已验制备路径出包，Spark 走 [C 开发通道](../../../auto-lang/docs/guides/m35-spark-execution.md#dev-tunnel)。先用 `ssh -nT aunix 'uname -sm; readlink -f /run/current-system'` 核来宾，再比对来源、目标和摘要。在来宾独立目录运行目标程序并回收退出、输出与诊断。不要在来宾编译或覆盖系统安装。命令成功仅说明连接可用。
 - 独立复审核 V-01～05、负控与零新增警告，记录遗漏和未验项。复审通过后按各案顺序合入，auto-parser 使用 `--ff-only` 回 main，归档到 `docs/plans/archived/`。摘要与复审进入计划自身。清理前按各仓规则核无活动进程、无遗留修改、无链接并执行规定的 `wt-guard.ps1`，只在明确 clean 后移除。此次 Spark 在非交互会话未找到 pwsh 或根目录守卫。先核实际安装或由维护者提供合规守卫，无法检查时保留专树并登记待清理，不用直接删除代替。

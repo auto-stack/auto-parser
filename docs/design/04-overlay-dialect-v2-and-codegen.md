@@ -1,6 +1,7 @@
 # 04 · Phase 4–5：Grammar Overlay、`dialect-schema/2`、增量骨架、双模 AOT Codegen 与 APE 方言插件
 
 > **状态**：In Progress（`PLAN-011` / `PLAN-012` / `PLAN-013` 已交付并归档；`PLAN-014` 生成器已合入 `main` 且 `auto-lang` 试点分支已通过全部测试待合入 `master`；`PLAN-015` 规划中） · **日期**：2026-12-19 · **适用范围**：`D:\autostack\auto-parser` Phase 4–5（`PLAN-011` ～ `PLAN-015`）
+> **后续架构**：双轨并行独立 crate 替换 `project.rs`、规则族分波迁移及两阶段 Auto 自举见 [05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md)（`PLAN-016` ～ `PLAN-019`）。
 > **前置基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · `PLAN-001` ～ `PLAN-010`（全部已归档）
 > **上游对齐**：`auto-lang` `v0.6-M2` 已签收（ACE crate 已毕业入 `crates/*`）；对接 [Design 39](../../../auto-lang/docs/design/39-ac-incremental-syntax-and-language-platform.md)、[Design 70 (APE)](../../../auto-lang/docs/design/70-auto-plugin-engine.md)、[Design 76 (按需流式管线)](../../../auto-lang/docs/design/76-ace-demand-driven-streaming-pipeline.md) 与 [v0.6 Roadmap M4/M5/M7](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13)
 
