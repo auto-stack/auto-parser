@@ -6,7 +6,7 @@ author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 1
-current_step: 2
+current_step: 3
 total_steps: 6
 depends_on: [PLAN-016, PLAN-017]
 ---
@@ -36,7 +36,7 @@ depends_on: [PLAN-016, PLAN-017]
 
 - [x] T-01 · Wave 1：核心声明与类型系统迁移 + `shadow-diff` 验绿
 - [x] T-02 · Wave 2：语句、表达式、模式匹配与字面量迁移 + 深嵌套压测 + `shadow-diff` 验绿
-- [ ] T-03 · Wave 3：`diag-rules` 首诊断四元组迁移 + 全诊断快照对齐
+- [x] T-03 · Wave 3：`diag-rules` 首诊断四元组迁移 + 全诊断快照对齐
 - [ ] T-04 · Wave 4：`auto-config.at`、`auto-age.at`、`auto-ui-component.at` Overlay 拆分与 `codegen-bundle --check`
 - [ ] T-05 · 全生态验收门：`--features autoparser-frontend` 跑通 `auto-lang` 全量固定组 + AutoUI / AGE / AutoOS 真实程序
 - [ ] T-06 · 切换默认 feature、退役手写 `project.rs`、独立复审并合入归档
@@ -75,3 +75,22 @@ depends_on: [PLAN-016, PLAN-017]
     - **Mode 1（default）**：`cargo t ace-syntax ace-source ace-semantics` → `ace-syntax` **180/180**、`ace-source` **1,440/1,440**、`ace-semantics` **308/308 PASS**（驱动 21.968s，prepare 1612.058s，`run-skgqw952/results.json`）。
     - **合入后 `master`**：`codegen-bundle --check` exit 0（2/2）；`cargo check --offline -j 4 -p ace-core --features autoparser-shadow-diff` exit 0（13.36s，28 历史警告，0 新增）。
   - **清理状态**：经 `wt-guard.ps1` 核验 clean 后移除 `.wt/lang-018-w2/auto-lang`、`plan-018-w2-dev` 及空目录 `.wt/lang-018-w2`。
+
+- 2026-12-20 · stage: wave3-fold · PLAN-018 / T-03 · outcome: pass（Windows `x86_64-pc-windows-msvc`）· next: T-04（Wave 4：`auto-config.at`、`auto-age.at`、`auto-ui-component.at` Overlay 拆分）：
+  - **提交身份**：
+    - `auto-parser` `main`：`85d0c06`（3 files, `+51/-5`：为 `schema.rs`/`codegen.rs` 新增独立 `diag-rules` host-crate 方言 `is_diag_only` 支持，及 `plan016_host_codegen_and_auto_ast.rs` 单测；`auto-parser-core` 23/23、`auto-parser-dialect` 21/21、`plan014_codegen` 4/4、`plan015_dialect_package` 4/4、`plan016_host_codegen_and_auto_ast` 5/5 在 `RUST_MIN_STACK=16777216` 下全绿；重编译 `auto-parser.exe` exit 0）。
+    - `auto-lang` `master` `--ff-only`：`099771ea5e`（14 files, `+3748/-2`，变基至最新 `master` `00bea2bbb7`，经 `git diff --stat` 确认与 `ab2b3d5e3e` 在 `ace-frontend-autoparser`/`ace-source-ast`/`source/cst` 零漂移；主检出无关 dirty `docs/`/`rust/` 未触碰）。
+  - **产物与依赖隔离**：
+    - `grammars/dialects/auto-wave3-diags.at`（8 条唯一 `wave3.*` 诊断规则，`r-await` 精确消息 `use \`future.wait\` to wait for a Future`）+ `generated/wave3_diags.rs`（`mode: host-crate-diag-rules`, `source_hash=0d4753190258236ae1423dcda8c80152203f5447d2275d40af0e861be8a570ec`）；`codegen-bundle --check`（3/3 模块一致，零绝对路径，零 `auto_parser_*` 导入）。
+    - `crates/ace-frontend-autoparser/src/wave3/{kinds,mod,structural,walker}.rs`（完整迁移 `structural_first_diag`、`walk_expectations`、`walk_fn_item*`、`walk_type_item`、`Walker` 及 `retired_await_diag`，复用 `wave2::literals::decode_typed_literal`）与 `shadow_diff::compare_first_diag_quadruple`（逐轴 fail-closed 比较器 + 单测）；`Cargo.toml` 依赖未变。
+    - `crates/core/src/source/cst/project.rs`：接入 `Engine::structural_first_diag` 三档切换，`#[cfg(...)]` 隔离手写 Wave 3 代码；新增 `crates/core/tests/cases/plan018_wave3_diags.rs`。
+    - 影子对拍捕获并修复 1 处真实拼写差异：`Wave3Kinds` 的 `true`/`false`/`enum-kw` → `SourceKinds` 实际名称 `true-kw`/`false-kw`/`enum`。
+  - **三档验证结果（Windows `x86_64-pc-windows-msvc`，未运行 Linux/WSL 用例）**：
+    - `cargo test --offline -j 4 -p ace-source-ast -p ace-frontend-autoparser`：6/6 PASS，0 警告。
+    - 4 档 `ace-core` 编译检查及下游（`ace-lowering`/`ace-av-core`/`ace-a2x-rust`）：exit 0，0 新增警告（28 历史警告）。
+    - 冒烟 `plan018_wave3_diags`（`autoparser-shadow-diff`）：3/3 PASS（0.166s）。
+    - **Mode 3（`autoparser-shadow-diff`）**：`ace-core` **1,447/1,447 PASS**（1 skipped，20.104s，**0 shadow-diff 差异**）。
+    - **Mode 2（`autoparser-frontend`）**：`ace-core` **1,445/1,445 PASS**（1 skipped，19.764s）、`ace-semantics*` **318/318 PASS**（0 skipped，89.561s）。
+    - **Mode 1（default）**：`cargo t ace-syntax ace-source ace-semantics` → `ace-syntax` **180/180**、`ace-source` **1,442/1,442**、`ace-semantics` **308/308 PASS**（驱动 21.909s，prepare 1352.136s，`run-ogfsqm1z/results.json`）。
+    - **合入后 `master`**：`codegen-bundle --check` exit 0（3/3）；`cargo check --offline -j 4 -p ace-core --features autoparser-shadow-diff` exit 0（13.98s，28 历史警告，0 新增）。
+  - **清理状态**：经 `wt-guard.ps1` 核验 clean 后移除 `.wt/parser-018-w3/{auto-parser,auto-lang}`、`.wt/lang-018-w3/auto-lang`、对应 `plan-018-w3-dev` 分支及空组目录。
