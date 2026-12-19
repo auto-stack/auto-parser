@@ -1780,9 +1780,10 @@ impl<'a> Projector<'a> {
         cvm: &crate::schema::CallOrVarMapping,
         full_span: Span,
     ) -> std::result::Result<Expr, DialectDiagnostic> {
+        let head_span = head.span;
         let mut expr = Expr {
             kind: ExprKind::Var(head),
-            span: if rest.is_empty() { full_span } else { self.node_span(rest[0]) },
+            span: if rest.is_empty() { full_span } else { head_span },
         };
         if rest.is_empty() {
             expr.span = full_span;

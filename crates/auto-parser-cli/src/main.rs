@@ -127,6 +127,8 @@ fn run(args: &[String]) -> Result<()> {
         "inspect-pkg" => cmd_inspect_pkg(&args[1..]),
         #[cfg(feature = "dialect")]
         "dialect" => dialect_cmd::cmd_dialect(&args[1..]),
+        #[cfg(feature = "dialect")]
+        "codegen" => dialect_cmd::cmd_codegen(&args[1..]),
         other => Err(CoreError::InvalidInput(format!(
             "unknown subcommand `{other}` (run `auto-parser --help`)"
         ))),
@@ -1880,7 +1882,8 @@ fn print_help() {
             pack-all     Batch package all grammar packs into a dist directory + `manifest.json`\n    \
             verify-dist  Verify sizes, BLAKE3 digests, signatures, and integrity of a dist manifest\n    \
             inspect-pkg  Verify and inspect an APE `.apepkg` archive\n    \
-            dialect      Project, check HIR, run on AV, and emit Rust/C/ABC from `dialect.at`\n\n\
+            dialect      Project, check HIR, run on AV, and emit Rust/C/ABC from `dialect.at`\n    \
+            codegen      Generate deterministic AOT Rust or Auto projector code (`--lang rust|auto`)\n\n\
         OPTIONS:\n    \
             -h, --help       Print help information\n    \
             -V, --version    Print version information"

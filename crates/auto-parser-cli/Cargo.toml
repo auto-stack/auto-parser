@@ -25,4 +25,11 @@ serde_json.workspace = true
 
 [dev-dependencies]
 auto-ape.workspace = true
+ace-core.workspace = true
+ace-syntax-runtime.workspace = true
 tempfile.workspace = true
+
+[[test]]
+name = "plan014_codegen"
+path = "tests/plan014_codegen.rs"
+required-features = ["dialect"]

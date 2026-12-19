@@ -5,10 +5,10 @@ use std::process;
 
 use auto_parser_core::{CoreError, Result, TextEditSpec};
 use auto_parser_dialect::{
-    check_dialect_files_with_overlays, compile_dialect, emit_target_with_options,
-    load_grammar_any_with_overlays, lower_to_hir_with_options, run_av_with_options,
-    run_dialect_test_path, run_differential_oracle_with_options, DialectDiagnostic, DialectError,
-    DialectUnitSession, EmitTarget, ExecLimits, OracleOptions,
+    check_dialect_files_with_overlays, codegen_from_files, compile_dialect,
+    emit_target_with_options, load_grammar_any_with_overlays, lower_to_hir_with_options,
+    run_av_with_options, run_dialect_test_path, run_differential_oracle_with_options, CodegenLang,
+    DialectDiagnostic, DialectError, DialectUnitSession, EmitTarget, ExecLimits, OracleOptions,
 };
 use serde::Serialize;
 
@@ -1012,6 +1012,149 @@ fn cmd_dialect_bench(args: &[String]) -> std::result::Result<(), DialectError> {
             env.sig_edit_ms,
             env.whole_file_fallback,
             env.rollback_discarded_units
+        );
+    }
+    Ok(())
+}
+
+pub fn cmd_codegen(args: &[String]) -> Result<()> {
+    let json = args.iter().any(|a| a == "--json");
+    match cmd_codegen_inner(args, json) {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            if json {
+                let payload = JsonDialectErrorEnvelope {
+                    ok: false,
+                    error: err.to_string(),
+                    diagnostics: err.diagnostics(),
+                };
+                if let Ok(s) = serde_json::to_string_pretty(&payload) {
+                    eprintln!("{s}");
+                } else {
+                    eprintln!("error: {err}");
+                }
+            } else {
+                eprintln!("error: {err}");
+            }
+            process::exit(1);
+        }
+    }
+}
+
+fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), DialectError> {
+    let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
+    let mut dialect_path: Option<PathBuf> = None;
+    let mut profile: Option<String> = None;
+    let mut lang_raw: Option<String> = None;
+    let mut out_path: Option<PathBuf> = None;
+    let mut check_only = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Generate deterministic AOT Rust or Auto projector code from `grammar.at + dialect.at`.\n\n\
+                     USAGE:\n    \
+                         auto-parser codegen --grammar <g.at> [--overlay <o.at>...] [--profile <p>] --dialect <d.at> --lang rust|auto -o <out-file> [--check] [--json]"
+                );
+                return Ok(());
+            }
+            "--grammar" | "-g" => {
+                i += 1;
+                grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(req_val(args, i, "--overlay")?));
+            }
+            "--profile" => {
+                i += 1;
+                profile = Some(req_val(args, i, "--profile")?);
+            }
+            "--dialect" | "-d" => {
+                i += 1;
+                dialect_path = Some(PathBuf::from(req_val(args, i, "--dialect")?));
+            }
+            "--lang" => {
+                i += 1;
+                lang_raw = Some(req_val(args, i, "--lang")?);
+            }
+            "-o" | "--out" | "--output" => {
+                i += 1;
+                out_path = Some(PathBuf::from(req_val(args, i, "-o")?));
+            }
+            "--check" => check_only = true,
+            "--json" => {}
+            arg if arg.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{arg}` for `codegen`"
+                ))));
+            }
+            pos => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unexpected positional argument `{pos}` for `codegen`"
+                ))));
+            }
+        }
+        i += 1;
+    }
+
+    let gpath = grammar_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`codegen` requires `--grammar <g.at>`".into(),
+        ))
+    })?;
+    let dpath = dialect_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`codegen` requires `--dialect <d.at>`".into(),
+        ))
+    })?;
+    let opath = out_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`codegen` requires `-o <out-file>`".into(),
+        ))
+    })?;
+    let lang_s = lang_raw.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`codegen` requires `--lang rust|auto`".into(),
+        ))
+    })?;
+    let lang = CodegenLang::parse(&lang_s).ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(format!(
+            "unsupported `--lang {lang_s}` (expected `rust` or `auto`)"
+        )))
+    })?;
+
+    let report = codegen_from_files(
+        &gpath,
+        &overlay_paths,
+        profile.as_deref(),
+        &dpath,
+        lang,
+        &opath,
+        check_only,
+    )?;
+
+    #[derive(Serialize)]
+    struct JsonCodegenEnvelope {
+        ok: bool,
+        #[serde(flatten)]
+        report: auto_parser_dialect::CodegenReport,
+    }
+
+    if json {
+        print_dialect_json(&JsonCodegenEnvelope { ok: true, report })?;
+    } else if report.checked {
+        println!(
+            "ok: `{}` matches generated {} ({}, {} bytes, source_hash={})",
+            report.output_path, report.lang, report.mode, report.bytes, report.source_hash
+        );
+    } else {
+        println!(
+            "generated `{}` ({}, {}, {} bytes, source_hash={})",
+            report.output_path, report.lang, report.mode, report.bytes, report.source_hash
         );
     }
     Ok(())

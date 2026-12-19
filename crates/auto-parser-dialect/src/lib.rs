@@ -1,3 +1,4 @@
+pub mod codegen;
 pub mod corpus;
 pub mod domain;
 pub mod error;
@@ -14,6 +15,12 @@ use ace_syntax_runtime::program::GrammarProgram;
 use auto_parser_core::{compile_grammar, compile_grammar_with_overlays, ApgArtifact};
 
 pub use ace_av_core::ExecLimits;
+pub use crate::codegen::{
+    codegen_from_files, compile_and_run_auto_projector_on_av, compile_auto_projector_entry,
+    compute_codegen_source_hash, compute_rust_wire_parity, emit_auto, emit_rust, encode_cst_wire,
+    run_loaded_projector_on_av, runtime_project_for_parity, CodegenIr, CodegenLang, CodegenReport,
+    WireParitySummary, GENERATOR_VERSION,
+};
 pub use crate::corpus::{
     parse_dialect_corpus, run_dialect_test_file, run_dialect_test_path, DialectCaseReport,
     DialectTestCase, DialectTestSummary, ExpectedOutcome,

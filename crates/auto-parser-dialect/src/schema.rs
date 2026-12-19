@@ -531,6 +531,86 @@ impl DialectUnitKind {
     }
 }
 
+/// Host `pilot-decls` specification for AOT generation of `auto-lang` declaration projectors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PilotFileModeSpec {
+    pub rule_name: String,
+    pub rule_kind: u32,
+    pub mode_field_name: String,
+    pub mode_field: u32,
+    pub slot_rule_name: Option<String>,
+    pub slot_rule_kind: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PilotRetiredDeclSpec {
+    pub rule_name: String,
+    pub rule_kind: u32,
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PilotExternTypeSpec {
+    pub rule_name: String,
+    pub rule_kind: u32,
+    pub kw_field_name: String,
+    pub kw_field: u32,
+    pub name_field_name: String,
+    pub name_field: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PilotUseForeignSpec {
+    pub rule_name: String,
+    pub rule_kind: u32,
+    pub kw_field_name: String,
+    pub kw_field: u32,
+    pub lang_field_name: String,
+    pub lang_field: u32,
+    pub provider_field_name: String,
+    pub provider_field: u32,
+    pub allowed_langs: Vec<String>,
+    pub strip_angle_brackets: bool,
+    pub err_code: String,
+    pub err_template: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PilotUsePySpec {
+    pub rule_name: String,
+    pub rule_kind: u32,
+    pub kw_field_name: String,
+    pub kw_field: u32,
+    pub lang_field_name: String,
+    pub lang_field: u32,
+    pub mod_head_field_name: String,
+    pub mod_head_field: u32,
+    pub mod_tail_rule_name: String,
+    pub mod_tail_rule_kind: u32,
+    pub mod_seg_field_name: String,
+    pub mod_seg_field: u32,
+    pub member_head_field_name: String,
+    pub member_head_field: u32,
+    pub member_tail_rule_name: String,
+    pub member_tail_rule_kind: u32,
+    pub member_field_name: String,
+    pub member_field: u32,
+    pub member_name_fields: Vec<String>,
+    pub member_name_field_ids: Vec<u32>,
+    pub err_code: String,
+    pub err_template: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PilotDeclsMapping {
+    pub file_mode: Option<PilotFileModeSpec>,
+    pub retired_decls: Vec<PilotRetiredDeclSpec>,
+    pub extern_type: Option<PilotExternTypeSpec>,
+    pub use_foreigns: Vec<PilotUseForeignSpec>,
+    pub use_py: Option<PilotUsePySpec>,
+}
+
 /// Incremental unit boundary specification declared under `units { unit(...) }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnitDeclSpec {
@@ -611,6 +691,7 @@ pub struct DialectProgram {
     pub group: Option<GroupMapping>,
     pub domain: Option<DomainMapping>,
     pub units: Vec<UnitDeclSpec>,
+    pub pilot_decls: Option<PilotDeclsMapping>,
     pub rule_clause_count: usize,
 }
 
@@ -830,6 +911,7 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
     let mut group: Option<GroupMapping> = None;
     let mut domain: Option<DomainMapping> = None;
     let mut units: Vec<UnitDeclSpec> = Vec::new();
+    let mut pilot_decls: Option<PilotDeclsMapping> = None;
     let mut rule_clause_count = 0usize;
 
     for (_k, kid) in root.kids_iter() {
@@ -868,6 +950,21 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
                     ));
                 } else {
                     parse_units_section(section, grammar, &mut units, &mut diags);
+                }
+            }
+            "pilot-decls" => {
+                if version < 2 {
+                    diags.push(schema_diag(
+                        "dialect.requires-v2",
+                        "`pilot-decls` section requires `dialect(version: 2, ...)`",
+                    ));
+                } else if pilot_decls.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.duplicate-section",
+                        "duplicate `pilot-decls` section",
+                    ));
+                } else {
+                    pilot_decls = parse_pilot_decls_section(section, grammar, &mut diags);
                 }
             }
             "rules" => parse_rules_section(
@@ -915,7 +1012,8 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
     }
 
     let is_domain_only = domain.is_some() && fn_rule.is_none();
-    if !is_domain_only {
+    let is_pilot_only = pilot_decls.is_some() && fn_rule.is_none();
+    if !is_domain_only && !is_pilot_only {
         if fn_rule.is_none() {
             diags.push(schema_diag(
                 "dialect.missing-fn",
@@ -1003,6 +1101,7 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         group,
         domain,
         units,
+        pilot_decls,
         rule_clause_count,
     })
 }
@@ -2281,6 +2380,304 @@ fn prop_int(node: &AtomNode, key: &str) -> Option<i64> {
         Value::Uint(u) => Some(u as i64),
         _ => None,
     }
+}
+
+fn parse_pilot_decls_section(
+    section: &AtomNode,
+    grammar: &GrammarProgram,
+    diags: &mut Vec<DialectDiagnostic>,
+) -> Option<PilotDeclsMapping> {
+    let mut out = PilotDeclsMapping::default();
+    let mut count = 0usize;
+
+    for (_k, kid) in section.kids_iter() {
+        let Kid::Node(node_box) = kid else {
+            continue;
+        };
+        let node = node_box.as_ref();
+        count += 1;
+        match node.name.as_str() {
+            "file-mode" => {
+                if out.file_mode.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.pilot-duplicate",
+                        "duplicate `file-mode` entry in `pilot-decls`",
+                    ));
+                    continue;
+                }
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let mode_field_name = prop_str(node, "mode-field").unwrap_or_default();
+                let slot_rule_name = prop_str(node, "slot-rule");
+                let rule_kind = req_rule(node, "rule", "pilot-decls.file-mode", grammar, diags);
+                let mode_field =
+                    req_field(node, "mode-field", "pilot-decls.file-mode", grammar, diags);
+                let slot_rule_kind = slot_rule_name
+                    .as_deref()
+                    .and_then(|s| resolve_rule(grammar, s, "pilot-decls.file-mode.slot-rule", diags));
+                if let (Some(rule_kind), Some(mode_field)) = (rule_kind, mode_field) {
+                    out.file_mode = Some(PilotFileModeSpec {
+                        rule_name,
+                        rule_kind,
+                        mode_field_name,
+                        mode_field,
+                        slot_rule_name,
+                        slot_rule_kind,
+                    });
+                }
+            }
+            "retired-decl" => {
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let rule_kind =
+                    req_rule(node, "rule", "pilot-decls.retired-decl", grammar, diags);
+                let code = prop_str(node, "code").unwrap_or_default();
+                let message = prop_str(node, "message").unwrap_or_default();
+                if code.is_empty() {
+                    diags.push(schema_diag(
+                        "dialect.missing-prop",
+                        "pilot-decls.retired-decl: missing required property `code`",
+                    ));
+                }
+                if message.is_empty() {
+                    diags.push(schema_diag(
+                        "dialect.missing-prop",
+                        "pilot-decls.retired-decl: missing required property `message`",
+                    ));
+                }
+                if let (Some(rule_kind), false, false) =
+                    (rule_kind, code.is_empty(), message.is_empty())
+                {
+                    out.retired_decls.push(PilotRetiredDeclSpec {
+                        rule_name,
+                        rule_kind,
+                        code,
+                        message,
+                    });
+                }
+            }
+            "extern-type" => {
+                if out.extern_type.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.pilot-duplicate",
+                        "duplicate `extern-type` entry in `pilot-decls`",
+                    ));
+                    continue;
+                }
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let kw_field_name = prop_str(node, "kw-field").unwrap_or_default();
+                let name_field_name = prop_str(node, "name-field").unwrap_or_default();
+                let rule_kind =
+                    req_rule(node, "rule", "pilot-decls.extern-type", grammar, diags);
+                let kw_field =
+                    req_field(node, "kw-field", "pilot-decls.extern-type", grammar, diags);
+                let name_field =
+                    req_field(node, "name-field", "pilot-decls.extern-type", grammar, diags);
+                if let (Some(rule_kind), Some(kw_field), Some(name_field)) =
+                    (rule_kind, kw_field, name_field)
+                {
+                    out.extern_type = Some(PilotExternTypeSpec {
+                        rule_name,
+                        rule_kind,
+                        kw_field_name,
+                        kw_field,
+                        name_field_name,
+                        name_field,
+                    });
+                }
+            }
+            "use-foreign" => {
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let kw_field_name = prop_str(node, "kw-field").unwrap_or_default();
+                let lang_field_name = prop_str(node, "lang-field").unwrap_or_default();
+                let provider_field_name = prop_str(node, "provider-field").unwrap_or_default();
+                let rule_kind =
+                    req_rule(node, "rule", "pilot-decls.use-foreign", grammar, diags);
+                let kw_field =
+                    req_field(node, "kw-field", "pilot-decls.use-foreign", grammar, diags);
+                let lang_field =
+                    req_field(node, "lang-field", "pilot-decls.use-foreign", grammar, diags);
+                let provider_field = req_field(
+                    node,
+                    "provider-field",
+                    "pilot-decls.use-foreign",
+                    grammar,
+                    diags,
+                );
+                let allowed_langs = prop_str_list(node, "allowed-langs");
+                if allowed_langs.is_empty() {
+                    diags.push(schema_diag(
+                        "dialect.missing-prop",
+                        "pilot-decls.use-foreign: `allowed-langs` must be non-empty",
+                    ));
+                }
+                let strip_angle_brackets = prop_bool(node, "strip-angle-brackets").unwrap_or(false);
+                let err_code = prop_str(node, "err-code").unwrap_or_default();
+                let err_template = prop_str(node, "err-template").unwrap_or_default();
+                if err_code.is_empty() || err_template.is_empty() {
+                    diags.push(schema_diag(
+                        "dialect.missing-prop",
+                        "pilot-decls.use-foreign: requires `err-code` and `err-template`",
+                    ));
+                }
+                if let (Some(rule_kind), Some(kw_field), Some(lang_field), Some(provider_field)) =
+                    (rule_kind, kw_field, lang_field, provider_field)
+                {
+                    if !allowed_langs.is_empty() && !err_code.is_empty() && !err_template.is_empty()
+                    {
+                        out.use_foreigns.push(PilotUseForeignSpec {
+                            rule_name,
+                            rule_kind,
+                            kw_field_name,
+                            kw_field,
+                            lang_field_name,
+                            lang_field,
+                            provider_field_name,
+                            provider_field,
+                            allowed_langs,
+                            strip_angle_brackets,
+                            err_code,
+                            err_template,
+                        });
+                    }
+                }
+            }
+            "use-py" => {
+                if out.use_py.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.pilot-duplicate",
+                        "duplicate `use-py` entry in `pilot-decls`",
+                    ));
+                    continue;
+                }
+                let rule_name = prop_str(node, "rule").unwrap_or_default();
+                let kw_field_name = prop_str(node, "kw-field").unwrap_or_default();
+                let lang_field_name = prop_str(node, "lang-field").unwrap_or_default();
+                let mod_head_field_name = prop_str(node, "mod-head-field").unwrap_or_default();
+                let mod_tail_rule_name = prop_str(node, "mod-tail-rule").unwrap_or_default();
+                let mod_seg_field_name = prop_str(node, "mod-seg-field").unwrap_or_default();
+                let member_head_field_name = prop_str(node, "member-head-field").unwrap_or_default();
+                let member_tail_rule_name = prop_str(node, "member-tail-rule").unwrap_or_default();
+                let member_field_name = prop_str(node, "member-field").unwrap_or_default();
+                let member_name_fields = prop_str_list(node, "member-name-fields");
+                let err_code = prop_str(node, "err-code").unwrap_or_default();
+                let err_template = prop_str(node, "err-template").unwrap_or_default();
+
+                let rule_kind = req_rule(node, "rule", "pilot-decls.use-py", grammar, diags);
+                let kw_field = req_field(node, "kw-field", "pilot-decls.use-py", grammar, diags);
+                let lang_field =
+                    req_field(node, "lang-field", "pilot-decls.use-py", grammar, diags);
+                let mod_head_field =
+                    req_field(node, "mod-head-field", "pilot-decls.use-py", grammar, diags);
+                let mod_tail_rule_kind =
+                    req_rule(node, "mod-tail-rule", "pilot-decls.use-py", grammar, diags);
+                let mod_seg_field =
+                    req_field(node, "mod-seg-field", "pilot-decls.use-py", grammar, diags);
+                let member_head_field = req_field(
+                    node,
+                    "member-head-field",
+                    "pilot-decls.use-py",
+                    grammar,
+                    diags,
+                );
+                let member_tail_rule_kind = req_rule(
+                    node,
+                    "member-tail-rule",
+                    "pilot-decls.use-py",
+                    grammar,
+                    diags,
+                );
+                let member_field =
+                    req_field(node, "member-field", "pilot-decls.use-py", grammar, diags);
+                let mut member_name_field_ids = Vec::new();
+                for f in &member_name_fields {
+                    if let Some(id) =
+                        resolve_field(grammar, f, "pilot-decls.use-py.member-name-fields", diags)
+                    {
+                        member_name_field_ids.push(id);
+                    }
+                }
+                if member_name_fields.is_empty() {
+                    diags.push(schema_diag(
+                        "dialect.missing-prop",
+                        "pilot-decls.use-py: `member-name-fields` must be non-empty",
+                    ));
+                }
+                if err_code.is_empty() || err_template.is_empty() {
+                    diags.push(schema_diag(
+                        "dialect.missing-prop",
+                        "pilot-decls.use-py: requires `err-code` and `err-template`",
+                    ));
+                }
+                if let (
+                    Some(rule_kind),
+                    Some(kw_field),
+                    Some(lang_field),
+                    Some(mod_head_field),
+                    Some(mod_tail_rule_kind),
+                    Some(mod_seg_field),
+                    Some(member_head_field),
+                    Some(member_tail_rule_kind),
+                    Some(member_field),
+                ) = (
+                    rule_kind,
+                    kw_field,
+                    lang_field,
+                    mod_head_field,
+                    mod_tail_rule_kind,
+                    mod_seg_field,
+                    member_head_field,
+                    member_tail_rule_kind,
+                    member_field,
+                ) {
+                    if !member_name_field_ids.is_empty()
+                        && member_name_field_ids.len() == member_name_fields.len()
+                        && !err_code.is_empty()
+                        && !err_template.is_empty()
+                    {
+                        out.use_py = Some(PilotUsePySpec {
+                            rule_name,
+                            rule_kind,
+                            kw_field_name,
+                            kw_field,
+                            lang_field_name,
+                            lang_field,
+                            mod_head_field_name,
+                            mod_head_field,
+                            mod_tail_rule_name,
+                            mod_tail_rule_kind,
+                            mod_seg_field_name,
+                            mod_seg_field,
+                            member_head_field_name,
+                            member_head_field,
+                            member_tail_rule_name,
+                            member_tail_rule_kind,
+                            member_field_name,
+                            member_field,
+                            member_name_fields,
+                            member_name_field_ids,
+                            err_code,
+                            err_template,
+                        });
+                    }
+                }
+            }
+            other => diags.push(schema_diag(
+                "dialect.pilot-unknown-entry",
+                format!(
+                    "unknown entry `{other}` in `pilot-decls` (expected `file-mode`, `retired-decl`, `extern-type`, `use-foreign`, or `use-py`)"
+                ),
+            )),
+        }
+    }
+
+    if count == 0 {
+        diags.push(schema_diag(
+            "dialect.pilot-empty",
+            "`pilot-decls` section must contain at least one declaration rule",
+        ));
+        return None;
+    }
+
+    Some(out)
 }
 
 fn parse_units_section(

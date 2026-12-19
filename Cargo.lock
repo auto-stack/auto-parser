@@ -404,6 +404,8 @@ dependencies = [
 name = "auto-parser-cli"
 version = "0.1.0"
 dependencies = [
+ "ace-core",
+ "ace-syntax-runtime",
  "auto-ape",
  "auto-parser-core",
  "auto-parser-dialect",
