@@ -79,12 +79,10 @@
 
 ---
 
-## Phase 4：可组合 Overlay、`dialect-schema/2` 与增量 Tier A 骨架（📝 规划草案 · 基准：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)）
+## Phase 4：可组合 Overlay、`dialect-schema/2` 与增量 Tier A 骨架（🚧 进行中 · 基准：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)）
 
-> 以下计划均为 `drafting` 规划草案，尚未建树或施工。
-
-- 1. 📝 **[PLAN-011 · 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并](../plans/011-grammar-overlay-and-slots.md)**（Phase 4A，`drafting 0/6`，需 `auto-lang` 兄弟 worktree）
-   - 在 `ace-syntax-grammar` 支持 `extends` / `@slot` / 局部 `contextual` 合并与确定性冲突拒绝，在 `auto-parser-core`/`cli` 交付 `APG2` 兼容封装与 `--overlay`。
+- 1. ✅ **[PLAN-011 · 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并](../plans/archived/011-grammar-overlay-and-slots.md)**（Phase 4A，已交付并归档 2026-12-19，`auto-lang` `e305668a70` / `auto-parser` `f9c0fc6`）
+   - 在 `ace-syntax-grammar` 支持 `slot: true` / `extends` / `extend(slot: ...)` / 局部 `contextual` 合并与确定性冲突拒绝（并修复 `ace-syntax-runtime` `ctx_names` 增量重解析透传），在 `auto-parser-core`/`cli` 交付 `APG2`（`OVM1`）兼容封装、`--overlay` 与 `overlays/` 示范套件。
 - 2. 📝 **[PLAN-012 · `dialect-schema/2`、完整 `Auto` 语言车道、四端差分与领域双产出](../plans/012-dialect-schema-v2-full-auto-and-domain.md)**（Phase 4B，`drafting 0/6`，依赖 `010`, `011`）
    - 对接 `SourceProfile::Auto`、`verify_auto_language` 与 `lower_checked_auto_language`，扩展 `AV == AC Native == A2R == A2PY` 四端差分，并实现 `DomainRow` 侧表 + Level 1 声明式模板 / Level 2 AV CTE `.abc` 降落插件。
 - 3. 📝 **[PLAN-013 · 增量单元投影与 Tier A 浅层骨架](../plans/013-incremental-unit-projection-and-tier-a.md)**（Phase 4C，`drafting 0/6`，依赖 `011`, `012`）

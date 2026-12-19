@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-011
-status: drafting
+status: archived
 feature_name: Phase 4A：可组合 Grammar Overlay、@slot 命名插槽与局部 contextual 合并
 author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 1
-current_step: 0
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-010]
 ---
@@ -68,12 +68,12 @@ depends_on: [PLAN-010]
 
 ## 4. 任务清单（T-01..T-06）
 
-- [ ] **T-01**：在兄弟 worktree 组冻结 `extends` / `@slot` / `contextual` Atom 拼写、`compile_overlay` 签名、冲突规则与 `APG2` 头布局
-- [ ] **T-02**：在 `auto-lang/crates/syntax-runtime`（如需要）与 `crates/syntax-grammar` 实现 Overlay 合并、插槽展开、确定性 `GrammarId` 与全量静态校验
-- [ ] **T-03**：在 `auto-parser-core` 实现 `APG2` 编解码（保 `APG1` 兼容）与 `compile_grammar_with_overlays` 入口
-- [ ] **T-04**：在 `auto-parser-cli` 为 `check` / `compile` / `parse` 增加 `--overlay <path>`（可重复）支持，保持 `--no-default-features` 纯净
-- [ ] **T-05**：新增示范语料 `grammars/mini-base/`、`mini-ui/`、`mini-config/`（或等效测试夹具）与负控测试套件，跑通双不变量与冲突拒绝矩阵
-- [ ] **T-06**：执行双仓验证门禁、独立复审、按顺序合入 `auto-lang` 与 `auto-parser` 主干，归档并 `wt-guard` 清理 `.wt/parser-011/`
+- [x] **T-01**：在兄弟 worktree 组冻结 `extends` / `@slot` / `contextual` Atom 拼写、`compile_overlay` 签名、冲突规则与 `APG2` 头布局
+- [x] **T-02**：在 `auto-lang/crates/syntax-runtime`（如需要）与 `crates/syntax-grammar` 实现 Overlay 合并、插槽展开、确定性 `GrammarId` 与全量静态校验
+- [x] **T-03**：在 `auto-parser-core` 实现 `APG2` 编解码（保 `APG1` 兼容）与 `compile_grammar_with_overlays` 入口
+- [x] **T-04**：在 `auto-parser-cli` 为 `check` / `compile` / `parse` 增加 `--overlay <path>`（可重复）支持，保持 `--no-default-features` 纯净
+- [x] **T-05**：新增示范语料 `grammars/mini-base/`、`mini-ui/`、`mini-config/`（或等效测试夹具）与负控测试套件，跑通双不变量与冲突拒绝矩阵
+- [x] **T-06**：执行双仓验证门禁、独立复审、按顺序合入 `auto-lang` 与 `auto-parser` 主干，归档并 `wt-guard` 清理 `.wt/parser-011/`
 
 ## 5. 依赖、跨仓边界与风险
 
@@ -86,3 +86,14 @@ depends_on: [PLAN-010]
 ## 6. 复审记录
 
 - 2026-12-19 · stage: new · PLAN-011 r1 · 规划草案落盘（`status: drafting`, `0/6`），未建 worktree、未修改任何代码。待用户确认后开工。
+- 2026-12-19 · stage: review & archive · `status: archived`（`6/6`）：
+  - **提交**：`auto-lang` `e305668a70`（rebase 至 `master` `4998286250` 并 `--ff-only` 合入；原分支提交 `f3e951ed5b`）；`auto-parser` `f9c0fc6`（`--ff-only` 合入 `main`）。
+  - **关键交付**：
+    - `ace-syntax-grammar`（`crates/syntax-grammar/src/lib.rs`, `tests/overlay.rs`）：冻结标准 Atom 语法 `slot: true` / `extends` / `extend(slot: ...)` 与 PLAN-979 `contextual` 合并（零 `auto-atom` / `PROGRAM_CODEC_VERSION` 修改）；支持空未挂载插槽裁剪、同槽前导符冲突检测、跨层左递归/可空重复路径归因（`<overlay>/rules.<name>`）。
+    - `ace-syntax-runtime`（`crates/syntax-runtime/src/{edit,parse}/mod.rs`）：修复 `incremental_reparse` 在 `!p.ctx_names.is_empty()` 且无 line-text fallback 时未传入 `SnapshotTokenText` 的真实缺陷（11 行最小改动，零 wire-format 变更）。
+    - `auto-parser-core`（`apg.rs`, `lib.rs`, `session.rs`）：新增向后兼容 `APG2`（`APG_CONTAINER_VERSION_V2=2`, `FLAG_HAS_OVERLAY`, `OVM1` `OverlayManifest`），无 overlay 时保持 `APG1` 字节不变；`ParserSession` 接入 `CtxTokenText`；保持 Layer A 零 HIR/语义依赖。
+    - `auto-parser-cli`（`main.rs`, `tests/plan011_overlay.rs`）及 `overlays/{mini-base,mini-ui,mini-config,samples}`：暴露可重复 `--overlay <path>`；保留 `grammars/` 9 个生产包不变。
+  - **验证门禁**：
+    - `auto-lang`：`cargo t ace-syntax` **180/180 PASS**（含 `conformance` 60/60、`overlay` 5/5，触面零警告、零 `Cargo.lock` 漂移）。
+    - `auto-parser`：`cargo check --offline -j 4 -p auto-parser-cli --no-default-features` **PASS**（`auto-parser-*` 零警告，1 条既有 `auto-ape` deprecated 警告）；`cargo test --offline -j 4 --workspace` **70/70 PASS**（CLI 40/40 含 `plan011_overlay` 4/4、`auto-parser-core` 22/22、`auto-parser-dialect` 8/8，零 `Cargo.lock` 漂移）。
+  - **V-01..V-05 审计**：全部通过（无延后、无 workaround、无新增编译警告）。
