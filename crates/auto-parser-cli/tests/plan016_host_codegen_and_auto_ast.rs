@@ -566,3 +566,62 @@ codegen-bundle(version: 1) {{
         "expected unsafe-path error, got {err:?}"
     );
 }
+
+#[test]
+fn v05_pilot_decls_host_crate_ast_crate_imports() {
+    let grammar_src = r#"
+grammar(name: "pilot-host-test", revision: 1, newline: false, stmt-end: ["semi"], sync: ["semi"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        kw-tag { literal: "tag" }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_" }
+        semi { literal: ";" }
+    }
+    rules {
+        program { many { ref(of: "item") } }
+        item(recover: true) { alt { ref(of: "tag-item") } }
+        tag-item { tok(of: "kw-tag") tok(of: "ident", field: "name") opt { tok(of: "semi") } }
+    }
+}
+"#;
+    let dialect_src = r#"
+dialect(version: 2, grammar: "pilot-host-test", profile: "auto") {
+    pilot-decls {
+        retired-decl(
+            rule: "tag-item",
+            code: "source.legacy-tag-declaration",
+            message: "the `tag` declaration was retired; use `enum`"
+        )
+    }
+}
+"#;
+    let grammar = compile_grammar(grammar_src, None).expect("compile grammar");
+    let dialect = compile_dialect(dialect_src, &grammar).expect("compile dialect");
+    let ir = CodegenIr::build(&grammar, &dialect, "test-pilot-hash".to_string()).expect("build ir");
+
+    let host_out = auto_parser_dialect::emit_rust_with_options(
+        &ir,
+        &CodegenOptions {
+            rust_target: RustCodegenTarget::HostCrate,
+            ast_crate: "ace_source_ast".to_string(),
+            emit_shadow_diff: false,
+            auto_mode: AutoCodegenMode::WireParity,
+        },
+    )
+    .expect("emit pilot-decls host-crate");
+    assert!(host_out.contains("// mode: pilot-decls-host-crate"));
+    assert!(host_out.contains(
+        "use ace_source_ast::{Diagnostic, ExternTypeItem, Ident, Item, Span, Stage, UsePyItem, UseRsItem};"
+    ));
+    assert!(!host_out.contains("crate::atom_text"));
+    assert!(!host_out.contains("crate::source::ast"));
+    assert!(!host_out.contains("auto_parser_core"));
+    assert!(!host_out.contains("auto_parser_dialect"));
+
+    // Backward-compatible default target still emits `pilot-decls` with `crate::` imports.
+    let default_out = auto_parser_dialect::emit_rust_with_options(&ir, &CodegenOptions::default())
+        .expect("emit pilot-decls default");
+    assert!(default_out.contains("// mode: pilot-decls\n"));
+    assert!(default_out.contains("use crate::atom_text::{Diagnostic, Span, Stage};"));
+    assert!(default_out.contains("use crate::source::ast::{ExternTypeItem, Ident, Item, UsePyItem, UseRsItem};"));
+}
