@@ -83,7 +83,7 @@
 
 ## Phase 4：可组合 Overlay、`dialect-schema/2` 与增量 Tier A 骨架（🚧 进行中 · 基准：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)）
 
-- 1. ✅ **[PLAN-011 · 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并](../plans/archived/011-grammar-overlay-and-slots.md)**（Phase 4A，已交付并归档 2026-12-19，`auto-lang` `e305668a70` / `auto-parser` `f9c0fc6`）
+- 1. ✅ **[PLAN-011 · 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并](../plans/archived/011-grammar-overlay-and-slots.md)**（Phase 4A，已交付并归档 2026-12-19，`auto-lang` `068e196a72`（归档时 `e305668a70`，rebase 后内容一致） / `auto-parser` `f9c0fc6`）
    - 在 `ace-syntax-grammar` 支持 `slot: true` / `extends` / `extend(slot: ...)` / 局部 `contextual` 合并与确定性冲突拒绝（并修复 `ace-syntax-runtime` `ctx_names` 增量重解析透传），在 `auto-parser-core`/`cli` 交付 `APG2`（`OVM1`）兼容封装、`--overlay` 与 `overlays/` 示范套件。
 - 2. 🚧 **[PLAN-012 · `dialect-schema/2`、完整 `Auto` 语言车道、四端差分与领域双产出](../plans/012-dialect-schema-v2-full-auto-and-domain.md)**（Phase 4B，`executing · 按 r2 交接续做`，依赖 `010`, `011`）
    - 对接 `SourceProfile::Auto`、`verify_auto_language` 与 `lower_checked_auto_language`，扩展 `AV == AC Native == A2R == A2PY` 四端差分，并实现 `DomainRow` 侧表 + Level 1 声明式模板 / Level 2 AV CTE `.abc` 降落插件。
@@ -116,7 +116,7 @@
 
 ### 开工准备
 
-1. 先核 [011 归档](../plans/archived/011-grammar-overlay-and-slots.md)。2026-12-19 检查时，Spark 的 `$HOME/github` 缺 auto-parser，auto-lang 在 `065ad5160`，未包含 `e305668a70`。Windows 的 auto-parser `main` 在 `2afeb76`，含 `f9c0fc6`，比跟踪分支多 9 笔。先由发布方提供包含前置交付、计划 r2 和配套语言改动的提交。Spark 缺仓时从项目确认的 origin 获取。已有仓先查本地提交、改动与工作树，保留在途进度。不得在旧树重复实现 011。
+1. 先核 [011 归档](../plans/archived/011-grammar-overlay-and-slots.md)。2026-12-19 检查时，Spark 的 `$HOME/github` 缺 auto-parser，auto-lang 在 `065ad5160`，未包含 011 的语言改动。同步后按 `068e196a72` 核对此项。Windows 的 auto-parser `main` 在 `2afeb76`，含 `f9c0fc6`，比跟踪分支多 9 笔。先由发布方提供包含前置交付、计划 r2 和配套语言改动的提交。Spark 缺仓时从项目确认的 origin 获取。已有仓先查本地提交、改动与工作树，保留在途进度。不得在旧树重复实现 011。
 2. 在 Spark 主检出确认实际分支与来源，依次运行下列检查。哈希因 rebase 改变时按归档记录核等价提交，补记新身份。查本案上游计划的归档、关联语言仓和合入基线。缺依赖先处理同步，不盲目更新 Cargo.lock。
 
 ```bash
@@ -129,7 +129,7 @@ git -C auto-lang status --short --branch
 git -C auto-parser worktree list
 git -C auto-lang worktree list
 git -C auto-parser merge-base --is-ancestor f9c0fc6 main
-git -C auto-lang merge-base --is-ancestor e305668a70 master
+git -C auto-lang merge-base --is-ancestor 068e196a72 master
 ```
 
 3. 新案实施获准后在主检出登记 executing。开工前记主机、工作根、兄弟仓提交、材料绝对路径和责任人。按本仓 [AGENTS.md](../../AGENTS.md) 使用 `parser-plan-<NNN>` 独立范围。Spark 用登记后的 `plan-artifacts` 映射。Windows 用 `D:/autostack/plan-artifacts/parser-plan-<NNN>/`。分仓、平台和轮次，日志与探针副本不入 Git。已有本案树先核归属再续用。012 已在 Windows 执行，按其 §0 交接后续做，不使用下面的新建分支命令。以下以 013 为例，手工改 `N`，确认分支、目录均空闲且基线正确后逐行执行，失败即停。
