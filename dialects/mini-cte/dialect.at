@@ -1,0 +1,24 @@
+dialect(
+    version: 2,
+    grammar: "mini-cte",
+    profile: "auto",
+    entry: "main",
+    default-type: "int",
+    implicit-var-on-assign: false
+) {
+    types {
+        map(from: "int", to: "int")
+        map(from: "str", to: "str")
+    }
+
+    rules {
+        int-lit(token: "number")
+    }
+
+    domain(id: "mini.cte/1", hidden-prefix: "__cte_") {
+        structure {
+            row(rule: "calc-decl", role: "calc", name: "name", spelling: "value")
+        }
+        desugar(mode: "cte-abc", rule: "calc-decl", plugin: "lower.abc", entry: "lower_dialect", max-steps: 100000)
+    }
+}

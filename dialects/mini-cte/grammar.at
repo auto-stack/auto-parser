@@ -1,0 +1,22 @@
+grammar(name: "mini-cte", revision: 1, newline: false, stmt-end: ["semi"], sync: ["semi"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        line-comment(trivia: true) { line-comment: "//" }
+        kw-calc { literal: "calc" }
+        eq { literal: "=" }
+        semi { literal: ";" }
+        number { charset: "0-9", cont: "0-9" }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_" }
+    }
+
+    rules {
+        program { many { ref(of: "calc-decl") } }
+        calc-decl {
+            tok(of: "kw-calc")
+            tok(of: "ident", field: "name")
+            tok(of: "eq")
+            tok(of: "number", field: "value")
+            opt { tok(of: "semi") }
+        }
+    }
+}

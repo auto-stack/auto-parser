@@ -5,9 +5,10 @@ use std::process;
 
 use auto_parser_core::{CoreError, Result};
 use auto_parser_dialect::{
-    check_dialect_files, compile_dialect, emit_target, load_grammar_any, lower_to_hir, run_av,
-    run_dialect_test_path, run_differential_oracle, DialectDiagnostic, DialectError, EmitTarget,
-    ExecLimits,
+    check_dialect_files_with_overlays, compile_dialect, emit_target_with_options,
+    load_grammar_any_with_overlays, lower_to_hir_with_options, run_av_with_options,
+    run_dialect_test_path, run_differential_oracle_with_options, DialectDiagnostic, DialectError,
+    EmitTarget, ExecLimits, OracleOptions,
 };
 use serde::Serialize;
 
@@ -33,6 +34,8 @@ struct JsonDialectHirEnvelope {
     module_path: String,
     input_hash: String,
     functions: Vec<auto_parser_dialect::HirFnSummary>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    domain_rows: Vec<auto_parser_dialect::DialectDomainRow>,
     atom_text: String,
 }
 
@@ -85,6 +88,7 @@ pub fn cmd_dialect(args: &[String]) -> Result<()> {
 
 fn cmd_dialect_check(args: &[String]) -> std::result::Result<(), DialectError> {
     let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut dialect_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut json = false;
@@ -95,13 +99,17 @@ fn cmd_dialect_check(args: &[String]) -> std::result::Result<(), DialectError> {
             "-h" | "--help" => {
                 println!(
                     "Validate a `dialect.at` mapping against a `.at` or `.apg` grammar.\n\n\
-                     USAGE:\n    auto-parser dialect check <grammar.at|.apg> --dialect <dialect.at> [--profile <p>] [--json]"
+                     USAGE:\n    auto-parser dialect check <grammar.at|.apg> --dialect <dialect.at> [--overlay <ov.at>]... [--profile <p>] [--json]"
                 );
                 return Ok(());
             }
             "--grammar" | "-g" => {
                 i += 1;
                 grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(req_val(args, i, "--overlay")?));
             }
             "--dialect" | "-d" => {
                 i += 1;
@@ -141,7 +149,8 @@ fn cmd_dialect_check(args: &[String]) -> std::result::Result<(), DialectError> {
         ))
     })?;
 
-    let (_grammar, _dialect, summary) = check_dialect_files(&gpath, &dpath, profile.as_deref())?;
+    let (_grammar, _dialect, summary) =
+        check_dialect_files_with_overlays(&gpath, &dpath, profile.as_deref(), &overlay_paths)?;
     if json {
         print_dialect_json(&JsonDialectCheckEnvelope { ok: true, summary })?;
     } else {
@@ -164,6 +173,7 @@ fn cmd_dialect_check(args: &[String]) -> std::result::Result<(), DialectError> {
 
 fn cmd_dialect_hir(args: &[String]) -> std::result::Result<(), DialectError> {
     let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut dialect_path: Option<PathBuf> = None;
     let mut source_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
@@ -176,13 +186,17 @@ fn cmd_dialect_hir(args: &[String]) -> std::result::Result<(), DialectError> {
             "-h" | "--help" => {
                 println!(
                     "Lower a dialect source file to verified ACE Atom HIR.\n\n\
-                     USAGE:\n    auto-parser dialect hir --grammar <g.at|.apg> --dialect <d.at> <source> [--profile <p>] [--module <m>] [--json]"
+                     USAGE:\n    auto-parser dialect hir --grammar <g.at|.apg> --dialect <d.at> <source> [--overlay <ov.at>]... [--profile <p>] [--module <m>] [--json]"
                 );
                 return Ok(());
             }
             "--grammar" | "-g" => {
                 i += 1;
                 grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(req_val(args, i, "--overlay")?));
             }
             "--dialect" | "-d" => {
                 i += 1;
@@ -215,9 +229,21 @@ fn cmd_dialect_hir(args: &[String]) -> std::result::Result<(), DialectError> {
         i += 1;
     }
 
-    let (grammar, dialect, source) =
-        load_inputs(grammar_path, dialect_path, source_path, profile.as_deref())?;
-    let artifact = lower_to_hir(&grammar, &dialect, &source, &module_path)?;
+    let (grammar, dialect, source, ddir) = load_inputs_with_overlays(
+        grammar_path,
+        dialect_path,
+        source_path,
+        profile.as_deref(),
+        &overlay_paths,
+    )?;
+    let artifact = lower_to_hir_with_options(
+        &grammar,
+        &dialect,
+        &source,
+        &module_path,
+        ddir.as_deref(),
+        None,
+    )?;
 
     if json {
         print_dialect_json(&JsonDialectHirEnvelope {
@@ -227,6 +253,7 @@ fn cmd_dialect_hir(args: &[String]) -> std::result::Result<(), DialectError> {
             module_path: artifact.module_path,
             input_hash: artifact.input_hash,
             functions: artifact.functions,
+            domain_rows: artifact.domain_rows,
             atom_text: artifact.atom_text,
         })?;
     } else {
@@ -237,6 +264,7 @@ fn cmd_dialect_hir(args: &[String]) -> std::result::Result<(), DialectError> {
 
 fn cmd_dialect_run(args: &[String]) -> std::result::Result<(), DialectError> {
     let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut dialect_path: Option<PathBuf> = None;
     let mut source_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
@@ -251,13 +279,17 @@ fn cmd_dialect_run(args: &[String]) -> std::result::Result<(), DialectError> {
             "-h" | "--help" => {
                 println!(
                     "Compile a dialect source through verified ACE HIR -> MIR -> ABC and execute on the AV VM.\n\n\
-                     USAGE:\n    auto-parser dialect run --grammar <g.at|.apg> --dialect <d.at> <source> [--entry <fn>] [--max-steps <n>] [--module <m>] [--profile <p>] [--json]"
+                     USAGE:\n    auto-parser dialect run --grammar <g.at|.apg> --dialect <d.at> <source> [--overlay <ov.at>]... [--entry <fn>] [--max-steps <n>] [--module <m>] [--profile <p>] [--json]"
                 );
                 return Ok(());
             }
             "--grammar" | "-g" => {
                 i += 1;
                 grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(req_val(args, i, "--overlay")?));
             }
             "--dialect" | "-d" => {
                 i += 1;
@@ -304,20 +336,27 @@ fn cmd_dialect_run(args: &[String]) -> std::result::Result<(), DialectError> {
         i += 1;
     }
 
-    let (grammar, dialect, source) =
-        load_inputs(grammar_path, dialect_path, source_path, profile.as_deref())?;
+    let (grammar, dialect, source, ddir) = load_inputs_with_overlays(
+        grammar_path,
+        dialect_path,
+        source_path,
+        profile.as_deref(),
+        &overlay_paths,
+    )?;
     let limits = max_steps.map(|s| {
         let mut l = ExecLimits::default();
         l.max_steps = s;
         l
     });
-    let report = run_av(
+    let report = run_av_with_options(
         &grammar,
         &dialect,
         &source,
         &module_path,
         entry.as_deref(),
         limits,
+        ddir.as_deref(),
+        None,
     )?;
 
     if json {
@@ -345,6 +384,7 @@ fn cmd_dialect_run(args: &[String]) -> std::result::Result<(), DialectError> {
 
 fn cmd_dialect_emit(args: &[String]) -> std::result::Result<(), DialectError> {
     let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut dialect_path: Option<PathBuf> = None;
     let mut source_path: Option<PathBuf> = None;
     let mut out_dir: Option<PathBuf> = None;
@@ -359,14 +399,18 @@ fn cmd_dialect_emit(args: &[String]) -> std::result::Result<(), DialectError> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Emit verified Rust, C11, or ABC artifacts from a dialect source.\n\n\
-                     USAGE:\n    auto-parser dialect emit --grammar <g.at|.apg> --dialect <d.at> --target rust|c|abc <source> -o <out_dir> [--entry <fn>] [--module <m>] [--profile <p>] [--json]"
+                    "Emit verified Rust, C11, Python 3, or ABC artifacts from a dialect source.\n\n\
+                     USAGE:\n    auto-parser dialect emit --grammar <g.at|.apg> --dialect <d.at> --target rust|c|python|abc <source> -o <out_dir> [--overlay <ov.at>]... [--entry <fn>] [--module <m>] [--profile <p>] [--json]"
                 );
                 return Ok(());
             }
             "--grammar" | "-g" => {
                 i += 1;
                 grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(req_val(args, i, "--overlay")?));
             }
             "--dialect" | "-d" => {
                 i += 1;
@@ -411,19 +455,22 @@ fn cmd_dialect_emit(args: &[String]) -> std::result::Result<(), DialectError> {
         i += 1;
     }
 
-    let target = EmitTarget::parse(
-        target_raw
-            .as_deref()
-            .ok_or_else(|| DialectError::Emit("`dialect emit` requires `--target rust|c|abc`".into()))?,
-    )?;
+    let target = EmitTarget::parse(target_raw.as_deref().ok_or_else(|| {
+        DialectError::Emit("`dialect emit` requires `--target rust|c|python|abc`".into())
+    })?)?;
     let out_dir = out_dir.ok_or_else(|| {
         DialectError::Core(CoreError::InvalidInput(
             "`dialect emit` requires `-o <out_dir>`".into(),
         ))
     })?;
-    let (grammar, dialect, source) =
-        load_inputs(grammar_path, dialect_path, source_path, profile.as_deref())?;
-    let report = emit_target(
+    let (grammar, dialect, source, ddir) = load_inputs_with_overlays(
+        grammar_path,
+        dialect_path,
+        source_path,
+        profile.as_deref(),
+        &overlay_paths,
+    )?;
+    let report = emit_target_with_options(
         &grammar,
         &dialect,
         &source,
@@ -431,6 +478,8 @@ fn cmd_dialect_emit(args: &[String]) -> std::result::Result<(), DialectError> {
         entry.as_deref(),
         target,
         &out_dir,
+        ddir.as_deref(),
+        None,
     )?;
 
     if json {
@@ -453,12 +502,15 @@ fn cmd_dialect_emit(args: &[String]) -> std::result::Result<(), DialectError> {
 
 fn cmd_dialect_diff(args: &[String]) -> std::result::Result<(), DialectError> {
     let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut dialect_path: Option<PathBuf> = None;
     let mut source_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut entry: Option<String> = None;
     let mut module_path = String::from("dialect_main");
     let mut require_c = false;
+    let mut require_python = false;
+    let mut require_ac_native = false;
     let mut json = false;
 
     let mut i = 0;
@@ -466,14 +518,18 @@ fn cmd_dialect_diff(args: &[String]) -> std::result::Result<(), DialectError> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Run 3-backend differential oracle (AV VM vs rustc Rust vs native C11).\n\n\
-                     USAGE:\n    auto-parser dialect diff --grammar <g.at|.apg> --dialect <d.at> <source> [--entry <fn>] [--module <m>] [--profile <p>] [--require-c] [--json]"
+                    "Run 4-way differential oracle (AV VM vs AC Native vs rustc Rust vs A2PY Python, + optional C11).\n\n\
+                     USAGE:\n    auto-parser dialect diff --grammar <g.at|.apg> --dialect <d.at> <source> [--overlay <ov.at>]... [--entry <fn>] [--module <m>] [--profile <p>] [--require-c] [--require-python] [--require-ac-native] [--json]"
                 );
                 return Ok(());
             }
             "--grammar" | "-g" => {
                 i += 1;
                 grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(req_val(args, i, "--overlay")?));
             }
             "--dialect" | "-d" => {
                 i += 1;
@@ -492,6 +548,8 @@ fn cmd_dialect_diff(args: &[String]) -> std::result::Result<(), DialectError> {
                 module_path = req_val(args, i, "--module")?;
             }
             "--require-c" => require_c = true,
+            "--require-python" => require_python = true,
+            "--require-ac-native" => require_ac_native = true,
             "--json" => json = true,
             arg if arg.starts_with('-') => {
                 return Err(DialectError::Core(CoreError::InvalidInput(format!(
@@ -511,15 +569,26 @@ fn cmd_dialect_diff(args: &[String]) -> std::result::Result<(), DialectError> {
         i += 1;
     }
 
-    let (grammar, dialect, source) =
-        load_inputs(grammar_path, dialect_path, source_path, profile.as_deref())?;
-    let report = run_differential_oracle(
+    let (grammar, dialect, source, ddir) = load_inputs_with_overlays(
+        grammar_path,
+        dialect_path,
+        source_path,
+        profile.as_deref(),
+        &overlay_paths,
+    )?;
+    let report = run_differential_oracle_with_options(
         &grammar,
         &dialect,
         &source,
         &module_path,
         entry.as_deref(),
-        require_c,
+        OracleOptions {
+            require_c,
+            require_python,
+            require_ac_native,
+            dialect_base_dir: ddir.as_deref(),
+            plugin_overrides: None,
+        },
     )?;
 
     if json {
@@ -536,8 +605,22 @@ fn cmd_dialect_diff(args: &[String]) -> std::result::Result<(), DialectError> {
                 .map(|r| format!(" reason={r}"))
                 .unwrap_or_default()
         );
-        println!("  av:   {}", format_backend_outcome(&report.av));
-        println!("  rust: {}", format_backend_outcome(&report.rust));
+        println!("  av:        {}", format_backend_outcome(&report.av));
+        println!("  rust:      {}", format_backend_outcome(&report.rust));
+        if let Some(ac) = &report.ac_native {
+            println!("  ac-native: {}", format_backend_outcome(ac));
+        } else if let Some(reason) = &report.ac_native_excluded_reason {
+            println!("  ac-native: excluded ({reason})");
+        }
+        if let Some(py) = &report.python {
+            println!(
+                "  python({}): {}",
+                report.python_runtime.as_deref().unwrap_or("py"),
+                format_backend_outcome(py)
+            );
+        } else if let Some(reason) = &report.python_excluded_reason {
+            println!("  python:    excluded ({reason})");
+        }
         if let Some(c) = &report.c {
             println!(
                 "  c({}): {}",
@@ -545,7 +628,7 @@ fn cmd_dialect_diff(args: &[String]) -> std::result::Result<(), DialectError> {
                 format_backend_outcome(c)
             );
         } else {
-            println!("  c:    skipped (no C11 compiler detected)");
+            println!("  c:         skipped");
         }
     }
     if !report.matched {
@@ -566,6 +649,7 @@ fn format_backend_outcome(o: &auto_parser_dialect::BackendOutcome) -> String {
 fn cmd_dialect_test(args: &[String]) -> std::result::Result<(), DialectError> {
     let mut target_path: Option<PathBuf> = None;
     let mut grammar_path: Option<PathBuf> = None;
+    let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut dialect_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut run_diff = false;
@@ -578,13 +662,17 @@ fn cmd_dialect_test(args: &[String]) -> std::result::Result<(), DialectError> {
             "-h" | "--help" => {
                 println!(
                     "Execute `.dtest` dialect corpus tests.\n\n\
-                     USAGE:\n    auto-parser dialect test <file.dtest|dir> --grammar <g.at|.apg> --dialect <d.at> [--profile <p>] [--diff] [--require-c] [--json]"
+                     USAGE:\n    auto-parser dialect test <file.dtest|dir> --grammar <g.at|.apg> --dialect <d.at> [--overlay <ov.at>]... [--profile <p>] [--diff] [--require-c] [--json]"
                 );
                 return Ok(());
             }
             "--grammar" | "-g" => {
                 i += 1;
                 grammar_path = Some(PathBuf::from(req_val(args, i, "--grammar")?));
+            }
+            "--overlay" => {
+                i += 1;
+                overlay_paths.push(PathBuf::from(req_val(args, i, "--overlay")?));
             }
             "--dialect" | "-d" => {
                 i += 1;
@@ -634,7 +722,7 @@ fn cmd_dialect_test(args: &[String]) -> std::result::Result<(), DialectError> {
         ))
     })?;
 
-    let grammar = load_grammar_any(&gpath, profile.as_deref())?;
+    let grammar = load_grammar_any_with_overlays(&gpath, profile.as_deref(), &overlay_paths)?;
     let dialect_src = fs::read_to_string(&dpath)
         .map_err(|e| DialectError::io(dpath.display().to_string(), e))?;
     let dialect = compile_dialect(&dialect_src, &grammar)?;
@@ -663,16 +751,18 @@ fn cmd_dialect_test(args: &[String]) -> std::result::Result<(), DialectError> {
     Ok(())
 }
 
-fn load_inputs(
+fn load_inputs_with_overlays(
     grammar_path: Option<PathBuf>,
     dialect_path: Option<PathBuf>,
     source_path: Option<PathBuf>,
     profile: Option<&str>,
+    overlay_paths: &[PathBuf],
 ) -> std::result::Result<
     (
         auto_parser_core::GrammarProgram,
         auto_parser_dialect::DialectProgram,
         String,
+        Option<PathBuf>,
     ),
     DialectError,
 > {
@@ -692,13 +782,14 @@ fn load_inputs(
         ))
     })?;
 
-    let grammar = load_grammar_any(&gpath, profile)?;
+    let grammar = load_grammar_any_with_overlays(&gpath, profile, overlay_paths)?;
     let dialect_src = fs::read_to_string(&dpath)
         .map_err(|e| DialectError::io(dpath.display().to_string(), e))?;
     let dialect = compile_dialect(&dialect_src, &grammar)?;
     let source = fs::read_to_string(&spath)
         .map_err(|e| DialectError::io(spath.display().to_string(), e))?;
-    Ok((grammar, dialect, source))
+    let ddir = dpath.parent().map(PathBuf::from);
+    Ok((grammar, dialect, source, ddir))
 }
 
 fn req_val(args: &[String], idx: usize, flag: &str) -> std::result::Result<String, DialectError> {
@@ -717,13 +808,13 @@ fn print_dialect_json<T: Serialize>(val: &T) -> std::result::Result<(), DialectE
 
 fn print_dialect_help() {
     println!(
-        "auto-parser dialect - Layer B CST -> ACE HIR / AV / Rust / C11 toolchain\n\n\
+        "auto-parser dialect - Layer B CST -> ACE HIR / AV / AC Native / Rust / Python / C11 toolchain\n\n\
          SUBCOMMANDS:\n    \
-             check    Validate `dialect.at` against a `.at` or `.apg` grammar\n    \
-             hir      Lower dialect source through verified ACE HIR\n    \
+             check    Validate `dialect.at` (v1/v2) against a `.at` (+ optional `--overlay`) or `.apg` grammar\n    \
+             hir      Lower dialect source through verified ACE HIR (with optional `domain_rows`)\n    \
              run      Lower and execute dialect source in the AV VM\n    \
-             emit     Emit verified Rust (`--target rust`), C11 (`--target c`), or `.abc` (`--target abc`)\n    \
-             diff     Run 3-backend differential oracle (AV VM vs rustc Rust vs native C11)\n    \
+             emit     Emit verified Rust (`--target rust`), C11 (`--target c`), Python 3 (`--target python`), or `.abc` (`--target abc`)\n    \
+             diff     Run 4-way differential oracle (AV VM vs AC Native vs rustc Rust vs A2PY Python, + optional C11)\n    \
              test     Execute `.dtest` dialect corpus tests"
     );
 }

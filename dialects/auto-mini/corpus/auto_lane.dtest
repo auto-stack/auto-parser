@@ -1,0 +1,25 @@
+===
+auto arithmetic ok
+===
+fn main() -> int {
+    let a: int = 20;
+    let b: int = 22;
+    return a + b;
+}
+---
+expect: value 42
+diff: true
+
+===
+auto div by zero trap
+===
+fn div_it(a: int, b: int) -> int {
+    return a / b;
+}
+
+fn main() -> int {
+    return div_it(10, 0);
+}
+---
+expect: trap DivByZero
+diff: true

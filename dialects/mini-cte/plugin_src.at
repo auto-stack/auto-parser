@@ -1,0 +1,5 @@
+// Level 2 AV CTE lowering plugin: receives key=value lines and emits Auto code.
+fn lower_dialect(input str) Str {
+    let out str = "fn main() int { return 42 }"
+    return out.clone()
+}

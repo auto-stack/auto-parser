@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::error::{DialectDiagnostic, DialectError, Result};
 
-/// Supported dialect profiles across Phase 3A and Phase 3B.
+/// Supported dialect profiles across Phase 3A, 3B, and 4B.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialectProfile {
     ScalarI32,
@@ -18,6 +18,7 @@ pub enum DialectProfile {
     Record,
     TextRecord,
     Collections,
+    Auto,
 }
 
 impl DialectProfile {
@@ -28,6 +29,7 @@ impl DialectProfile {
             "record" => Some(Self::Record),
             "text-record" => Some(Self::TextRecord),
             "collections" => Some(Self::Collections),
+            "auto" => Some(Self::Auto),
             _ => None,
         }
     }
@@ -39,6 +41,7 @@ impl DialectProfile {
             Self::Record => "record",
             Self::TextRecord => "text-record",
             Self::Collections => "collections",
+            Self::Auto => "auto",
         }
     }
 
@@ -49,6 +52,7 @@ impl DialectProfile {
             Self::Record => SourceProfile::Record,
             Self::TextRecord => SourceProfile::TextRecord,
             Self::Collections => SourceProfile::Collections,
+            Self::Auto => SourceProfile::Auto,
         }
     }
 
@@ -56,20 +60,30 @@ impl DialectProfile {
         match self {
             Self::ScalarI32 => Family::Scalar,
             Self::Text | Self::Record | Self::TextRecord => Family::RecordText,
-            Self::Collections => Family::Collections,
+            Self::Collections | Self::Auto => Family::Collections,
         }
     }
 
     pub fn allows_text(self) -> bool {
-        matches!(self, Self::Text | Self::TextRecord | Self::Collections)
+        matches!(
+            self,
+            Self::Text | Self::TextRecord | Self::Collections | Self::Auto
+        )
     }
 
     pub fn allows_records(self) -> bool {
-        matches!(self, Self::Record | Self::TextRecord | Self::Collections)
+        matches!(
+            self,
+            Self::Record | Self::TextRecord | Self::Collections | Self::Auto
+        )
     }
 
     pub fn allows_collections(self) -> bool {
-        matches!(self, Self::Collections)
+        matches!(self, Self::Collections | Self::Auto)
+    }
+
+    pub fn allows_auto(self) -> bool {
+        matches!(self, Self::Auto)
     }
 }
 
@@ -81,6 +95,15 @@ pub enum DialectType {
     Str,
     StrOwned,
     Char,
+    // v2 / Auto wide numeric, float & void types
+    I8,
+    U8,
+    U32,
+    I64,
+    U64,
+    F32,
+    F64,
+    Void,
 }
 
 impl DialectType {
@@ -91,6 +114,14 @@ impl DialectType {
             "str" => Some(Self::Str),
             "Str" => Some(Self::StrOwned),
             "char" => Some(Self::Char),
+            "i8" => Some(Self::I8),
+            "u8" | "byte" => Some(Self::U8),
+            "u32" | "uint" => Some(Self::U32),
+            "i64" => Some(Self::I64),
+            "u64" => Some(Self::U64),
+            "f32" | "float" => Some(Self::F32),
+            "f64" | "double" => Some(Self::F64),
+            "void" => Some(Self::Void),
             _ => None,
         }
     }
@@ -102,11 +133,33 @@ impl DialectType {
             Self::Str => "str",
             Self::StrOwned => "Str",
             Self::Char => "char",
+            Self::I8 => "i8",
+            Self::U8 => "u8",
+            Self::U32 => "u32",
+            Self::I64 => "i64",
+            Self::U64 => "u64",
+            Self::F32 => "f32",
+            Self::F64 => "f64",
+            Self::Void => "void",
         }
     }
 
     pub fn is_text_type(self) -> bool {
         matches!(self, Self::Str | Self::StrOwned | Self::Char)
+    }
+
+    pub fn is_auto_only(self) -> bool {
+        matches!(
+            self,
+            Self::I8
+                | Self::U8
+                | Self::U32
+                | Self::I64
+                | Self::U64
+                | Self::F32
+                | Self::F64
+                | Self::Void
+        )
     }
 
     pub fn to_type_word(self) -> TypeWord {
@@ -116,6 +169,14 @@ impl DialectType {
             Self::Str => TypeWord::Str,
             Self::StrOwned => TypeWord::StrOwned,
             Self::Char => TypeWord::Char,
+            Self::I8 => TypeWord::I8,
+            Self::U8 => TypeWord::U8,
+            Self::U32 => TypeWord::U32,
+            Self::I64 => TypeWord::I64,
+            Self::U64 => TypeWord::U64,
+            Self::F32 => TypeWord::Float,
+            Self::F64 => TypeWord::F64,
+            Self::Void => TypeWord::Void,
         }
     }
 }
@@ -136,6 +197,10 @@ pub enum DialectBinOp {
     Ne,
     And,
     Or,
+    BitAnd,
+    BitOr,
+    BitXor,
+    NullCoalesce,
     Assign,
 }
 
@@ -155,9 +220,20 @@ impl DialectBinOp {
             "ne" => Some(Self::Ne),
             "and" => Some(Self::And),
             "or" => Some(Self::Or),
+            "bitand" => Some(Self::BitAnd),
+            "bitor" => Some(Self::BitOr),
+            "bitxor" => Some(Self::BitXor),
+            "null-coalesce" => Some(Self::NullCoalesce),
             "assign" => Some(Self::Assign),
             _ => None,
         }
+    }
+
+    pub fn is_auto_only(self) -> bool {
+        matches!(
+            self,
+            Self::BitAnd | Self::BitOr | Self::BitXor | Self::NullCoalesce
+        )
     }
 
     pub fn to_ast_binop(self) -> Option<BinOp> {
@@ -175,6 +251,10 @@ impl DialectBinOp {
             Self::Ne => Some(BinOp::Ne),
             Self::And => Some(BinOp::And),
             Self::Or => Some(BinOp::Or),
+            Self::BitAnd => Some(BinOp::BitAnd),
+            Self::BitOr => Some(BinOp::BitOr),
+            Self::BitXor => Some(BinOp::BitXor),
+            Self::NullCoalesce => Some(BinOp::NullCoalesce),
             Self::Assign => None,
         }
     }
@@ -263,8 +343,118 @@ pub struct CallOrVarMapping {
     /// Optional postfix member access (`receiver.member` / `receiver.method(args)`).
     pub member_rule: Option<u32>,
     pub member_token: Option<u32>,
+    /// Optional postfix index access (`receiver[idx]`, v2 / Auto).
+    pub index_rule: Option<u32>,
+    pub index_field: Option<u32>,
+    /// Optional postfix error propagation (`.?` / `.?(fallback)`, v2 / Auto).
+    pub propagate_rule: Option<u32>,
+    pub propagate_fallback_field: Option<u32>,
     /// Punctuation tokens inside call-args / args-list (`(`, `)`, `,`).
     pub arg_punct_tokens: HashSet<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct EnumMapping {
+    pub rule_kind: u32,
+    pub name_field: u32,
+    pub arm_rule: u32,
+    pub arm_name_field: u32,
+    pub arm_payload_rule: Option<u32>,
+    pub arm_payload_field: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ConstMapping {
+    pub rule_kind: u32,
+    pub name_field: u32,
+    pub value_field: u32,
+    pub type_rule: Option<u32>,
+    pub type_field: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct IsMatchMapping {
+    pub rule_kind: u32,
+    pub scrutinee_field: u32,
+    pub arm_rule: u32,
+    pub arm_pat_field: u32,
+    pub arm_qual_field: Option<u32>,
+    pub arm_bind_field: Option<u32>,
+    pub arm_body_field: u32,
+    pub else_token: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ClosureMapping {
+    pub rule_kind: u32,
+    pub params_field: u32,
+    pub ret_type_rule: Option<u32>,
+    pub ret_type_field: Option<u32>,
+    pub body_field: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct IndexAssignMapping {
+    pub rule_kind: u32,
+    pub base_field: u32,
+    pub index_field: u32,
+    pub value_field: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct TryMapping {
+    pub rule_kind: u32,
+    pub body_field: u32,
+    pub catch_rule: Option<u32>,
+    pub catch_var_field: Option<u32>,
+    pub catch_body_field: Option<u32>,
+    pub finally_rule: Option<u32>,
+    pub finally_body_field: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct DomainRowSpec {
+    pub rule_kind: u32,
+    pub role: String,
+    pub name_field: Option<u32>,
+    pub spelling_field: Option<u32>,
+    pub aux_field: Option<u32>,
+    pub type_rule: Option<u32>,
+    pub type_field: Option<u32>,
+    pub value_field: Option<u32>,
+    pub params_field: Option<u32>,
+    pub ret_type_rule: Option<u32>,
+    pub ret_type_field: Option<u32>,
+    pub body_field: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub enum DomainTemplateOp {
+    StateRecord { from_role: String, suffix: String },
+    HandlerFn { from_role: String, prefix: String },
+    EvalFn { from_role: String, prefix: String },
+}
+
+#[derive(Debug, Clone)]
+pub enum DomainDesugarSpec {
+    Template {
+        rule_kind: u32,
+        ops: Vec<DomainTemplateOp>,
+    },
+    CteAbc {
+        rule_kind: u32,
+        plugin: String,
+        entry: String,
+        max_steps: u64,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct DomainMapping {
+    pub id: String,
+    pub hidden_prefix: String,
+    pub rows: Vec<DomainRowSpec>,
+    pub desugars: Vec<DomainDesugarSpec>,
 }
 
 #[derive(Debug, Clone)]
@@ -321,9 +511,11 @@ pub struct DialectCheckSummary {
     pub type_alias_count: usize,
     pub binop_count: usize,
     pub rule_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain_id: Option<String>,
 }
 
-/// Compiled, fail-closed `dialect-schema/1` program bound to a specific `GrammarProgram`.
+/// Compiled, fail-closed `dialect-schema/1` or `dialect-schema/2` program bound to a `GrammarProgram`.
 #[derive(Debug, Clone)]
 pub struct DialectProgram {
     pub version: u32,
@@ -331,6 +523,7 @@ pub struct DialectProgram {
     pub grammar_id: String,
     pub profile: String,
     pub profile_kind: DialectProfile,
+    pub overlay: bool,
     pub entry: String,
     pub default_type: DialectType,
     pub implicit_var_on_assign: bool,
@@ -338,20 +531,27 @@ pub struct DialectProgram {
     pub type_aliases: BTreeMap<String, DialectType>,
     pub binops: BTreeMap<u32, DialectBinOp>,
     pub record_rule: Option<RecordMapping>,
-    pub fn_rule: FnMapping,
+    pub enum_rule: Option<EnumMapping>,
+    pub const_rule: Option<ConstMapping>,
+    pub fn_rule: Option<FnMapping>,
     pub param_list_rule: Option<ParamListMapping>,
-    pub block_rule: u32,
+    pub block_rule: Option<u32>,
     pub block_skip_tokens: HashSet<u32>,
     pub top_skip_tokens: HashSet<u32>,
     pub let_rule: Option<LetMapping>,
     pub assign_rule: Option<AssignMapping>,
+    pub index_assign_rule: Option<IndexAssignMapping>,
     pub if_rule: Option<IfMapping>,
     pub while_rule: Option<WhileMapping>,
     pub for_in_rule: Option<ForInMapping>,
-    pub return_rule: ReturnMapping,
+    pub is_match_rule: Option<IsMatchMapping>,
+    pub try_rule: Option<TryMapping>,
+    pub closure_rule: Option<ClosureMapping>,
+    pub return_rule: Option<ReturnMapping>,
     pub expr_stmt_rule: Option<u32>,
     pub noop_rules: HashSet<u32>,
     pub int_lit_tokens: HashSet<u32>,
+    pub float_lit_tokens: HashSet<u32>,
     pub str_lit_tokens: HashSet<u32>,
     pub bool_true_tokens: HashSet<u32>,
     pub bool_false_tokens: HashSet<u32>,
@@ -359,6 +559,7 @@ pub struct DialectProgram {
     pub unary_rules: BTreeMap<u32, UnaryMapping>,
     pub call_or_var_rules: BTreeMap<u32, CallOrVarMapping>,
     pub group: Option<GroupMapping>,
+    pub domain: Option<DomainMapping>,
     pub rule_clause_count: usize,
 }
 
@@ -376,6 +577,7 @@ impl DialectProgram {
             type_alias_count: self.type_aliases.len(),
             binop_count: self.binops.len(),
             rule_count: self.rule_clause_count,
+            domain_id: self.domain.as_ref().map(|d| d.id.clone()),
         }
     }
 }
@@ -408,24 +610,35 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
 
     let version = match prop_int(root, "version") {
         Some(1) => 1u32,
+        Some(2) => 2u32,
         Some(other) => {
             diags.push(schema_diag(
                 "dialect.unsupported-version",
-                format!("unsupported dialect schema version `{other}` (expected 1)"),
+                format!("unsupported dialect schema version `{other}` (expected 1 or 2)"),
             ));
             0u32
         }
         None => {
             diags.push(schema_diag(
                 "dialect.missing-version",
-                "missing required `version: 1` attribute on `dialect` root",
+                "missing required `version: 1` or `version: 2` attribute on `dialect` root",
             ));
             0u32
         }
     };
 
+    let overlay = prop_bool(root, "overlay").unwrap_or(false);
+    if overlay && version < 2 {
+        diags.push(schema_diag(
+            "dialect.requires-v2",
+            "`overlay: true` requires `dialect(version: 2, ...)`",
+        ));
+    }
+
     if let Some(declared_grammar) = prop_str(root, "grammar") {
-        if declared_grammar != grammar.name {
+        let matches = declared_grammar == grammar.name
+            || (overlay && grammar.name.starts_with(&format!("{declared_grammar}+")));
+        if !matches {
             diags.push(schema_diag(
                 "dialect.grammar-mismatch",
                 format!(
@@ -438,12 +651,20 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
 
     let (profile, profile_kind) = match prop_str(root, "profile") {
         Some(p) => match DialectProfile::parse(&p) {
-            Some(kind) => (p, kind),
+            Some(kind) => {
+                if kind == DialectProfile::Auto && version < 2 {
+                    diags.push(schema_diag(
+                        "dialect.requires-v2",
+                        "`profile: \"auto\"` requires `dialect(version: 2, ...)`",
+                    ));
+                }
+                (p, kind)
+            }
             None => {
                 diags.push(schema_diag(
                     "dialect.unsupported-profile",
                     format!(
-                        "unsupported dialect profile `{p}` (expected `scalar-i32`, `text`, `record`, `text-record`, or `collections`)"
+                        "unsupported dialect profile `{p}` (expected `scalar-i32`, `text`, `record`, `text-record`, `collections`, or `auto`)"
                     ),
                 ));
                 (p, DialectProfile::ScalarI32)
@@ -478,6 +699,14 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
                         ),
                     ));
                 }
+                if dt.is_auto_only() && !profile_kind.allows_auto() {
+                    diags.push(schema_diag(
+                        "dialect.type-outside-profile",
+                        format!(
+                            "`default-type: \"{raw}\"` requires `profile: \"auto\"`"
+                        ),
+                    ));
+                }
                 dt
             }
             None => {
@@ -504,21 +733,42 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         type_aliases.insert("Str".to_string(), DialectType::StrOwned);
         type_aliases.insert("char".to_string(), DialectType::Char);
     }
+    if profile_kind.allows_auto() {
+        type_aliases.insert("i8".to_string(), DialectType::I8);
+        type_aliases.insert("u8".to_string(), DialectType::U8);
+        type_aliases.insert("byte".to_string(), DialectType::U8);
+        type_aliases.insert("u32".to_string(), DialectType::U32);
+        type_aliases.insert("uint".to_string(), DialectType::U32);
+        type_aliases.insert("i64".to_string(), DialectType::I64);
+        type_aliases.insert("u64".to_string(), DialectType::U64);
+        type_aliases.insert("f32".to_string(), DialectType::F32);
+        type_aliases.insert("float".to_string(), DialectType::F32);
+        type_aliases.insert("f64".to_string(), DialectType::F64);
+        type_aliases.insert("double".to_string(), DialectType::F64);
+        type_aliases.insert("void".to_string(), DialectType::Void);
+    }
 
     let mut binops: BTreeMap<u32, DialectBinOp> = BTreeMap::new();
     let mut record_rule: Option<RecordMapping> = None;
+    let mut enum_rule: Option<EnumMapping> = None;
+    let mut const_rule: Option<ConstMapping> = None;
     let mut fn_rule: Option<FnMapping> = None;
     let mut param_list_rule: Option<ParamListMapping> = None;
     let mut block_rule: Option<u32> = None;
     let mut let_rule: Option<LetMapping> = None;
     let mut assign_rule: Option<AssignMapping> = None;
+    let mut index_assign_rule: Option<IndexAssignMapping> = None;
     let mut if_rule: Option<IfMapping> = None;
     let mut while_rule: Option<WhileMapping> = None;
     let mut for_in_rule: Option<ForInMapping> = None;
+    let mut is_match_rule: Option<IsMatchMapping> = None;
+    let mut try_rule: Option<TryMapping> = None;
+    let mut closure_rule: Option<ClosureMapping> = None;
     let mut return_rule: Option<ReturnMapping> = None;
     let mut expr_stmt_rule: Option<u32> = None;
     let mut noop_rules = HashSet::new();
     let mut int_lit_tokens = HashSet::new();
+    let mut float_lit_tokens = HashSet::new();
     let mut str_lit_tokens = HashSet::new();
     let mut bool_true_tokens = HashSet::new();
     let mut bool_false_tokens = HashSet::new();
@@ -526,6 +776,7 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
     let mut unary_rules = BTreeMap::new();
     let mut call_or_var_rules = BTreeMap::new();
     let mut group: Option<GroupMapping> = None;
+    let mut domain: Option<DomainMapping> = None;
     let mut rule_clause_count = 0usize;
 
     for (_k, kid) in root.kids_iter() {
@@ -538,24 +789,49 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
             "types" => {
                 parse_types_section(section, profile_kind, &mut type_aliases, &mut diags);
             }
-            "binops" => parse_binops_section(section, grammar, &mut binops, &mut diags),
+            "binops" => {
+                parse_binops_section(section, grammar, profile_kind, &mut binops, &mut diags);
+            }
+            "domain" => {
+                if version < 2 {
+                    diags.push(schema_diag(
+                        "dialect.requires-v2",
+                        "`domain` section requires `dialect(version: 2, ...)`",
+                    ));
+                } else if domain.is_some() {
+                    diags.push(schema_diag(
+                        "dialect.duplicate-section",
+                        "duplicate `domain` section",
+                    ));
+                } else {
+                    domain = parse_domain_section(section, grammar, &mut diags);
+                }
+            }
             "rules" => parse_rules_section(
                 section,
                 grammar,
                 profile_kind,
+                version,
                 &mut record_rule,
+                &mut enum_rule,
+                &mut const_rule,
                 &mut fn_rule,
                 &mut param_list_rule,
                 &mut block_rule,
                 &mut let_rule,
                 &mut assign_rule,
+                &mut index_assign_rule,
                 &mut if_rule,
                 &mut while_rule,
                 &mut for_in_rule,
+                &mut is_match_rule,
+                &mut try_rule,
+                &mut closure_rule,
                 &mut return_rule,
                 &mut expr_stmt_rule,
                 &mut noop_rules,
                 &mut int_lit_tokens,
+                &mut float_lit_tokens,
                 &mut str_lit_tokens,
                 &mut bool_true_tokens,
                 &mut bool_false_tokens,
@@ -569,41 +845,44 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
             other => diags.push(schema_diag(
                 "dialect.unknown-section",
                 format!(
-                    "unknown section `{other}` in `dialect` (expected `unwrap`, `types`, `binops`, or `rules`)"
+                    "unknown section `{other}` in `dialect` (expected `unwrap`, `types`, `binops`, `rules`, or `domain`)"
                 ),
             )),
         }
     }
 
-    if fn_rule.is_none() {
-        diags.push(schema_diag(
-            "dialect.missing-fn",
-            "missing required `fn(...)` mapping in `rules`",
-        ));
-    }
-    if block_rule.is_none() {
-        diags.push(schema_diag(
-            "dialect.missing-block",
-            "missing required `block(...)` mapping in `rules`",
-        ));
-    }
-    if return_rule.is_none() {
-        diags.push(schema_diag(
-            "dialect.missing-return",
-            "missing required `return(...)` mapping in `rules`",
-        ));
+    let is_domain_only = domain.is_some() && fn_rule.is_none();
+    if !is_domain_only {
+        if fn_rule.is_none() {
+            diags.push(schema_diag(
+                "dialect.missing-fn",
+                "missing required `fn(...)` mapping in `rules`",
+            ));
+        }
+        if block_rule.is_none() {
+            diags.push(schema_diag(
+                "dialect.missing-block",
+                "missing required `block(...)` mapping in `rules`",
+            ));
+        }
+        if return_rule.is_none() {
+            diags.push(schema_diag(
+                "dialect.missing-return",
+                "missing required `return(...)` mapping in `rules`",
+            ));
+        }
     }
 
     if !diags.is_empty() {
         return Err(DialectError::Schema(diags));
     }
 
-    let block_rule = block_rule.expect("checked above");
-    let fn_rule = fn_rule.expect("checked above");
-    let return_rule = return_rule.expect("checked above");
-
     let mut top_skip_tokens = collect_direct_rule_tokens(grammar, grammar.start);
-    let mut block_skip_tokens = collect_direct_rule_tokens(grammar, block_rule - RULE_KIND_BASE);
+    let mut block_skip_tokens = if let Some(br) = block_rule {
+        collect_direct_rule_tokens(grammar, br - RULE_KIND_BASE)
+    } else {
+        HashSet::new()
+    };
     if let Some(ind) = &grammar.indent {
         for tid in [ind.newline, ind.indent, ind.dedent] {
             let k = grammar.token_kind(tid);
@@ -623,6 +902,7 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         grammar_id: grammar.grammar_id().to_string(),
         profile,
         profile_kind,
+        overlay,
         entry,
         default_type,
         implicit_var_on_assign,
@@ -630,6 +910,8 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         type_aliases,
         binops,
         record_rule,
+        enum_rule,
+        const_rule,
         fn_rule,
         param_list_rule,
         block_rule,
@@ -637,13 +919,18 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         top_skip_tokens,
         let_rule,
         assign_rule,
+        index_assign_rule,
         if_rule,
         while_rule,
         for_in_rule,
+        is_match_rule,
+        try_rule,
+        closure_rule,
         return_rule,
         expr_stmt_rule,
         noop_rules,
         int_lit_tokens,
+        float_lit_tokens,
         str_lit_tokens,
         bool_true_tokens,
         bool_false_tokens,
@@ -651,6 +938,7 @@ pub fn compile_dialect(source: &str, grammar: &GrammarProgram) -> Result<Dialect
         unary_rules,
         call_or_var_rules,
         group,
+        domain,
         rule_clause_count,
     })
 }
@@ -735,6 +1023,13 @@ fn parse_types_section(
                             profile_kind.as_str()
                         ),
                     ));
+                } else if dt.is_auto_only() && !profile_kind.allows_auto() {
+                    diags.push(schema_diag(
+                        "dialect.type-outside-profile",
+                        format!(
+                            "type target `{to_raw}` in `types.map` requires `profile: \"auto\"`"
+                        ),
+                    ));
                 } else {
                     out.insert(from, dt);
                 }
@@ -752,6 +1047,7 @@ fn parse_types_section(
 fn parse_binops_section(
     section: &AtomNode,
     grammar: &GrammarProgram,
+    profile_kind: DialectProfile,
     out: &mut BTreeMap<u32, DialectBinOp>,
     diags: &mut Vec<DialectDiagnostic>,
 ) {
@@ -788,6 +1084,11 @@ fn parse_binops_section(
                 "dialect.binops-unknown-op",
                 format!("unknown operator target `{to_raw}` for token `{tok_name}`"),
             ));
+        } else if op.is_some_and(|o| o.is_auto_only()) && !profile_kind.allows_auto() {
+            diags.push(schema_diag(
+                "dialect.op-outside-profile",
+                format!("operator `{to_raw}` requires `profile: \"auto\"`"),
+            ));
         }
         if let (Some(tk), Some(op)) = (tok_kind, op) {
             if out.insert(tk, op).is_some() {
@@ -800,24 +1101,200 @@ fn parse_binops_section(
     }
 }
 
+fn parse_domain_section(
+    section: &AtomNode,
+    grammar: &GrammarProgram,
+    diags: &mut Vec<DialectDiagnostic>,
+) -> Option<DomainMapping> {
+    let id = prop_str(section, "id").unwrap_or_default();
+    if id.trim().is_empty() {
+        diags.push(schema_diag(
+            "dialect.domain-missing-id",
+            "`domain` section requires non-empty `id: \"...\"`",
+        ));
+    }
+    let hidden_prefix =
+        prop_str(section, "hidden-prefix").unwrap_or_else(|| "__dom_".to_string());
+    let mut rows = Vec::new();
+    let mut desugars = Vec::new();
+
+    for (_k, kid) in section.kids_iter() {
+        let Kid::Node(child_box) = kid else {
+            continue;
+        };
+        let child = child_box.as_ref();
+        match child.name.as_str() {
+            "structure" => {
+                for (_k2, k2) in child.kids_iter() {
+                    let Kid::Node(rn_box) = k2 else {
+                        continue;
+                    };
+                    let rn = rn_box.as_ref();
+                    if rn.name.as_str() != "row" {
+                        diags.push(schema_diag(
+                            "dialect.domain-unknown-structure-entry",
+                            format!("unknown entry `{}` in `domain.structure` (expected `row`)", rn.name),
+                        ));
+                        continue;
+                    }
+                    let rk = req_rule(rn, "rule", "domain.structure.row", grammar, diags);
+                    let role = prop_str(rn, "role").unwrap_or_default();
+                    if role.trim().is_empty() {
+                        diags.push(schema_diag(
+                            "dialect.domain-missing-role",
+                            "`domain.structure.row` requires non-empty `role`",
+                        ));
+                    }
+                    let name_field = opt_field(rn, "name", "domain.structure.row", grammar, diags);
+                    let spelling_field =
+                        opt_field(rn, "spelling", "domain.structure.row", grammar, diags);
+                    let aux_field = opt_field(rn, "aux", "domain.structure.row", grammar, diags);
+                    let type_rule =
+                        opt_rule(rn, "type-rule", "domain.structure.row", grammar, diags);
+                    let type_field =
+                        opt_field(rn, "type-field", "domain.structure.row", grammar, diags);
+                    let value_field = opt_field(rn, "value", "domain.structure.row", grammar, diags);
+                    let params_field =
+                        opt_field(rn, "params", "domain.structure.row", grammar, diags);
+                    let ret_type_rule =
+                        opt_rule(rn, "ret-rule", "domain.structure.row", grammar, diags);
+                    let ret_type_field =
+                        opt_field(rn, "ret-field", "domain.structure.row", grammar, diags);
+                    let body_field = opt_field(rn, "body", "domain.structure.row", grammar, diags);
+                    if let Some(rule_kind) = rk {
+                        rows.push(DomainRowSpec {
+                            rule_kind,
+                            role,
+                            name_field,
+                            spelling_field,
+                            aux_field,
+                            type_rule,
+                            type_field,
+                            value_field,
+                            params_field,
+                            ret_type_rule,
+                            ret_type_field,
+                            body_field,
+                        });
+                    }
+                }
+            }
+            "desugar" => {
+                let mode = prop_str(child, "mode").unwrap_or_default();
+                let rk = req_rule(child, "rule", "domain.desugar", grammar, diags);
+                match mode.as_str() {
+                    "template" => {
+                        let mut ops = Vec::new();
+                        for (_k2, k2) in child.kids_iter() {
+                            let Kid::Node(op_box) = k2 else {
+                                continue;
+                            };
+                            let op = op_box.as_ref();
+                            match op.name.as_str() {
+                                "state-record" => {
+                                    let from_role = prop_str(op, "from-role")
+                                        .unwrap_or_else(|| "field".to_string());
+                                    let suffix = prop_str(op, "suffix")
+                                        .unwrap_or_else(|| "State".to_string());
+                                    ops.push(DomainTemplateOp::StateRecord { from_role, suffix });
+                                }
+                                "handler-fn" => {
+                                    let from_role = prop_str(op, "from-role")
+                                        .unwrap_or_else(|| "handler".to_string());
+                                    let prefix = prop_str(op, "prefix")
+                                        .unwrap_or_else(|| "on_".to_string());
+                                    ops.push(DomainTemplateOp::HandlerFn { from_role, prefix });
+                                }
+                                "eval-fn" => {
+                                    let from_role = prop_str(op, "from-role")
+                                        .unwrap_or_else(|| "widget".to_string());
+                                    let prefix = prop_str(op, "prefix")
+                                        .unwrap_or_else(|| format!("{hidden_prefix}eval_"));
+                                    ops.push(DomainTemplateOp::EvalFn { from_role, prefix });
+                                }
+                                other => diags.push(schema_diag(
+                                    "dialect.domain-unknown-template-op",
+                                    format!("unknown template op `{other}` in `domain.desugar`"),
+                                )),
+                            }
+                        }
+                        if let Some(rule_kind) = rk {
+                            desugars.push(DomainDesugarSpec::Template { rule_kind, ops });
+                        }
+                    }
+                    "cte-abc" => {
+                        let plugin = prop_str(child, "plugin").unwrap_or_default();
+                        if plugin.trim().is_empty() {
+                            diags.push(schema_diag(
+                                "dialect.domain-missing-plugin",
+                                "`domain.desugar(mode: \"cte-abc\")` requires `plugin: \"<file.abc>\"`",
+                            ));
+                        }
+                        let entry = prop_str(child, "entry")
+                            .unwrap_or_else(|| "lower_dialect".to_string());
+                        let max_steps = prop_int(child, "max-steps")
+                            .filter(|&v| v > 0)
+                            .unwrap_or(100_000) as u64;
+                        if let Some(rule_kind) = rk {
+                            desugars.push(DomainDesugarSpec::CteAbc {
+                                rule_kind,
+                                plugin,
+                                entry,
+                                max_steps,
+                            });
+                        }
+                    }
+                    other => diags.push(schema_diag(
+                        "dialect.domain-unknown-mode",
+                        format!(
+                            "unknown `domain.desugar` mode `{other}` (expected `template` or `cte-abc`)"
+                        ),
+                    )),
+                }
+            }
+            other => diags.push(schema_diag(
+                "dialect.domain-unknown-section",
+                format!(
+                    "unknown section `{other}` in `domain` (expected `structure` or `desugar`)"
+                ),
+            )),
+        }
+    }
+
+    Some(DomainMapping {
+        id,
+        hidden_prefix,
+        rows,
+        desugars,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn parse_rules_section(
     section: &AtomNode,
     grammar: &GrammarProgram,
     profile_kind: DialectProfile,
+    version: u32,
     record_rule: &mut Option<RecordMapping>,
+    enum_rule: &mut Option<EnumMapping>,
+    const_rule: &mut Option<ConstMapping>,
     fn_rule: &mut Option<FnMapping>,
     param_list_rule: &mut Option<ParamListMapping>,
     block_rule: &mut Option<u32>,
     let_rule: &mut Option<LetMapping>,
     assign_rule: &mut Option<AssignMapping>,
+    index_assign_rule: &mut Option<IndexAssignMapping>,
     if_rule: &mut Option<IfMapping>,
     while_rule: &mut Option<WhileMapping>,
     for_in_rule: &mut Option<ForInMapping>,
+    is_match_rule: &mut Option<IsMatchMapping>,
+    try_rule: &mut Option<TryMapping>,
+    closure_rule: &mut Option<ClosureMapping>,
     return_rule: &mut Option<ReturnMapping>,
     expr_stmt_rule: &mut Option<u32>,
     noop_rules: &mut HashSet<u32>,
     int_lit_tokens: &mut HashSet<u32>,
+    float_lit_tokens: &mut HashSet<u32>,
     str_lit_tokens: &mut HashSet<u32>,
     bool_true_tokens: &mut HashSet<u32>,
     bool_false_tokens: &mut HashSet<u32>,
@@ -1195,6 +1672,25 @@ fn parse_rules_section(
                     opt_rule(node, "member-rule", "rules.call-or-var", grammar, diags);
                 let member_token =
                     opt_token(node, "member-token", "rules.call-or-var", grammar, diags);
+                let index_rule = opt_rule(node, "index-rule", "rules.call-or-var", grammar, diags);
+                let index_field =
+                    opt_field(node, "index-field", "rules.call-or-var", grammar, diags);
+                let propagate_rule =
+                    opt_rule(node, "propagate-rule", "rules.call-or-var", grammar, diags);
+                let propagate_fallback_field = opt_field(
+                    node,
+                    "propagate-fallback-field",
+                    "rules.call-or-var",
+                    grammar,
+                    diags,
+                );
+                if (index_rule.is_some() || propagate_rule.is_some()) && !profile_kind.allows_auto()
+                {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        "`index-rule` / `propagate-rule` in `call-or-var` require `profile: \"auto\"`",
+                    ));
+                }
                 if member_rule.is_some() != member_token.is_some() {
                     diags.push(schema_diag(
                         "dialect.call-or-var-member-pair",
@@ -1229,6 +1725,10 @@ fn parse_rules_section(
                                 arg_sep_rule: arg_sep_r,
                                 member_rule,
                                 member_token,
+                                index_rule,
+                                index_field,
+                                propagate_rule,
+                                propagate_fallback_field,
                                 arg_punct_tokens,
                             },
                         )
@@ -1334,6 +1834,177 @@ fn parse_rules_section(
                     *group = Some(GroupMapping {
                         open_token,
                         close_token,
+                    });
+                }
+            }
+            "float-lit" => {
+                if version < 2 || !profile_kind.allows_auto() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        "`float-lit(...)` requires `version: 2` and `profile: \"auto\"`",
+                    ));
+                    continue;
+                }
+                if let Some(tk) = req_token(node, "token", "rules.float-lit", grammar, diags) {
+                    float_lit_tokens.insert(tk);
+                }
+            }
+            "enum" => {
+                if version < 2 || !profile_kind.allows_auto() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        "`enum(...)` requires `version: 2` and `profile: \"auto\"`",
+                    ));
+                    continue;
+                }
+                let rk = req_rule(node, "rule", "rules.enum", grammar, diags);
+                let nf = req_field(node, "name", "rules.enum", grammar, diags);
+                let ar = req_rule(node, "arm-rule", "rules.enum", grammar, diags);
+                let anf = req_field(node, "arm-name", "rules.enum", grammar, diags);
+                let apr = opt_rule(node, "arm-payload-rule", "rules.enum", grammar, diags);
+                let apf = opt_field(node, "arm-payload-field", "rules.enum", grammar, diags);
+                if let (Some(rule_kind), Some(name_field), Some(arm_rule), Some(arm_name_field)) =
+                    (rk, nf, ar, anf)
+                {
+                    *enum_rule = Some(EnumMapping {
+                        rule_kind,
+                        name_field,
+                        arm_rule,
+                        arm_name_field,
+                        arm_payload_rule: apr,
+                        arm_payload_field: apf,
+                    });
+                }
+            }
+            "const-decl" => {
+                if version < 2 || !profile_kind.allows_auto() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        "`const-decl(...)` requires `version: 2` and `profile: \"auto\"`",
+                    ));
+                    continue;
+                }
+                let rk = req_rule(node, "rule", "rules.const-decl", grammar, diags);
+                let nf = req_field(node, "name", "rules.const-decl", grammar, diags);
+                let vf = req_field(node, "value", "rules.const-decl", grammar, diags);
+                let tr = opt_rule(node, "type-rule", "rules.const-decl", grammar, diags);
+                let tf = opt_field(node, "type-field", "rules.const-decl", grammar, diags);
+                if let (Some(rule_kind), Some(name_field), Some(value_field)) = (rk, nf, vf) {
+                    *const_rule = Some(ConstMapping {
+                        rule_kind,
+                        name_field,
+                        value_field,
+                        type_rule: tr,
+                        type_field: tf,
+                    });
+                }
+            }
+            "is-match" => {
+                if version < 2 || !profile_kind.allows_auto() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        "`is-match(...)` requires `version: 2` and `profile: \"auto\"`",
+                    ));
+                    continue;
+                }
+                let rk = req_rule(node, "rule", "rules.is-match", grammar, diags);
+                let sf = req_field(node, "scrutinee", "rules.is-match", grammar, diags);
+                let ar = req_rule(node, "arm-rule", "rules.is-match", grammar, diags);
+                let apf = req_field(node, "arm-pat", "rules.is-match", grammar, diags);
+                let aqf = opt_field(node, "arm-qual", "rules.is-match", grammar, diags);
+                let abf = opt_field(node, "arm-bind", "rules.is-match", grammar, diags);
+                let abody = req_field(node, "arm-body", "rules.is-match", grammar, diags);
+                let et = opt_token(node, "else-token", "rules.is-match", grammar, diags);
+                if let (
+                    Some(rule_kind),
+                    Some(scrutinee_field),
+                    Some(arm_rule),
+                    Some(arm_pat_field),
+                    Some(arm_body_field),
+                ) = (rk, sf, ar, apf, abody)
+                {
+                    *is_match_rule = Some(IsMatchMapping {
+                        rule_kind,
+                        scrutinee_field,
+                        arm_rule,
+                        arm_pat_field,
+                        arm_qual_field: aqf,
+                        arm_bind_field: abf,
+                        arm_body_field,
+                        else_token: et,
+                    });
+                }
+            }
+            "closure" => {
+                if version < 2 || !profile_kind.allows_auto() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        "`closure(...)` requires `version: 2` and `profile: \"auto\"`",
+                    ));
+                    continue;
+                }
+                let rk = req_rule(node, "rule", "rules.closure", grammar, diags);
+                let pf = req_field(node, "params", "rules.closure", grammar, diags);
+                let rtr = opt_rule(node, "ret-type-rule", "rules.closure", grammar, diags);
+                let rtf = opt_field(node, "ret-type-field", "rules.closure", grammar, diags);
+                let bf = req_field(node, "body", "rules.closure", grammar, diags);
+                if let (Some(rule_kind), Some(params_field), Some(body_field)) = (rk, pf, bf) {
+                    *closure_rule = Some(ClosureMapping {
+                        rule_kind,
+                        params_field,
+                        ret_type_rule: rtr,
+                        ret_type_field: rtf,
+                        body_field,
+                    });
+                }
+            }
+            "index-assign" => {
+                if version < 2 || !profile_kind.allows_auto() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        "`index-assign(...)` requires `version: 2` and `profile: \"auto\"`",
+                    ));
+                    continue;
+                }
+                let rk = req_rule(node, "rule", "rules.index-assign", grammar, diags);
+                let bf = req_field(node, "base", "rules.index-assign", grammar, diags);
+                let ix = req_field(node, "index", "rules.index-assign", grammar, diags);
+                let vf = req_field(node, "value", "rules.index-assign", grammar, diags);
+                if let (Some(rule_kind), Some(base_field), Some(index_field), Some(value_field)) =
+                    (rk, bf, ix, vf)
+                {
+                    *index_assign_rule = Some(IndexAssignMapping {
+                        rule_kind,
+                        base_field,
+                        index_field,
+                        value_field,
+                    });
+                }
+            }
+            "try-stmt" => {
+                if version < 2 || !profile_kind.allows_auto() {
+                    diags.push(schema_diag(
+                        "dialect.clause-outside-profile",
+                        "`try-stmt(...)` requires `version: 2` and `profile: \"auto\"`",
+                    ));
+                    continue;
+                }
+                let rk = req_rule(node, "rule", "rules.try-stmt", grammar, diags);
+                let bf = req_field(node, "body", "rules.try-stmt", grammar, diags);
+                let cr = opt_rule(node, "catch-rule", "rules.try-stmt", grammar, diags);
+                let cvf = opt_field(node, "catch-var", "rules.try-stmt", grammar, diags);
+                let cbf = opt_field(node, "catch-body", "rules.try-stmt", grammar, diags);
+                let fr = opt_rule(node, "finally-rule", "rules.try-stmt", grammar, diags);
+                let fbf = opt_field(node, "finally-body", "rules.try-stmt", grammar, diags);
+                if let (Some(rule_kind), Some(body_field)) = (rk, bf) {
+                    *try_rule = Some(TryMapping {
+                        rule_kind,
+                        body_field,
+                        catch_rule: cr,
+                        catch_var_field: cvf,
+                        catch_body_field: cbf,
+                        finally_rule: fr,
+                        finally_body_field: fbf,
                     });
                 }
             }

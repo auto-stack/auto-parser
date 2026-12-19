@@ -1,9 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use ace_core::atom_text::Span;
 use ace_core::source::ast::{
-    Arg, AssignTarget, Block, Expr, ExprKind, FieldDecl, FnItem, Ident, Item, Param, ParamMode,
-    Program, Receiver, Stmt, TypeAnn, TypeItem, TypeRef, UnaryOp,
+    AggArmBody, AggMatchArm, Arg, AssignTarget, Block, CatchClause, ClosureBody, ConstItem,
+    EnumArm, EnumItem, Expr, ExprKind, FieldDecl, FnItem, Ident, IndexAssign, Item, MatchPattern,
+    Param, ParamMode, Program, Receiver, Stmt, TypeAnn, TypeItem, TypeRef, TypeWord, UnaryOp,
 };
 use ace_syntax_runtime::cst::{CstTree, FLAG_ERROR, FLAG_MISSING, FLAG_TRIVIA, NO_FIELD};
 use ace_syntax_runtime::position::LineIndex;
@@ -13,8 +14,15 @@ use ace_syntax_runtime::program::{
 };
 use auto_parser_core::ParserSession;
 
+use crate::domain::{
+    DialectDomainRow, DomainDesugarTask, DomainTemplateEvalPayload, DomainTemplateFieldPayload,
+    DomainTemplateHandlerPayload,
+};
 use crate::error::{DialectDiagnostic, DialectError, Result};
-use crate::schema::{DialectBinOp, DialectProgram, ParamItemSpec};
+use crate::schema::{
+    ConstMapping, DialectBinOp, DialectProgram, DomainDesugarSpec, DomainRowSpec, EnumMapping,
+    IndexAssignMapping, IsMatchMapping, ParamItemSpec, TryMapping,
+};
 
 /// Project a parsed CST inside `session` into an `ace_core::source::ast::Program`
 /// strictly governed by `dialect`, preserving exact UTF-8 byte spans into `source`.
@@ -23,6 +31,16 @@ pub fn project_cst_to_ast(
     source: &str,
     dialect: &DialectProgram,
 ) -> Result<Program> {
+    Ok(project_cst_with_domain(session, source, dialect)?.0)
+}
+
+/// Project a parsed CST into an AST plus optional `DialectDomainRow` side-table and
+/// pending Level 1 / Level 2 desugaring tasks.
+pub fn project_cst_with_domain(
+    session: &ParserSession,
+    source: &str,
+    dialect: &DialectProgram,
+) -> Result<(Program, Vec<DialectDomainRow>, Vec<DomainDesugarTask>)> {
     let grammar = session.program();
     let tree = &session.output().tree;
     let snap = session.snapshot();
@@ -92,9 +110,21 @@ pub fn project_cst_to_ast(
             }
         }
     }
+    if let Some(em) = &dialect.enum_rule {
+        for &raw_child in &top_nodes {
+            let child = ctx.unwrap_transparent(raw_child);
+            if tree.kind(child) == em.rule_kind {
+                if let Ok(name) = ctx.find_ident_in_field(child, em.name_field, "enum.name") {
+                    declared_records.insert(name.name);
+                }
+            }
+        }
+    }
     ctx.declared_records = declared_records;
 
     let mut items = Vec::new();
+    let mut domain_rows = Vec::new();
+    let mut domain_tasks = Vec::new();
     let mut diags = Vec::new();
 
     for raw_child in top_nodes {
@@ -103,7 +133,11 @@ pub fn project_cst_to_ast(
         if ctx.is_token(kind) && dialect.top_skip_tokens.contains(&kind) {
             continue;
         }
-        if kind == dialect.fn_rule.rule_kind {
+        if dialect
+            .fn_rule
+            .as_ref()
+            .is_some_and(|fm| fm.rule_kind == kind)
+        {
             match ctx.project_fn(child) {
                 Ok(f) => items.push(Item::Fn(f)),
                 Err(d) => diags.push(d),
@@ -116,6 +150,47 @@ pub fn project_cst_to_ast(
             match ctx.project_record(child, dialect.record_rule.as_ref().unwrap()) {
                 Ok(ty_item) => items.push(Item::Type(ty_item)),
                 Err(d) => diags.push(d),
+            }
+        } else if dialect
+            .enum_rule
+            .as_ref()
+            .is_some_and(|em| em.rule_kind == kind)
+        {
+            match ctx.project_enum(child, dialect.enum_rule.as_ref().unwrap()) {
+                Ok(en_item) => items.push(Item::Enum(en_item)),
+                Err(d) => diags.push(d),
+            }
+        } else if dialect
+            .const_rule
+            .as_ref()
+            .is_some_and(|cm| cm.rule_kind == kind)
+        {
+            match ctx.project_const(child, dialect.const_rule.as_ref().unwrap()) {
+                Ok(c_item) => items.push(Item::Const(c_item)),
+                Err(d) => diags.push(d),
+            }
+        } else if let Some(dom) = &dialect.domain {
+            if let Some(row_spec) = dom.rows.iter().find(|r| r.rule_kind == kind) {
+                let row_index = domain_rows.len();
+                match ctx.extract_domain_row(child, row_spec, &dom.rows, &dom.desugars, row_index) {
+                    Ok((row, maybe_task)) => {
+                        domain_rows.push(row);
+                        if let Some(task) = maybe_task {
+                            domain_tasks.push(task);
+                        }
+                    }
+                    Err(d) => diags.push(d),
+                }
+            } else {
+                diags.push(ctx.diag_node(
+                    "dialect.unsupported-top-level",
+                    child,
+                    format!(
+                        "top-level construct `{}` is not mapped in `{}` profile",
+                        ctx.kind_name(kind),
+                        dialect.profile_kind.as_str()
+                    ),
+                ));
             }
         } else {
             diags.push(ctx.diag_node(
@@ -134,7 +209,7 @@ pub fn project_cst_to_ast(
         return Err(DialectError::Project(diags));
     }
 
-    Ok(Program { items })
+    Ok((Program { items }, domain_rows, domain_tasks))
 }
 
 struct Projector<'a> {
@@ -372,6 +447,19 @@ impl<'a> Projector<'a> {
         };
         for child in self.non_trivia_children(parent) {
             if self.tree.kind(child) == tr {
+                if self.dialect.profile_kind.allows_auto() {
+                    if let Some(tn) = self.field_child(child, tf) {
+                        let span = self.node_span(tn);
+                        let raw = self.node_text(tn).trim();
+                        return self.parse_auto_type_text(raw, span, tn).map(Some);
+                    }
+                    // Fall back to full type-rule text if field wasn't attached directly on child.
+                    let span = self.node_span(child);
+                    let raw = self.node_text(child).trim();
+                    if !raw.is_empty() {
+                        return self.parse_auto_type_text(raw, span, child).map(Some);
+                    }
+                }
                 let tid = self.find_ident_in_field(child, tf, "type")?;
                 return self.map_type_ident(&tid).map(Some);
             }
@@ -379,8 +467,179 @@ impl<'a> Projector<'a> {
         Ok(None)
     }
 
+    fn parse_auto_type_text(
+        &self,
+        raw: &str,
+        span: Span,
+        nid: u32,
+    ) -> std::result::Result<TypeAnn, DialectDiagnostic> {
+        let s = raw.trim();
+        if s.is_empty() {
+            return Err(self.diag_node("dialect.empty-type", nid, "empty type annotation"));
+        }
+        if let Some(rest) = s.strip_prefix('?') {
+            let inner = self.parse_auto_type_text(rest, span, nid)?;
+            return Ok(TypeAnn {
+                kind: TypeRef::Optional(Box::new(inner)),
+                span,
+            });
+        }
+        if let Some(rest) = s.strip_prefix('!') {
+            let inner = self.parse_auto_type_text(rest, span, nid)?;
+            return Ok(TypeAnn {
+                kind: TypeRef::ResultBang(Box::new(inner)),
+                span,
+            });
+        }
+        if let Some(after_open) = s.strip_prefix('[') {
+            if let Some((len_part, elem_part)) = after_open.split_once(']') {
+                let len_s = len_part.trim();
+                let elem = self.parse_auto_type_text(elem_part, span, nid)?;
+                if len_s.is_empty() {
+                    return Ok(TypeAnn {
+                        kind: TypeRef::Generic {
+                            name: Ident {
+                                name: "List".to_string(),
+                                span,
+                            },
+                            args: vec![elem],
+                        },
+                        span,
+                    });
+                }
+                let len = len_s.parse::<u32>().map_err(|_| {
+                    self.diag_node(
+                        "dialect.invalid-array-len",
+                        nid,
+                        format!("invalid fixed array length `{len_s}`"),
+                    )
+                })?;
+                return Ok(TypeAnn {
+                    kind: TypeRef::FixedArr {
+                        len,
+                        elem: Box::new(elem),
+                    },
+                    span,
+                });
+            }
+        }
+        if let Some(rest) = s.strip_prefix("fn(") {
+            if let Some((params_s, ret_s)) = rest.split_once(')') {
+                let ret_clean = ret_s.trim().strip_prefix("->").map(str::trim).unwrap_or("void");
+                let mut params = Vec::new();
+                if !params_s.trim().is_empty() {
+                    for p in split_top_level_commas(params_s) {
+                        params.push(self.parse_auto_type_text(p, span, nid)?);
+                    }
+                }
+                let result = self.parse_auto_type_text(ret_clean, span, nid)?;
+                return Ok(TypeAnn {
+                    kind: TypeRef::Function {
+                        params,
+                        result: Box::new(result),
+                    },
+                    span,
+                });
+            }
+        }
+        if let Some(lt) = s.find('<') {
+            if s.ends_with('>') {
+                let gname = s[..lt].trim();
+                let inner = &s[lt + 1..s.len() - 1];
+                let mut args = Vec::new();
+                for part in split_top_level_commas(inner) {
+                    args.push(self.parse_auto_type_text(part, span, nid)?);
+                }
+                return Ok(TypeAnn {
+                    kind: TypeRef::Generic {
+                        name: Ident {
+                            name: gname.to_string(),
+                            span,
+                        },
+                        args,
+                    },
+                    span,
+                });
+            }
+        }
+        let ident = Ident {
+            name: s.to_string(),
+            span,
+        };
+        if let Some(dt) = self.dialect.type_aliases.get(&ident.name) {
+            return Ok(TypeAnn {
+                kind: TypeRef::Builtin(dt.to_type_word()),
+                span,
+            });
+        }
+        Ok(TypeAnn {
+            kind: TypeRef::Record(ident),
+            span,
+        })
+    }
+
+    fn project_enum(
+        &self,
+        nid: u32,
+        em: &EnumMapping,
+    ) -> std::result::Result<EnumItem, DialectDiagnostic> {
+        let name = self.find_ident_in_field(nid, em.name_field, "enum.name")?;
+        let mut arms = Vec::new();
+        for raw in self.non_trivia_children(nid) {
+            let child = self.unwrap_transparent(raw);
+            if self.tree.kind(child) != em.arm_rule {
+                continue;
+            }
+            let arm_name = self.find_ident_in_field(child, em.arm_name_field, "enum.arm-name")?;
+            let payload =
+                self.extract_type_ann_child(child, em.arm_payload_rule, em.arm_payload_field)?;
+            arms.push(EnumArm {
+                name: arm_name,
+                payload,
+                fields: Vec::new(),
+                disc: None,
+                span: self.node_span(child),
+            });
+        }
+        Ok(EnumItem {
+            name,
+            type_params: Vec::new(),
+            instance: None,
+            spec_witnesses: false,
+            arms,
+            methods: Vec::new(),
+            span: self.node_span(nid),
+        })
+    }
+
+    fn project_const(
+        &self,
+        nid: u32,
+        cm: &ConstMapping,
+    ) -> std::result::Result<ConstItem, DialectDiagnostic> {
+        let name = self.find_ident_in_field(nid, cm.name_field, "const.name")?;
+        let ty = self
+            .extract_type_ann_child(nid, cm.type_rule, cm.type_field)?
+            .unwrap_or(TypeAnn {
+                kind: TypeRef::Builtin(self.dialect.default_type.to_type_word()),
+                span: name.span,
+            });
+        let val_nid = self.field_child(nid, cm.value_field).ok_or_else(|| {
+            self.diag_node("dialect.missing-const-value", nid, "`const` missing value")
+        })?;
+        let value = self.project_expr(val_nid)?;
+        Ok(ConstItem {
+            name,
+            ty,
+            value,
+            span: self.node_span(nid),
+        })
+    }
+
     fn project_fn(&self, nid: u32) -> std::result::Result<FnItem, DialectDiagnostic> {
-        let fn_map = &self.dialect.fn_rule;
+        let fn_map = self.dialect.fn_rule.as_ref().ok_or_else(|| {
+            self.diag_node("dialect.missing-fn", nid, "dialect has no `fn` rule mapping")
+        })?;
         let name = self.find_ident_in_field(nid, fn_map.name_field, "fn.name")?;
         let params = match self.field_child(nid, fn_map.params_field) {
             Some(pnode) => self.project_params(pnode)?,
@@ -401,13 +660,16 @@ impl<'a> Projector<'a> {
             self.diag_node("dialect.missing-fn-body", nid, "function is missing `body`")
         })?;
         let body_node = self.unwrap_transparent(body_node);
-        if self.tree.kind(body_node) != self.dialect.block_rule {
+        let expected_block = self.dialect.block_rule.ok_or_else(|| {
+            self.diag_node("dialect.missing-block", body_node, "dialect has no `block` rule mapping")
+        })?;
+        if self.tree.kind(body_node) != expected_block {
             return Err(self.diag_node(
                 "dialect.invalid-fn-body",
                 body_node,
                 format!(
                     "expected block rule `{}`, found `{}`",
-                    self.kind_name(self.dialect.block_rule),
+                    self.kind_name(expected_block),
                     self.kind_name(self.tree.kind(body_node))
                 ),
             ));
@@ -510,13 +772,16 @@ impl<'a> Projector<'a> {
         scopes: &mut Vec<HashSet<String>>,
     ) -> std::result::Result<Block, DialectDiagnostic> {
         let block_nid = self.unwrap_transparent(block_nid);
-        if self.tree.kind(block_nid) != self.dialect.block_rule {
+        let expected_block = self.dialect.block_rule.ok_or_else(|| {
+            self.diag_node("dialect.missing-block", block_nid, "dialect has no `block` rule mapping")
+        })?;
+        if self.tree.kind(block_nid) != expected_block {
             return Err(self.diag_node(
                 "dialect.expected-block",
                 block_nid,
                 format!(
                     "expected block `{}` but found `{}`",
-                    self.kind_name(self.dialect.block_rule),
+                    self.kind_name(expected_block),
                     self.kind_name(self.tree.kind(block_nid))
                 ),
             ));
@@ -744,8 +1009,36 @@ impl<'a> Projector<'a> {
             }
         }
 
-        if kind == self.dialect.return_rule.rule_kind {
-            let rm = &self.dialect.return_rule;
+        if let Some(iam) = &self.dialect.index_assign_rule {
+            if kind == iam.rule_kind {
+                return self.project_index_assign(nid, iam, span);
+            }
+        }
+
+        if let Some(mm) = &self.dialect.is_match_rule {
+            if kind == mm.rule_kind {
+                let (scrutinee, arms) = self.project_is_match(nid, mm, scopes)?;
+                return Ok(Stmt::AggIsMatch {
+                    scrutinee,
+                    arms,
+                    span,
+                });
+            }
+        }
+
+        if let Some(tm) = &self.dialect.try_rule {
+            if kind == tm.rule_kind {
+                return self.project_try_stmt(nid, tm, scopes, span);
+            }
+        }
+
+        if self
+            .dialect
+            .return_rule
+            .as_ref()
+            .is_some_and(|rm| rm.rule_kind == kind)
+        {
+            let rm = self.dialect.return_rule.as_ref().unwrap();
             let val_nid = match rm.value_field {
                 Some(vf) => self.field_child(nid, vf),
                 None => self
@@ -962,6 +1255,56 @@ impl<'a> Projector<'a> {
             }
         }
 
+        // 4b. Closure expression (`(x int) => expr` or `(x int) => { ... }`).
+        if let Some(clm) = &self.dialect.closure_rule {
+            if kind == clm.rule_kind {
+                let params = match self.field_child(nid, clm.params_field) {
+                    Some(pn) => self.project_params(pn)?,
+                    None => Vec::new(),
+                };
+                let result = self.extract_type_ann_child(
+                    nid,
+                    clm.ret_type_rule,
+                    clm.ret_type_field,
+                )?;
+                let body_nid = self.field_child(nid, clm.body_field).ok_or_else(|| {
+                    self.diag_node("dialect.missing-closure-body", nid, "closure missing body")
+                })?;
+                let body_un = self.unwrap_transparent(body_nid);
+                let body = if Some(self.tree.kind(body_un)) == self.dialect.block_rule {
+                    let mut scopes =
+                        vec![params.iter().map(|p| p.name.name.clone()).collect()];
+                    ClosureBody::Block(self.project_block(body_un, &mut scopes)?)
+                } else {
+                    ClosureBody::Expr(self.project_expr(body_un)?)
+                };
+                return Ok(Expr {
+                    kind: ExprKind::Closure {
+                        move_capture: false,
+                        params,
+                        result,
+                        body: Box::new(body),
+                    },
+                    span,
+                });
+            }
+        }
+
+        // 4c. `is` match expression.
+        if let Some(mm) = &self.dialect.is_match_rule {
+            if kind == mm.rule_kind {
+                let mut scopes = Vec::new();
+                let (scrutinee, arms) = self.project_is_match(nid, mm, &mut scopes)?;
+                return Ok(Expr {
+                    kind: ExprKind::IsExpr {
+                        scrutinee: Box::new(scrutinee),
+                        arms,
+                    },
+                    span,
+                });
+            }
+        }
+
         // 5. Call, field access, method call, or variable reference.
         if let Some(cvm) = self.dialect.call_or_var_rules.get(&kind) {
             let ident_nid = kids
@@ -988,9 +1331,24 @@ impl<'a> Projector<'a> {
             return self.project_postfix_chain(head, &rest, cvm, span);
         }
 
-        // 6. Literals (`number`, `string`, `True`/`true`, `False`/`false`).
+        // 6. Literals (`number`, `float`, `string`, `True`/`true`, `False`/`false`).
+        if self.dialect.float_lit_tokens.contains(&kind) {
+            let raw = self.node_text(nid).trim();
+            let looks_float = raw.contains('.')
+                || raw.ends_with("f32")
+                || raw.ends_with("f64")
+                || !self.dialect.int_lit_tokens.contains(&kind);
+            if looks_float {
+                return self.parse_float_lit(raw, nid, span);
+            }
+        }
         if self.dialect.int_lit_tokens.contains(&kind) {
             let raw = self.node_text(nid).trim();
+            if self.dialect.profile_kind.allows_auto() {
+                if let Some(typed) = self.try_parse_typed_int_lit(raw, nid, span)? {
+                    return Ok(typed);
+                }
+            }
             let val = raw.parse::<i32>().map_err(|_| {
                 self.diag_node(
                     "dialect.invalid-int-literal",
@@ -1091,13 +1449,83 @@ impl<'a> Projector<'a> {
                 continue;
             }
 
+            if Some(cur_kind) == cvm.index_rule {
+                let idx_nid = cvm
+                    .index_field
+                    .and_then(|f| self.field_child(cur, f))
+                    .or_else(|| {
+                        self.non_trivia_children(cur)
+                            .into_iter()
+                            .find(|&c| !self.is_token(self.tree.kind(c)))
+                    })
+                    .ok_or_else(|| {
+                        self.diag_node(
+                            "dialect.missing-index-expr",
+                            cur,
+                            "index suffix missing index expression",
+                        )
+                    })?;
+                let index = self.project_expr(idx_nid)?;
+                let ix_span = expr.span.join(self.node_span(cur));
+                expr = Expr {
+                    kind: ExprKind::Index {
+                        base: Box::new(expr),
+                        index: Box::new(index),
+                    },
+                    span: ix_span,
+                };
+                i += 1;
+                continue;
+            }
+
+            if Some(cur_kind) == cvm.propagate_rule {
+                let prop_span = expr.span.join(self.node_span(cur));
+                if let Some(fb_nid) = cvm.propagate_fallback_field.and_then(|f| {
+                    self.field_child(cur, f).or_else(|| {
+                        self.non_trivia_children(cur)
+                            .into_iter()
+                            .find_map(|sub| self.field_child(self.unwrap_transparent(sub), f))
+                    })
+                }) {
+                    let fallback = self.project_expr(fb_nid)?;
+                    expr = Expr {
+                        kind: ExprKind::UnwrapOr {
+                            inner: Box::new(expr),
+                            fallback: Box::new(fallback),
+                        },
+                        span: prop_span,
+                    };
+                } else {
+                    expr = Expr {
+                        kind: ExprKind::Propagate {
+                            inner: Box::new(expr),
+                        },
+                        span: prop_span,
+                    };
+                }
+                i += 1;
+                continue;
+            }
+
             if cur_kind == cvm.call_rule {
+                let args = self.project_call_args(cur, cvm)?;
                 if let ExprKind::Var(ref callee) = expr.kind {
-                    let args = self.project_call_args(cur, cvm)?;
                     let call_span = callee.span.join(self.node_span(cur));
                     expr = Expr {
                         kind: ExprKind::Call {
                             callee: callee.clone(),
+                            args,
+                        },
+                        span: call_span,
+                    };
+                    i += 1;
+                    continue;
+                }
+                if self.dialect.profile_kind.allows_auto() {
+                    let call_span = expr.span.join(self.node_span(cur));
+                    expr = Expr {
+                        kind: ExprKind::CallValue {
+                            callee: Box::new(expr),
                             args,
                         },
                         span: call_span,
@@ -1251,5 +1679,526 @@ impl<'a> Projector<'a> {
             }
         }
         Ok(out)
+    }
+
+    fn parse_float_lit(
+        &self,
+        raw: &str,
+        nid: u32,
+        span: Span,
+    ) -> std::result::Result<Expr, DialectDiagnostic> {
+        let (num_s, ty) = if let Some(s) = raw.strip_suffix("f32") {
+            (s, TypeWord::Float)
+        } else if let Some(s) = raw.strip_suffix("f64") {
+            (s, TypeWord::F64)
+        } else if let Some(s) = raw.strip_suffix('d') {
+            (s, TypeWord::F64)
+        } else {
+            (raw, TypeWord::F64)
+        };
+        let bits = match ty {
+            TypeWord::Float => num_s
+                .parse::<f32>()
+                .map(|v| v.to_bits() as u64)
+                .map_err(|_| {
+                    self.diag_node(
+                        "dialect.invalid-float-literal",
+                        nid,
+                        format!("invalid f32 literal `{raw}`"),
+                    )
+                })?,
+            _ => num_s
+                .parse::<f64>()
+                .map(f64::to_bits)
+                .map_err(|_| {
+                    self.diag_node(
+                        "dialect.invalid-float-literal",
+                        nid,
+                        format!("invalid f64 literal `{raw}`"),
+                    )
+                })?,
+        };
+        Ok(Expr {
+            kind: ExprKind::TypedLit { ty, bits },
+            span,
+        })
+    }
+
+    fn try_parse_typed_int_lit(
+        &self,
+        raw: &str,
+        nid: u32,
+        span: Span,
+    ) -> std::result::Result<Option<Expr>, DialectDiagnostic> {
+        let suffixes: &[(&str, TypeWord)] = &[
+            ("i64", TypeWord::I64),
+            ("u64", TypeWord::U64),
+            ("u32", TypeWord::U32),
+            ("i8", TypeWord::I8),
+            ("u8", TypeWord::U8),
+            ("b", TypeWord::U8),
+        ];
+        for &(suf, ty) in suffixes {
+            if let Some(num_s) = raw.strip_suffix(suf) {
+                let bits = match ty {
+                    TypeWord::I64 => num_s.parse::<i64>().map(|v| v as u64),
+                    TypeWord::U64 => num_s.parse::<u64>(),
+                    TypeWord::U32 => num_s.parse::<u32>().map(|v| v as u64),
+                    TypeWord::I8 => num_s.parse::<i8>().map(|v| v as i64 as u64),
+                    TypeWord::U8 => num_s.parse::<u8>().map(|v| v as u64),
+                    _ => unreachable!(),
+                }
+                .map_err(|_| {
+                    self.diag_node(
+                        "dialect.invalid-typed-int",
+                        nid,
+                        format!("invalid typed integer literal `{raw}`"),
+                    )
+                })?;
+                return Ok(Some(Expr {
+                    kind: ExprKind::TypedLit { ty, bits },
+                    span,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    fn project_index_assign(
+        &self,
+        nid: u32,
+        iam: &IndexAssignMapping,
+        span: Span,
+    ) -> std::result::Result<Stmt, DialectDiagnostic> {
+        let base = self.find_ident_in_field(nid, iam.base_field, "index-assign.base")?;
+        let idx_nid = self.field_child(nid, iam.index_field).ok_or_else(|| {
+            self.diag_node("dialect.missing-index-assign-index", nid, "index assign missing index")
+        })?;
+        let val_nid = self.field_child(nid, iam.value_field).ok_or_else(|| {
+            self.diag_node("dialect.missing-index-assign-value", nid, "index assign missing value")
+        })?;
+        let index = self.project_expr(idx_nid)?;
+        let value = self.project_expr(val_nid)?;
+        Ok(Stmt::IndexAssign(IndexAssign {
+            base,
+            index,
+            value,
+            span,
+        }))
+    }
+
+    fn project_is_match(
+        &self,
+        nid: u32,
+        mm: &IsMatchMapping,
+        scopes: &mut Vec<HashSet<String>>,
+    ) -> std::result::Result<(Expr, Vec<AggMatchArm>), DialectDiagnostic> {
+        let scrut_nid = self.field_child(nid, mm.scrutinee_field).ok_or_else(|| {
+            self.diag_node("dialect.missing-is-scrutinee", nid, "`is` missing scrutinee")
+        })?;
+        let scrutinee = self.project_expr(scrut_nid)?;
+        let mut arms = Vec::new();
+        for raw in self.non_trivia_children(nid) {
+            let mut child = self.unwrap_transparent(raw);
+            if self.tree.kind(child) != mm.arm_rule {
+                continue;
+            }
+            if self.field_child(child, mm.arm_pat_field).is_none() {
+                if let Some(inner) = self
+                    .non_trivia_children(child)
+                    .into_iter()
+                    .find(|&c| self.field_child(self.unwrap_transparent(c), mm.arm_pat_field).is_some())
+                {
+                    child = self.unwrap_transparent(inner);
+                }
+            }
+            let pat_nid = self.field_child(child, mm.arm_pat_field).ok_or_else(|| {
+                self.diag_node("dialect.missing-is-pat", child, "`is` arm missing pattern")
+            })?;
+            let pat_un = self.unwrap_transparent(pat_nid);
+            let pat_kind = self.tree.kind(pat_un);
+            let pat_text = self.node_text(pat_un).trim();
+            let mut bindings = Vec::new();
+            let pat = if Some(pat_kind) == mm.else_token
+                || pat_text == "else"
+                || pat_text == "_"
+            {
+                MatchPattern::Else
+            } else if self.dialect.int_lit_tokens.contains(&pat_kind) {
+                let v = pat_text.parse::<i32>().map_err(|_| {
+                    self.diag_node(
+                        "dialect.invalid-is-int",
+                        pat_un,
+                        format!("invalid int pattern `{pat_text}`"),
+                    )
+                })?;
+                MatchPattern::IntLit(v)
+            } else if self.dialect.bool_true_tokens.contains(&pat_kind) {
+                MatchPattern::BoolLit(true)
+            } else if self.dialect.bool_false_tokens.contains(&pat_kind) {
+                MatchPattern::BoolLit(false)
+            } else if self.dialect.str_lit_tokens.contains(&pat_kind) {
+                MatchPattern::StrLit(self.decode_string_literal(pat_text, pat_un)?)
+            } else {
+                let find_nested = |field: u32, label: &str| -> Option<Ident> {
+                    if let Ok(id) = self.find_ident_in_field(child, field, label) {
+                        return Some(id);
+                    }
+                    for sub in self.non_trivia_children(child) {
+                        let sub_un = self.unwrap_transparent(sub);
+                        if let Ok(id) = self.find_ident_in_field(sub_un, field, label) {
+                            return Some(id);
+                        }
+                    }
+                    None
+                };
+                let second = mm
+                    .arm_qual_field
+                    .and_then(|f| find_nested(f, "is.arm.qual"));
+                let first = Ident {
+                    name: pat_text.to_string(),
+                    span: self.node_span(pat_un),
+                };
+                let (qual, name) = match second {
+                    Some(arm_ident) => (Some(first), arm_ident),
+                    None => (None, first),
+                };
+                if let Some(bf) = mm.arm_bind_field {
+                    if let Some(b) = find_nested(bf, "is.arm.bind") {
+                        bindings.push(b);
+                    }
+                }
+                MatchPattern::Variant {
+                    qual,
+                    name,
+                    bindings: bindings.clone(),
+                }
+            };
+            let body_nid = self.field_child(child, mm.arm_body_field).ok_or_else(|| {
+                self.diag_node("dialect.missing-is-body", child, "`is` arm missing body")
+            })?;
+            let body_un = self.unwrap_transparent(body_nid);
+            let mut arm_scope = HashSet::new();
+            for b in &bindings {
+                arm_scope.insert(b.name.clone());
+            }
+            scopes.push(arm_scope);
+            let body_res = if Some(self.tree.kind(body_un)) == self.dialect.block_rule {
+                self.project_block(body_un, scopes).map(AggArmBody::Block)
+            } else {
+                self.project_expr(body_un).map(AggArmBody::Expr)
+            };
+            scopes.pop();
+            arms.push(AggMatchArm {
+                pat,
+                body: body_res?,
+                guard: None,
+                span: self.node_span(child),
+            });
+        }
+        Ok((scrutinee, arms))
+    }
+
+    fn project_try_stmt(
+        &self,
+        nid: u32,
+        tm: &TryMapping,
+        scopes: &mut Vec<HashSet<String>>,
+        span: Span,
+    ) -> std::result::Result<Stmt, DialectDiagnostic> {
+        let body_nid = self.field_child(nid, tm.body_field).ok_or_else(|| {
+            self.diag_node("dialect.missing-try-body", nid, "`try` missing body")
+        })?;
+        let body = self.project_block(body_nid, scopes)?;
+        let mut catch = None;
+        let mut finally = None;
+        for c in self.non_trivia_children(nid) {
+            let ck = self.tree.kind(c);
+            if Some(ck) == tm.catch_rule {
+                let bind = tm
+                    .catch_var_field
+                    .and_then(|f| self.find_ident_in_field(c, f, "catch.var").ok());
+                let cb_nid = tm
+                    .catch_body_field
+                    .and_then(|f| self.field_child(c, f))
+                    .ok_or_else(|| {
+                        self.diag_node("dialect.missing-catch-body", c, "`catch` missing body")
+                    })?;
+                let mut cs = HashSet::new();
+                if let Some(ref b) = bind {
+                    cs.insert(b.name.clone());
+                }
+                scopes.push(cs);
+                let cb_res = self.project_block(cb_nid, scopes);
+                scopes.pop();
+                catch = Some(CatchClause {
+                    bind,
+                    body: cb_res?,
+                    span: self.node_span(c),
+                });
+            } else if Some(ck) == tm.finally_rule {
+                let fb_nid = tm
+                    .finally_body_field
+                    .and_then(|f| self.field_child(c, f))
+                    .ok_or_else(|| {
+                        self.diag_node("dialect.missing-finally-body", c, "`finally` missing body")
+                    })?;
+                finally = Some(self.project_block(fb_nid, scopes)?);
+            }
+        }
+        Ok(Stmt::Try {
+            body,
+            catch,
+            finally,
+            span,
+        })
+    }
+
+    fn extract_domain_row(
+        &self,
+        nid: u32,
+        spec: &DomainRowSpec,
+        all_specs: &[DomainRowSpec],
+        desugars: &[DomainDesugarSpec],
+        root_row_index: usize,
+    ) -> std::result::Result<(DialectDomainRow, Option<DomainDesugarTask>), DialectDiagnostic> {
+        let mut fields_out = Vec::new();
+        let mut handlers_out = Vec::new();
+        let mut evals_out = Vec::new();
+        let mut attrs_out = BTreeMap::new();
+        let mut path = Vec::new();
+
+        let row = self.extract_domain_row_rec(
+            nid,
+            spec,
+            all_specs,
+            &mut path,
+            &mut fields_out,
+            &mut handlers_out,
+            &mut evals_out,
+        )?;
+
+        let node_span = self.node_span(nid);
+        let node_name_ident = spec
+            .name_field
+            .and_then(|f| self.find_ident_in_field(nid, f, "domain.name").ok());
+
+        let task = if let Some(ds) = desugars.iter().find(|d| match d {
+            DomainDesugarSpec::Template { rule_kind, .. }
+            | DomainDesugarSpec::CteAbc { rule_kind, .. } => *rule_kind == spec.rule_kind,
+        }) {
+            match ds {
+                DomainDesugarSpec::Template { .. } => Some(DomainDesugarTask::Template {
+                    rule_kind: spec.rule_kind,
+                    node_name: node_name_ident,
+                    node_span,
+                    row_index: root_row_index,
+                    fields: fields_out,
+                    handlers: handlers_out,
+                    evals: evals_out,
+                }),
+                DomainDesugarSpec::CteAbc { .. } => {
+                    self.tree.for_each_child(nid, |c, fid| {
+                        if fid != NO_FIELD {
+                            let nd = self.tree.node(c);
+                            if nd.flags & FLAG_TRIVIA == 0 {
+                                if let Some(fname) = self.grammar.field_names.get(fid as usize) {
+                                    attrs_out.insert(
+                                        fname.clone(),
+                                        self.node_text(c).trim().to_string(),
+                                    );
+                                }
+                            }
+                        }
+                    });
+                    Some(DomainDesugarTask::CteAbc {
+                        rule_kind: spec.rule_kind,
+                        node_name: node_name_ident.map(|i| i.name),
+                        role: spec.role.clone(),
+                        node_span,
+                        row_index: root_row_index,
+                        attrs: attrs_out,
+                    })
+                }
+            }
+        } else {
+            None
+        };
+
+        Ok((row, task))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn extract_domain_row_rec(
+        &self,
+        nid: u32,
+        spec: &DomainRowSpec,
+        all_specs: &[DomainRowSpec],
+        sub_path: &mut Vec<usize>,
+        fields_out: &mut Vec<DomainTemplateFieldPayload>,
+        handlers_out: &mut Vec<DomainTemplateHandlerPayload>,
+        evals_out: &mut Vec<DomainTemplateEvalPayload>,
+    ) -> std::result::Result<DialectDomainRow, DialectDiagnostic> {
+        let span = self.node_span(nid);
+        let name_ident = spec
+            .name_field
+            .and_then(|f| self.find_ident_in_field(nid, f, "domain.name").ok());
+        let spelling = spec
+            .spelling_field
+            .and_then(|f| self.field_child(nid, f))
+            .map(|c| self.node_text(c).trim().to_string());
+        let aux_span = spec
+            .aux_field
+            .and_then(|f| self.field_child(nid, f))
+            .map(|c| self.node_span(c));
+
+        // Capture template payloads based on row role / declared fields.
+        if let (Some(fname), Some(val_f)) = (&name_ident, spec.value_field) {
+            if let Some(val_nid) = self.field_child(nid, val_f) {
+                let expr = self.project_expr(val_nid)?;
+                let explicit_ty =
+                    self.extract_type_ann_child(nid, spec.type_rule, spec.type_field)?;
+                if spec.role == "field" {
+                    let ty = explicit_ty.unwrap_or_else(|| TypeAnn {
+                        kind: TypeRef::Builtin(self.dialect.default_type.to_type_word()),
+                        span: fname.span,
+                    });
+                    fields_out.push(DomainTemplateFieldPayload {
+                        name: fname.clone(),
+                        ty,
+                        init: expr,
+                        span,
+                    });
+                } else {
+                    let ret = self
+                        .extract_type_ann_child(nid, spec.ret_type_rule, spec.ret_type_field)?
+                        .or(explicit_ty)
+                        .unwrap_or_else(|| infer_literal_return_type(&expr, self.dialect.default_type.to_type_word()));
+                    evals_out.push(DomainTemplateEvalPayload {
+                        row_path: sub_path.clone(),
+                        name: Some(fname.name.clone()),
+                        expr,
+                        ret,
+                        span,
+                    });
+                }
+            }
+        } else if let (None, Some(val_f)) = (&name_ident, spec.value_field) {
+            if let Some(val_nid) = self.field_child(nid, val_f) {
+                let expr = self.project_expr(val_nid)?;
+                let ret = self
+                    .extract_type_ann_child(nid, spec.ret_type_rule, spec.ret_type_field)?
+                    .unwrap_or_else(|| infer_literal_return_type(&expr, self.dialect.default_type.to_type_word()));
+                evals_out.push(DomainTemplateEvalPayload {
+                    row_path: sub_path.clone(),
+                    name: None,
+                    expr,
+                    ret,
+                    span,
+                });
+            }
+        }
+
+        if let (Some(hname), Some(body_f)) = (&name_ident, spec.body_field) {
+            if spec.role == "handler" || spec.role == "on" {
+                let body_nid = self.field_child(nid, body_f).ok_or_else(|| {
+                    self.diag_node("dialect.domain-missing-body", nid, "handler row missing body")
+                })?;
+                let params = match spec.params_field.and_then(|f| self.field_child(nid, f)) {
+                    Some(pn) => self.project_params(pn)?,
+                    None => Vec::new(),
+                };
+                let ret = self
+                    .extract_type_ann_child(nid, spec.ret_type_rule, spec.ret_type_field)?
+                    .unwrap_or(TypeAnn {
+                        kind: TypeRef::Builtin(self.dialect.default_type.to_type_word()),
+                        span: hname.span,
+                    });
+                let mut scopes = vec![params.iter().map(|p| p.name.name.clone()).collect()];
+                let body = self.project_block(body_nid, &mut scopes)?;
+                handlers_out.push(DomainTemplateHandlerPayload {
+                    name: hname.clone(),
+                    params,
+                    ret,
+                    body,
+                    span,
+                });
+            }
+        }
+
+        // Recursively collect matching descendant domain rows in source order.
+        let mut children = Vec::new();
+        let mut stack: Vec<u32> = self.non_trivia_children(nid).into_iter().rev().collect();
+        while let Some(cur) = stack.pop() {
+            let un = self.unwrap_transparent(cur);
+            let ck = self.tree.kind(un);
+            if let Some(child_spec) = all_specs.iter().find(|r| r.rule_kind == ck) {
+                let idx = children.len();
+                sub_path.push(idx);
+                let child_row = self.extract_domain_row_rec(
+                    un,
+                    child_spec,
+                    all_specs,
+                    sub_path,
+                    fields_out,
+                    handlers_out,
+                    evals_out,
+                )?;
+                sub_path.pop();
+                children.push(child_row);
+            } else if ck >= RULE_KIND_BASE {
+                for &k in self.non_trivia_children(un).iter().rev() {
+                    stack.push(k);
+                }
+            }
+        }
+
+        Ok(DialectDomainRow {
+            role: spec.role.clone(),
+            name: name_ident.map(|i| i.name),
+            start: span.start as u64,
+            end: span.end as u64,
+            aux_start: aux_span.map(|s| s.start as u64),
+            aux_end: aux_span.map(|s| s.end as u64),
+            spelling,
+            bindings: Vec::new(),
+            children,
+        })
+    }
+}
+
+fn split_top_level_commas(s: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (i, ch) in s.char_indices() {
+        match ch {
+            '<' | '(' | '[' => depth += 1,
+            '>' | ')' | ']' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(s[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    let tail = s[start..].trim();
+    if !tail.is_empty() {
+        parts.push(tail);
+    }
+    parts
+}
+
+fn infer_literal_return_type(expr: &Expr, default_word: TypeWord) -> TypeAnn {
+    let word = match &expr.kind {
+        ExprKind::IntLit(_) => TypeWord::Int,
+        ExprKind::BoolLit(_) => TypeWord::Bool,
+        ExprKind::StrLit(_) => TypeWord::Str,
+        ExprKind::TypedLit { ty, .. } => *ty,
+        _ => default_word,
+    };
+    TypeAnn {
+        kind: TypeRef::Builtin(word),
+        span: expr.span,
     }
 }

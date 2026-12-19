@@ -1,0 +1,167 @@
+dialect(
+    version: 2,
+    grammar: "auto-mini",
+    profile: "auto",
+    entry: "main",
+    default-type: "int",
+    implicit-var-on-assign: false
+) {
+    unwrap {
+        rule(of: "item")
+        rule(of: "stmt")
+        rule(of: "atom-expr")
+        rule(of: "postfix-op")
+        rule(of: "is-arm-body")
+        rule(of: "closure-body")
+    }
+
+    types {
+        map(from: "int", to: "int")
+        map(from: "i32", to: "int")
+        map(from: "i8", to: "i8")
+        map(from: "u8", to: "u8")
+        map(from: "byte", to: "byte")
+        map(from: "u32", to: "u32")
+        map(from: "uint", to: "uint")
+        map(from: "i64", to: "i64")
+        map(from: "u64", to: "u64")
+        map(from: "f32", to: "f32")
+        map(from: "float", to: "float")
+        map(from: "f64", to: "f64")
+        map(from: "double", to: "double")
+        map(from: "bool", to: "bool")
+        map(from: "str", to: "str")
+        map(from: "Str", to: "Str")
+        map(from: "char", to: "char")
+        map(from: "void", to: "void")
+    }
+
+    binops {
+        op(token: "eq", to: "assign")
+        op(token: "plus", to: "add")
+        op(token: "minus", to: "sub")
+        op(token: "star", to: "mul")
+        op(token: "slash", to: "div")
+        op(token: "percent", to: "rem")
+        op(token: "lt", to: "lt")
+        op(token: "lte", to: "le")
+        op(token: "gt", to: "gt")
+        op(token: "gte", to: "ge")
+        op(token: "eq-eq", to: "eq")
+        op(token: "neq", to: "ne")
+        op(token: "amp-amp", to: "and")
+        op(token: "pipe-pipe", to: "or")
+        op(token: "q-q", to: "null-coalesce")
+    }
+
+    rules {
+        record(
+            rule: "type-decl",
+            name: "name",
+            field-rule: "field-sig",
+            field-name: "name",
+            field-type-rule: "type-ann",
+            field-type-field: "type"
+        )
+        enum(
+            rule: "enum-decl",
+            name: "name",
+            arm-rule: "enum-arm",
+            arm-name: "name",
+            arm-payload-rule: "enum-payload",
+            arm-payload-field: "type"
+        )
+        const-decl(
+            rule: "const-decl",
+            name: "name",
+            value: "value",
+            type-rule: "type-ann",
+            type-field: "type"
+        )
+        fn(
+            rule: "fn-decl",
+            name: "name",
+            params: "params",
+            ret-type-rule: "ret-ann",
+            ret-type-field: "type",
+            body: "body"
+        )
+        param-list(
+            rule: "param-list",
+            item-rule: "param",
+            name: "name",
+            type-rule: "type-ann",
+            type-field: "type"
+        )
+        block(rule: "block")
+        let(
+            rule: "var-decl",
+            name: "name",
+            init: "init",
+            type-rule: "type-ann",
+            type-field: "type",
+            kw-field: "kw",
+            mutable-token: "kw-mut",
+            immutable-token: "kw-let"
+        )
+        assign(rule: "assign-stmt", target: "target", value: "value")
+        index-assign(rule: "index-assign", base: "base", index: "index", value: "value")
+        if(
+            rule: "if-stmt",
+            cond: "cond",
+            then: "then",
+            else-rule: "else-clause",
+            else-body: "body"
+        )
+        while(rule: "while-stmt", cond: "cond", body: "body")
+        for-in(rule: "for-in-stmt", var: "var", iter: "iter", body: "body")
+        is-match(
+            rule: "is-match",
+            scrutinee: "scrutinee",
+            arm-rule: "is-arm",
+            arm-pat: "pat",
+            arm-qual: "qual",
+            arm-bind: "bind",
+            arm-body: "body",
+            else-token: "kw-else"
+        )
+        try-stmt(
+            rule: "try-stmt",
+            body: "body",
+            catch-rule: "catch-clause",
+            catch-var: "var",
+            catch-body: "body"
+        )
+        closure(
+            rule: "closure-expr",
+            params: "params",
+            ret-type-rule: "ret-ann",
+            ret-type-field: "type",
+            body: "body"
+        )
+        return(rule: "return-stmt", value: "value")
+        expr-stmt(rule: "expr-stmt")
+        int-lit(token: "number")
+        float-lit(token: "number")
+        str-lit(token: "string")
+        bool-true(token: "kw-true")
+        bool-false(token: "kw-false")
+        unary(rule: "neg-expr", op: "neg")
+        unary(rule: "not-expr", op: "not")
+        list-lit(rule: "array-lit", items-rule: "arg-list", item-sep-rule: "comma-arg")
+        call-or-var(
+            rule: "postfix-expr",
+            ident-token: "ident",
+            call-rule: "call-args",
+            args-rule: "arg-list",
+            arg-sep-rule: "comma-arg",
+            member-rule: "member-access",
+            member-token: "ident",
+            index-rule: "index-access",
+            index-field: "index",
+            propagate-rule: "propagate-op",
+            propagate-fallback-field: "fallback"
+        )
+        group(open-token: "lparen", close-token: "rparen")
+    }
+}

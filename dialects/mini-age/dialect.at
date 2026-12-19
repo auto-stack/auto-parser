@@ -1,0 +1,117 @@
+dialect(
+    version: 2,
+    grammar: "mini-age",
+    profile: "auto",
+    entry: "main",
+    default-type: "int",
+    implicit-var-on-assign: false
+) {
+    unwrap {
+        rule(of: "item")
+        rule(of: "stmt")
+        rule(of: "atom-expr")
+        rule(of: "postfix-op")
+        rule(of: "node-member")
+    }
+
+    types {
+        map(from: "int", to: "int")
+        map(from: "i32", to: "int")
+        map(from: "bool", to: "bool")
+        map(from: "str", to: "str")
+        map(from: "Str", to: "Str")
+    }
+
+    binops {
+        op(token: "eq", to: "assign")
+        op(token: "plus", to: "add")
+        op(token: "minus", to: "sub")
+        op(token: "star", to: "mul")
+        op(token: "slash", to: "div")
+        op(token: "lt", to: "lt")
+        op(token: "gt", to: "gt")
+        op(token: "eq-eq", to: "eq")
+        op(token: "neq", to: "ne")
+    }
+
+    rules {
+        fn(
+            rule: "fn-decl",
+            name: "name",
+            params: "params",
+            ret-type-rule: "ret-ann",
+            ret-type-field: "type",
+            body: "body"
+        )
+        param-list(
+            rule: "param-list",
+            item-rule: "param",
+            name: "name",
+            type-rule: "type-ann",
+            type-field: "type"
+        )
+        block(rule: "block")
+        let(
+            rule: "var-decl",
+            name: "name",
+            init: "init",
+            type-rule: "type-ann",
+            type-field: "type",
+            kw-field: "kw",
+            mutable-token: "kw-mut",
+            immutable-token: "kw-let"
+        )
+        assign(rule: "assign-stmt", target: "target", value: "value")
+        return(rule: "return-stmt", value: "value")
+        expr-stmt(rule: "expr-stmt")
+        int-lit(token: "number")
+        str-lit(token: "string")
+        bool-true(token: "kw-true")
+        bool-false(token: "kw-false")
+        call-or-var(
+            rule: "postfix-expr",
+            ident-token: "ident",
+            call-rule: "call-args",
+            args-rule: "arg-list",
+            arg-sep-rule: "comma-arg",
+            member-rule: "member-access",
+            member-token: "ident"
+        )
+        group(open-token: "lparen", close-token: "rparen")
+    }
+
+    domain(id: "mini.age/1", hidden-prefix: "__age_") {
+        structure {
+            row(rule: "node-decl", role: "node", name: "name")
+            row(rule: "model-block", role: "model")
+            row(
+                rule: "model-field",
+                role: "field",
+                name: "name",
+                type-rule: "type-ann",
+                type-field: "type",
+                value: "value"
+            )
+            row(
+                rule: "handler-decl",
+                role: "on",
+                name: "name",
+                params: "params",
+                ret-rule: "ret-ann",
+                ret-field: "type",
+                body: "body"
+            )
+            row(
+                rule: "view-decl",
+                role: "view",
+                name: "name",
+                value: "value"
+            )
+        }
+        desugar(mode: "template", rule: "node-decl") {
+            state-record(from-role: "field", suffix: "State")
+            handler-fn(from-role: "on", prefix: "on_")
+            eval-fn(from-role: "view", prefix: "__age_eval_")
+        }
+    }
+}

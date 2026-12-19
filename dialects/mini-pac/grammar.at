@@ -1,0 +1,57 @@
+grammar(name: "mini-pac", revision: 1, newline: false, stmt-end: ["comma", "semi"], sync: ["comma", "semi", "rbrace"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        line-comment(trivia: true) { line-comment: "//" }
+        kw-package { literal: "package" }
+        colon { literal: ":" }
+        comma { literal: "," }
+        semi { literal: ";" }
+        plus { literal: "+" }
+        minus { literal: "-" }
+        star { literal: "*" }
+        slash { literal: "/" }
+        lparen { literal: "(" }
+        rparen { literal: ")" }
+        lbrace { literal: "{" }
+        rbrace { literal: "}" }
+        string { quote: "\"", escape: true }
+        number { charset: "0-9", cont: "0-9" }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_" }
+    }
+
+    rules {
+        program { many { ref(of: "package-decl") } }
+        package-decl {
+            tok(of: "kw-package")
+            tok(of: "ident", field: "name")
+            tok(of: "lbrace")
+            many { ref(of: "entry-decl") }
+            tok(of: "rbrace")
+        }
+        entry-decl {
+            tok(of: "ident", field: "name")
+            tok(of: "colon")
+            pratt(of: "expr", field: "value")
+            opt { tok(of: "comma") }
+            opt { tok(of: "semi") }
+        }
+        atom-expr {
+            alt { tok(of: "number") }
+            alt { tok(of: "string") }
+            alt {
+                tok(of: "lparen")
+                pratt(of: "expr")
+                tok(of: "rparen")
+            }
+        }
+    }
+
+    pratt(expr) {
+        primary: "atom-expr"
+        op(binding: 3, assoc: "left") { of: "+" }
+        op(binding: 3, assoc: "left") { of: "-" }
+        op(binding: 4, assoc: "left") { of: "*" }
+        op(binding: 4, assoc: "left") { of: "/" }
+        group: ["(", ")"]
+    }
+}

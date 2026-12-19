@@ -4,23 +4,32 @@ use std::path::Path;
 use ace_a2x_c::CTargetProvider;
 use ace_a2x_core::target::{Family, FilesetRequest, FragmentText, TargetProvider};
 use ace_a2x_core::{semantic_fingerprint, FnFacts, SemanticView, Ty};
-use ace_a2x_rust::RustTargetProvider;
+use ace_a2x_python::lower::{lower_language_fn_py, print_fragment as print_py_fragment};
+use ace_a2x_python::{python_runtime_source, PythonTargetProvider};
+use ace_a2x_rust::{
+    assemble_language_file_set, canonical_execution_config, lower_language_program,
+    RustTargetProvider,
+};
 use ace_av_core::abc_verify::LoadedModule;
 use ace_av_core::contract::{ExecOutcome, Value};
 use ace_av_core::{encode_abc, execute, verify_abc_bytes, verify_mir, CancelFlag, ExecLimits};
 use ace_core::atom_text::Diagnostic as AceDiagnostic;
 use ace_core::hir::HirDomain;
-use ace_core::source::adapter::{compile_program_parts, RUNTIME_TEXT_CAPABILITY};
+use ace_core::source::adapter::{
+    compile_program_parts, complete_auto_signatures, RUNTIME_TEXT_CAPABILITY,
+};
 use ace_core::source::ast::{Item, Program, TypeRef};
 use ace_core::verify::{
-    verify_collections, verify_record, verify_scalar, verify_text, verify_text_record, CheckedModule,
+    verify_auto_language, verify_collections, verify_record, verify_scalar, verify_text,
+    verify_text_record, CheckedModule,
 };
 use ace_syntax_runtime::program::GrammarProgram;
 use auto_parser_core::ParserSession;
 use serde::Serialize;
 
+use crate::domain::{apply_domain_desugaring, DialectDomainRow, PluginOverrides};
 use crate::error::{DialectDiagnostic, DialectError, Result};
-use crate::project::project_cst_to_ast;
+use crate::project::project_cst_with_domain;
 use crate::schema::{DialectProfile, DialectProgram};
 
 /// Function summary projected into ACE HIR.
@@ -40,6 +49,7 @@ pub struct HirArtifact {
     pub input_hash: String,
     pub atom_text: String,
     pub functions: Vec<HirFnSummary>,
+    pub domain_rows: Vec<DialectDomainRow>,
     pub checked: CheckedModule,
 }
 
@@ -53,6 +63,10 @@ pub struct AvRunReport {
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value_i32: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_i64: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_f64_bits: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value_bool: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -72,6 +86,7 @@ pub struct AvRunReport {
 pub enum EmitTarget {
     Rust,
     C,
+    Python,
     Abc,
 }
 
@@ -80,9 +95,10 @@ impl EmitTarget {
         match raw {
             "rust" | "rs" => Ok(Self::Rust),
             "c" | "c11" => Ok(Self::C),
+            "python" | "py" => Ok(Self::Python),
             "abc" => Ok(Self::Abc),
             other => Err(DialectError::Emit(format!(
-                "unsupported emit target `{other}` (expected `rust`, `c`, or `abc`)"
+                "unsupported emit target `{other}` (expected `rust`, `c`, `python`, or `abc`)"
             ))),
         }
     }
@@ -91,6 +107,7 @@ impl EmitTarget {
         match self {
             Self::Rust => "rust",
             Self::C => "c",
+            Self::Python => "python",
             Self::Abc => "abc",
         }
     }
@@ -124,8 +141,42 @@ pub fn lower_to_hir(
     source: &str,
     module_path: &str,
 ) -> Result<HirArtifact> {
+    lower_to_hir_with_options(grammar, dialect, source, module_path, None, None)
+}
+
+/// Parse `source`, apply optional Level 1 / Level 2 domain desugaring (resolving plugins
+/// relative to `dialect_base_dir` or via `plugin_overrides`), and verify through the single
+/// `ace_core::verify` gate.
+pub fn lower_to_hir_with_options(
+    grammar: &GrammarProgram,
+    dialect: &DialectProgram,
+    source: &str,
+    module_path: &str,
+    dialect_base_dir: Option<&Path>,
+    plugin_overrides: Option<&PluginOverrides>,
+) -> Result<HirArtifact> {
     let session = ParserSession::new(grammar.clone(), source)?;
-    let program = project_cst_to_ast(&session, source, dialect)?;
+    let (mut program, mut domain_rows, domain_tasks) =
+        project_cst_with_domain(&session, source, dialect)?;
+
+    if let Some(ref dom) = dialect.domain {
+        apply_domain_desugaring(
+            &mut program,
+            &mut domain_rows,
+            &domain_tasks,
+            &dom.desugars,
+            &dom.hidden_prefix,
+            source,
+            dialect_base_dir,
+            plugin_overrides,
+        )?;
+    }
+
+    if dialect.profile_kind == DialectProfile::Auto {
+        complete_auto_signatures(&mut program)
+            .map_err(|ds| DialectError::Hir(map_ace_diags(source, ds)))?;
+    }
+
     let functions = summarize_ast_functions(&program);
 
     let mut capabilities = Vec::new();
@@ -147,6 +198,7 @@ pub fn lower_to_hir(
         DialectProfile::Record => verify_record(parts.bundle),
         DialectProfile::TextRecord => verify_text_record(parts.bundle),
         DialectProfile::Collections => verify_collections(parts.bundle),
+        DialectProfile::Auto => verify_auto_language(parts.bundle),
     }
     .map_err(|ds| DialectError::Hir(map_ace_diags(source, ds)))?;
 
@@ -157,6 +209,7 @@ pub fn lower_to_hir(
         input_hash: parts.input_hash,
         atom_text: parts.atom_text,
         functions,
+        domain_rows,
         checked,
     })
 }
@@ -170,8 +223,45 @@ pub fn run_av(
     entry_override: Option<&str>,
     limits: Option<ExecLimits>,
 ) -> Result<AvRunReport> {
-    let hir = lower_to_hir(grammar, dialect, source, module_path)?;
-    let entry = entry_override.unwrap_or(&dialect.entry);
+    run_av_with_options(
+        grammar,
+        dialect,
+        source,
+        module_path,
+        entry_override,
+        limits,
+        None,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn run_av_with_options(
+    grammar: &GrammarProgram,
+    dialect: &DialectProgram,
+    source: &str,
+    module_path: &str,
+    entry_override: Option<&str>,
+    limits: Option<ExecLimits>,
+    dialect_base_dir: Option<&Path>,
+    plugin_overrides: Option<&PluginOverrides>,
+) -> Result<AvRunReport> {
+    let hir = lower_to_hir_with_options(
+        grammar,
+        dialect,
+        source,
+        module_path,
+        dialect_base_dir,
+        plugin_overrides,
+    )?;
+    run_av_from_checked(&hir, entry_override.unwrap_or(&dialect.entry), limits)
+}
+
+pub(crate) fn run_av_from_checked(
+    hir: &HirArtifact,
+    entry: &str,
+    limits: Option<ExecLimits>,
+) -> Result<AvRunReport> {
     let (abc_bytes, loaded) = compile_to_verified_abc(&hir.checked, entry)?;
 
     let cancel = CancelFlag::new(false);
@@ -179,12 +269,14 @@ pub fn run_av(
     let (outcome, trace) = execute(&loaded, &limits, &cancel);
 
     let mut report = AvRunReport {
-        grammar_name: grammar.name.clone(),
-        profile: dialect.profile.clone(),
+        grammar_name: hir.grammar_name.clone(),
+        profile: hir.profile.clone(),
         entry: entry.to_string(),
-        input_hash: hir.input_hash,
+        input_hash: hir.input_hash.clone(),
         status: String::new(),
         value_i32: None,
+        value_i64: None,
+        value_f64_bits: None,
         value_bool: None,
         value_display: None,
         trap: None,
@@ -203,9 +295,40 @@ pub fn run_av(
                     report.value_i32 = Some(v);
                     report.value_display = Some(v.to_string());
                 }
+                Value::I64(v) => {
+                    report.value_i64 = Some(v);
+                    report.value_display = Some(v.to_string());
+                }
+                Value::U64(v) => {
+                    report.value_display = Some(v.to_string());
+                }
+                Value::U32(v) => {
+                    report.value_display = Some(v.to_string());
+                }
+                Value::I8(v) => {
+                    report.value_display = Some(v.to_string());
+                }
+                Value::U8(v) => {
+                    report.value_display = Some(v.to_string());
+                }
+                Value::F32(v) => {
+                    report.value_f64_bits = Some((v as f64).to_bits());
+                    report.value_display = Some(v.to_string());
+                }
+                Value::F64(v) => {
+                    report.value_f64_bits = Some(v.to_bits());
+                    report.value_display = Some(v.to_string());
+                }
                 Value::Bool(b) => {
                     report.value_bool = Some(b);
                     report.value_display = Some(b.to_string());
+                }
+                Value::Str(h) => {
+                    let s = String::from_utf8_lossy(h.bytes()).to_string();
+                    report.value_display = Some(s);
+                }
+                Value::Unit => {
+                    report.value_display = Some("()".to_string());
                 }
                 other => {
                     report.value_display = Some(format!("{other:?}"));
@@ -255,13 +378,55 @@ pub fn emit_target(
     target: EmitTarget,
     out_dir: &Path,
 ) -> Result<EmitReport> {
-    let hir = lower_to_hir(grammar, dialect, source, module_path)?;
-    let entry = entry_override.unwrap_or(&dialect.entry);
+    emit_target_with_options(
+        grammar,
+        dialect,
+        source,
+        module_path,
+        entry_override,
+        target,
+        out_dir,
+        None,
+        None,
+    )
+}
 
+#[allow(clippy::too_many_arguments)]
+pub fn emit_target_with_options(
+    grammar: &GrammarProgram,
+    dialect: &DialectProgram,
+    source: &str,
+    module_path: &str,
+    entry_override: Option<&str>,
+    target: EmitTarget,
+    out_dir: &Path,
+    dialect_base_dir: Option<&Path>,
+    plugin_overrides: Option<&PluginOverrides>,
+) -> Result<EmitReport> {
+    let hir = lower_to_hir_with_options(
+        grammar,
+        dialect,
+        source,
+        module_path,
+        dialect_base_dir,
+        plugin_overrides,
+    )?;
+    let entry = entry_override.unwrap_or(&dialect.entry);
+    emit_from_checked(&hir, dialect.profile_kind, source, entry, target, out_dir)
+}
+
+pub(crate) fn emit_from_checked(
+    hir: &HirArtifact,
+    profile_kind: DialectProfile,
+    source: &str,
+    entry: &str,
+    target: EmitTarget,
+    out_dir: &Path,
+) -> Result<EmitReport> {
     fs::create_dir_all(out_dir)
         .map_err(|e| DialectError::io(out_dir.display().to_string(), e))?;
 
-    let family = dialect.profile_kind.a2x_family();
+    let family = profile_kind.a2x_family();
     let mut written = Vec::new();
     match target {
         EmitTarget::Abc => {
@@ -273,8 +438,8 @@ pub fn emit_target(
 
             let manifest = serde_json::json!({
                 "schema": "auto-parser.dialect.abc/1",
-                "grammar": grammar.name,
-                "profile": dialect.profile,
+                "grammar": hir.grammar_name,
+                "profile": hir.profile,
                 "entry": entry,
                 "input_hash": hir.input_hash,
                 "abc_file": abc_name,
@@ -290,19 +455,64 @@ pub fn emit_target(
             )?);
         }
         EmitTarget::Rust => {
-            written = emit_with_provider(
-                &RustTargetProvider::v1(),
-                &hir,
-                source,
-                family,
-                entry,
-                out_dir,
-            )?;
+            if hir.checked.domain() == HirDomain::Closures {
+                let view = SemanticView::from_checked(&hir.checked)
+                    .map_err(|e| DialectError::Emit(e.to_string()))?;
+                let rust_prog = lower_language_program(&view, entry)
+                    .map_err(|e| DialectError::Emit(e.to_string()))?;
+                let src_sha = ace_a2x_core::sha256::sha256_hex(source.as_bytes());
+                let exec_cfg = canonical_execution_config("debug", 16_777_216, None, false, false);
+                let fileset = assemble_language_file_set(
+                    &view,
+                    &rust_prog,
+                    &hir.input_hash,
+                    &src_sha,
+                    &exec_cfg,
+                    entry,
+                );
+                let mut written = Vec::with_capacity(fileset.files.len() + 1);
+                for (name, body) in &fileset.files {
+                    written.push(write_emitted_file(out_dir, name, body.as_bytes())?);
+                }
+                written.push(write_emitted_file(
+                    out_dir,
+                    "manifest.json",
+                    fileset.manifest.as_bytes(),
+                )?);
+            } else {
+                written = emit_with_provider(
+                    &RustTargetProvider::v1(),
+                    hir,
+                    source,
+                    family,
+                    entry,
+                    out_dir,
+                )?;
+            }
+        }
+        EmitTarget::Python => {
+            if hir.checked.domain() == HirDomain::Closures {
+                written = emit_python_language(hir, entry, out_dir)?;
+            } else {
+                written = emit_with_provider(
+                    &PythonTargetProvider,
+                    hir,
+                    source,
+                    family,
+                    entry,
+                    out_dir,
+                )?;
+            }
         }
         EmitTarget::C => {
+            if hir.checked.domain() == HirDomain::Closures {
+                return Err(DialectError::Emit(
+                    "A2C target does not support full `auto` / closures profile (use `rust`, `python`, or `abc`)".into(),
+                ));
+            }
             written = emit_with_provider(
                 &CTargetProvider::v1(),
-                &hir,
+                hir,
                 source,
                 family,
                 entry,
@@ -312,14 +522,67 @@ pub fn emit_target(
     }
 
     Ok(EmitReport {
-        grammar_name: grammar.name.clone(),
-        profile: dialect.profile.clone(),
+        grammar_name: hir.grammar_name.clone(),
+        profile: hir.profile.clone(),
         entry: entry.to_string(),
         target: target.as_str().to_string(),
-        input_hash: hir.input_hash,
+        input_hash: hir.input_hash.clone(),
         output_dir: out_dir.display().to_string(),
         files: written,
     })
+}
+
+fn emit_python_language(
+    hir: &HirArtifact,
+    entry: &str,
+    out_dir: &Path,
+) -> Result<Vec<EmittedFileEntry>> {
+    let view =
+        SemanticView::from_checked(&hir.checked).map_err(|e| DialectError::Emit(e.to_string()))?;
+    let mut fragments_owned = Vec::new();
+    for f in view.functions() {
+        let py_fn = lower_language_fn_py(&view, f)
+            .map_err(|e| DialectError::Emit(e.to_string()))?;
+        let text = print_py_fragment(&py_fn);
+        fragments_owned.push((f.def_index, f.source_name, text));
+    }
+    let fragments: Vec<FragmentText<'_>> = fragments_owned
+        .iter()
+        .map(|(def_index, source_name, text)| FragmentText {
+            def_index: *def_index,
+            source_name,
+            sem_fp: "",
+            text: text.as_str(),
+        })
+        .collect();
+    let provider = PythonTargetProvider;
+    let runtime = provider
+        .runtime_source(&view, Family::Collections)
+        .unwrap_or_else(|_| python_runtime_source(&["hir.test.mark_a", "hir.test.mark_b"]));
+    let fileset = provider
+        .assemble_fileset(FilesetRequest {
+            entry,
+            input_hash: &hir.input_hash,
+            family: Family::Collections,
+            fragments: &fragments,
+            view: Some(&view),
+            runtime: &runtime,
+            prelude_seed: None,
+            origins: None,
+            source_sha256: None,
+        })
+        .map_err(|e| DialectError::Emit(e.to_string()))?;
+
+    let mut written = Vec::with_capacity(fileset.files.len() + 1);
+    for (name, body) in &fileset.files {
+        written.push(write_emitted_file(out_dir, name, body.as_bytes())?);
+    }
+    written.push(write_emitted_file(
+        out_dir,
+        "manifest.json",
+        fileset.manifest.as_bytes(),
+    )?);
+    Ok(written)
 }
 
 fn emit_with_provider<P: TargetProvider>(
@@ -359,6 +622,7 @@ fn compile_to_verified_abc(
             ace_lowering::lower_checked_owned(checked, &mir_entry, 1)
         }
         HirDomain::Collections => ace_lowering::lower_checked_collections(checked, &mir_entry, 1),
+        HirDomain::Closures => ace_lowering::lower_checked_auto_language(checked, &mir_entry, 1),
         other => {
             return Err(DialectError::Lower(format!(
                 "unsupported HIR domain `{}`",

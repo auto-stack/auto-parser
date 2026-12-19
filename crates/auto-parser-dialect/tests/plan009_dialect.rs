@@ -74,7 +74,7 @@ fn p009_v01_layer_a_isolation_and_schema_validation() {
 
     // Negative fail-closed schema checks:
     let bad_version = r#"
-dialect(version: 2, grammar: "pymini", profile: "scalar-i32") {
+dialect(version: 99, grammar: "pymini", profile: "scalar-i32") {
     rules { fn(rule: "def-stmt", name: "name", params: "params", body: "body") block(rule: "block") return(rule: "return-stmt") }
 }
 "#;

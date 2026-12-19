@@ -1,0 +1,3 @@
+// Line 1 comment
+// Line 2 comment to verify diagnostic line remapping on user declaration
+calc answer = 42;

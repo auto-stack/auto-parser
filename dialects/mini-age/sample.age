@@ -1,0 +1,18 @@
+// Simplified AGE node sample with UTF-8 comment: 计数器节点
+node Counter {
+    model {
+        count: int = 10;
+    }
+    on inc(delta: int) -> int {
+        count = count + delta;
+        return count;
+    }
+    view total = count * 2;
+}
+
+fn main() -> int {
+    let s = Counter_init();
+    let updated = Counter_on_inc(s, 5);
+    let shown = __age_eval_0(s);
+    return updated + shown;
+}

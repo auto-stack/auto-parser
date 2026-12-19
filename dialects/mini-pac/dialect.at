@@ -1,0 +1,40 @@
+dialect(
+    version: 2,
+    grammar: "mini-pac",
+    profile: "auto",
+    entry: "__pac_eval_0",
+    default-type: "int",
+    implicit-var-on-assign: false
+) {
+    unwrap {
+        rule(of: "atom-expr")
+    }
+
+    types {
+        map(from: "int", to: "int")
+        map(from: "str", to: "str")
+    }
+
+    binops {
+        op(token: "plus", to: "add")
+        op(token: "minus", to: "sub")
+        op(token: "star", to: "mul")
+        op(token: "slash", to: "div")
+    }
+
+    rules {
+        int-lit(token: "number")
+        str-lit(token: "string")
+        group(open-token: "lparen", close-token: "rparen")
+    }
+
+    domain(id: "mini.pac/1", hidden-prefix: "__pac_") {
+        structure {
+            row(rule: "package-decl", role: "package", name: "name")
+            row(rule: "entry-decl", role: "entry", name: "name", value: "value")
+        }
+        desugar(mode: "template", rule: "package-decl") {
+            eval-fn(from-role: "entry", prefix: "__pac_eval_")
+        }
+    }
+}
