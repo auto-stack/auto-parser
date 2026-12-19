@@ -1,10 +1,12 @@
 # AutoParser 分期交付路线图
 
-> **日期**：2026-12-19 · **版本**：r3 · **架构基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · [04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)
+> **日期**：2026-12-19 · **版本**：r4 · **架构基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · [04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md)
 
 本路线图将 `auto-parser` 从独立解析器生成器工具（Phase 1）到 APE 多宿主语言插件生态（Phase 2），再到 HIR 方言工具链（Phase 3），以及可组合方言插件、完整 Auto 车道、增量骨架与双模 AOT Codegen 反哺 `auto-lang` M4/M7（Phase 4–5）清晰划分为五个阶段，确保各阶段独立可用、向后兼容且零返工。
 
 ---
+
+[Spark 实施顺序、三机回签和开工检查](#spark-4-5)
 
 ## 里程碑总览
 
@@ -14,7 +16,7 @@
 | **Phase 2 · APE 插件化、AutoEdit/WASM 适配与语言注入（✅ 已完成）** | 一键导出 `.apepkg` 热插拔进 AutoEdit（桌面/浏览器同构）与 AutoDown；产品化混排语言注入并补齐语法 Schema 扩展特性 | Phase 1 完成（**已就绪**）+ APE Wave VI 底座（**已就绪**） | `PLAN-004` ～ `PLAN-006`（全部已归档） |
 | **Phase 2.5 · 深度查询、主流语言库与真实宿主闭环（✅ 已完成）** | 层级化树状 `outline.at`（`OUT1`）、`yaml`/`tsmini`/`css`/`html`（混合注入）示范库、`pack-all` 发行流水线，及 AutoDown / AutoEdit 真实宿主 E2E 联调 | Phase 2 完成（**已就绪**） | `PLAN-007` ～ `PLAN-008`（全部已归档） |
 | **Phase 3 · HIR 方言降落与生态独立发行（✅ 已完成）** | 在稳定 CST 之上挂接独立 `auto-parser-dialect`（`CST → ACE HIR → AV/Rust/C`）映射工具链、`dialect diff` 差分 Oracle 与 `.dtest` 语料运行器 | `auto-lang` ACE M2（`crates/*` 已就绪） | `PLAN-009` ～ `PLAN-010`（全部已归档） |
-| **Phase 4 · 可组合 Overlay、`dialect-schema/2` 与增量骨架（📝 规划中）** | `extends` + `@slot` 语法叠加、`Auto` 完整语言车道与四端差分、领域双产出（`DomainRow` + Level 1/2 脱糖），以及对接 `Design 76` 的 Tier A/B 增量投影 | Phase 3 完成（**已就绪**） | `PLAN-011` ～ `PLAN-013`（均为 `drafting` 草案，尚未施工） |
+| **Phase 4 · 可组合 Overlay、`dialect-schema/2` 与增量骨架（🚧 进行中）** | `extends` + `@slot` 语法叠加、`Auto` 完整语言车道与四端差分、领域双产出（`DomainRow` + Level 1/2 脱糖），以及对接 `Design 76` 的 Tier A/B 增量投影 | Phase 3 完成（**已就绪**） | 011 已归档，012 由 Windows 向 Spark 交接，013 接 012。见[分工](#spark-4-5) |
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（📝 规划中）** | 同源生成零开销 Rust/Auto 静态投影代码（反哺 `project.rs` 减法与 M7 AACE 自举），并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态 | Phase 4 完成 | `PLAN-014` ～ `PLAN-015`（均为 `drafting` 草案，尚未施工） |
 
 ---
@@ -83,7 +85,7 @@
 
 - 1. ✅ **[PLAN-011 · 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并](../plans/archived/011-grammar-overlay-and-slots.md)**（Phase 4A，已交付并归档 2026-12-19，`auto-lang` `e305668a70` / `auto-parser` `f9c0fc6`）
    - 在 `ace-syntax-grammar` 支持 `slot: true` / `extends` / `extend(slot: ...)` / 局部 `contextual` 合并与确定性冲突拒绝（并修复 `ace-syntax-runtime` `ctx_names` 增量重解析透传），在 `auto-parser-core`/`cli` 交付 `APG2`（`OVM1`）兼容封装、`--overlay` 与 `overlays/` 示范套件。
-- 2. 📝 **[PLAN-012 · `dialect-schema/2`、完整 `Auto` 语言车道、四端差分与领域双产出](../plans/012-dialect-schema-v2-full-auto-and-domain.md)**（Phase 4B，`drafting 0/6`，依赖 `010`, `011`）
+- 2. 🚧 **[PLAN-012 · `dialect-schema/2`、完整 `Auto` 语言车道、四端差分与领域双产出](../plans/012-dialect-schema-v2-full-auto-and-domain.md)**（Phase 4B，`executing · 按 r2 交接续做`，依赖 `010`, `011`）
    - 对接 `SourceProfile::Auto`、`verify_auto_language` 与 `lower_checked_auto_language`，扩展 `AV == AC Native == A2R == A2PY` 四端差分，并实现 `DomainRow` 侧表 + Level 1 声明式模板 / Level 2 AV CTE `.abc` 降落插件。
 - 3. 📝 **[PLAN-013 · 增量单元投影与 Tier A 浅层骨架](../plans/013-incremental-unit-projection-and-tier-a.md)**（Phase 4C，`drafting 0/6`，依赖 `011`, `012`）
    - 对接 `auto-lang` `Design 76`：`dialect-schema/2` 增加 `unit` 标注，实现 Tier A `DialectItemTree`（零冷体投影）与 Tier B `DialectUnitSession`（单函体编辑未改单元投影计数 `0`）。
@@ -98,3 +100,53 @@
    - 从 `grammar.at + dialect.at` 确定性生成零开销 Rust（反哺 `project.rs` 试点减法）与 Auto 源码（服务 M7 AACE 前端自举），实测三方性能对比。
 - 2. 📝 **[PLAN-015 · APE `compiler.dialect/v1` 插件契约与 `.apepkg` 动态方言闭环](../plans/015-ape-compiler-dialect-plugin-and-cutover.md)**（Phase 5B，`drafting 0/6`，依赖 `011`, `012`, `014`，需 `auto-lang` 兄弟 worktree）
    - 在 `auto-ape` 注册 `compiler.dialect/v1` 贡献点与零越权红线，扩展 `auto-parser pack` 封装 `.apg` + `APD1` + 可选 `.abc` 签名包，完成外部方言包热插拔、热更新与失败回滚端到端验证。
+
+<a id="spark-4-5"></a>
+
+## Phase 4B 至 5B 的开工与交接
+
+2026-12-19 · 用户批准 012～015 改为 Spark First。正式实施顺序为 012 → 013 → 014 → 015。UI-167 独立并行。012 冻结 schema/2 后，013 可研究增量标注，015 可只读调查贡献点。未到前置条件时不提前改共享代码。保留各案的 V-01～05 和 T-01～06。
+
+| 计划 | Spark · Linux ARM64 唯一实施树 | Windows · AMD64 回签 | Aunix · Linux AMD64 |
+|---|---|---|---|
+| 012 | schema、投影、受检链、双产出和差分工具。auto-lang 只读 | 必验四端与 A2C 既有对照，复核原生、Python 和错误阶段 | 验选定 Linux AMD64 真实产物与错误路径 |
+| 013 | 单元目录、增量会话、基准。auto-lang 只读 | 必验 CRLF、UTF-8、编辑事务与 fresh 一致 | 纯投影无目标运行项。触及 Linux 交付入口再验 |
+| 014 | 同组 auto-lang 实施首个规则族试点 | 必验生成确定性、原有固定组和诊断 | 影响 Linux AMD64 产物时跑同源对照 |
+| 015 | 同组 auto-lang 实施 APE 和宿主。按需接 auto-man | 必验安装、验签、更新与回滚 | 进入 Linux 交付时验真实宿主、加载与恢复 |
+
+### 开工准备
+
+1. 先核 [011 归档](../plans/archived/011-grammar-overlay-and-slots.md)。2026-12-19 检查时，Spark 的 `$HOME/github` 缺 auto-parser，auto-lang 在 `065ad5160`，未包含 `e305668a70`。Windows 的 auto-parser `main` 在 `2afeb76`，含 `f9c0fc6`，比跟踪分支多 9 笔。先由发布方提供包含前置交付、计划 r2 和配套语言改动的提交。Spark 缺仓时从项目确认的 origin 获取。已有仓先查本地提交、改动与工作树，保留在途进度。不得在旧树重复实现 011。
+2. 在 Spark 主检出确认实际分支与来源，依次运行下列检查。哈希因 rebase 改变时按归档记录核等价提交，补记新身份。查本案上游计划的归档、关联语言仓和合入基线。缺依赖先处理同步，不盲目更新 Cargo.lock。
+
+```bash
+cd "$HOME/github"
+uname -sm
+rustc -vV
+cargo -V
+git -C auto-parser status --short --branch
+git -C auto-lang status --short --branch
+git -C auto-parser worktree list
+git -C auto-lang worktree list
+git -C auto-parser merge-base --is-ancestor f9c0fc6 main
+git -C auto-lang merge-base --is-ancestor e305668a70 master
+```
+
+3. 新案实施获准后在主检出登记 executing。开工前记主机、工作根、兄弟仓提交、材料绝对路径和责任人。按本仓 [AGENTS.md](../../AGENTS.md) 使用 `parser-plan-<NNN>` 独立范围。Spark 用登记后的 `plan-artifacts` 映射。Windows 用 `D:/autostack/plan-artifacts/parser-plan-<NNN>/`。分仓、平台和轮次，日志与探针副本不入 Git。已有本案树先核归属再续用。012 已在 Windows 执行，按其 §0 交接后续做，不使用下面的新建分支命令。以下以 013 为例，手工改 `N`，确认分支、目录均空闲且基线正确后逐行执行，失败即停。
+
+```bash
+N=013
+G="$HOME/github/.wt/parser-$N"
+git -C auto-parser worktree add -b "plan-$N-dev" "$G/auto-parser" main
+# 013 只读语言基面
+git -C auto-lang worktree add --detach "$G/auto-lang" master
+```
+
+014、015 将最后一行替换为 `git -C auto-lang worktree add -b "parser-$N-dev" "$G/auto-lang" master`。解析器 Cargo 直接引用 `../auto-lang/crates/*`。依实际清单补齐同组 auto-down 等只读依赖。禁止链接。Windows 仅在同提交、同组布局的独立验证树复验，禁止两机同时编辑一个计划。
+
+### 验证与收尾
+
+- 在 Spark 本案 auto-parser 根清空 `RUSTC_WRAPPER`，Cargo 用 `--offline -j 4`。Windows PowerShell 用 `$env:RUSTC_WRAPPER=""`。缺缓存记录缺包与版本，避免以联网升级改变分母。自动生成的非预期锁差异只清理本案造成的部分。Windows 禁跑 Linux／WSL 用例。固定组由对应仓在该机按准入范围执行，受影响组在合并前按冻结候选取并集。
+- 回签给出各仓完整 SHA、锁和输入摘要、工具版本、后端、目标及 ABI、命令、预期、实际结果、逐项判定、首败与复验。按 [D 路线](../../../auto-lang/docs/guides/m35-spark-execution.md#d-work)交同一候选。必验缺工具记未执行，交原责任方复验。条件项不适用要写触面依据。候选变更后重测受影响项。
+- Linux AMD64 由已验制备路径出包，Spark 走 [C 开发通道](../../../auto-lang/docs/guides/m35-spark-execution.md#dev-tunnel)。先用 `ssh -nT aunix 'uname -sm; readlink -f /run/current-system'` 核来宾，再比对来源、目标和摘要。在来宾独立目录运行目标程序并回收退出、输出与诊断。不要在来宾编译或覆盖系统安装。命令成功仅说明连接可用。
+- 独立复审核 V-01～05、负控与零新增警告，记录遗漏和未验项。复审通过后按各案顺序合入，auto-parser 使用 `--ff-only` 回 main，归档到 `docs/plans/archived/`。摘要与复审进入计划自身。清理前按各仓规则核无活动进程、无遗留修改、无链接并执行规定的 `wt-guard.ps1`，只在明确 clean 后移除。此次 Spark 在非交互会话未找到 pwsh 或根目录守卫。先核实际安装或由维护者提供合规守卫，无法检查时保留专树并登记待清理，不用直接删除代替。
