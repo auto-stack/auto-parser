@@ -116,4 +116,5 @@ dialect(
 ## 4. 分期交付划分
 
 - **Phase 3A（[PLAN-009](../plans/archived/009-dialect-hir-scalar-closed-loop.md)，✅ 已归档）**：完成路径毕业迁移、`auto-parser-dialect` `scalar-i32` 闭合、`dialect {check, hir, run, emit}` CLI、以及 `pymini`（缩进敏感）+ `tsmini`（花括号显式类型）双示范方言跨语法同源 HIR/AV/A2R/A2C 闭环。
-- **Phase 3B（[PLAN-010](../plans/010-dialect-rich-profiles-diff-oracle-and-release.md)，进行中）**：扩展 `text`/`record`/`text-record`/`collections` profiles、接入 `AV == Rust == C11` 真机执行差分 Oracle 与 `.dtest` 方言语料回归，完成独立库发布元数据与文档对齐。
+- **Phase 3B（[PLAN-010](../plans/archived/010-dialect-rich-profiles-diff-oracle-and-release.md)，✅ 已归档）**：扩展 `text`/`record`/`text-record`/`collections` profiles、接入 `AV == Rust == C11` 真机执行差分 Oracle 与 `.dtest` 方言语料回归，完成独立库发布元数据与文档对齐。
+- **Phase 4B 演进说明（[PLAN-012](../plans/archived/012-dialect-schema-v2-full-auto-and-domain.md)，✅ 已归档，`SD-01`）**：在完整保留 `dialect-schema/1` 全路径与既有 5 套 `.dtest` 语料零改动的前提下，新增向下兼容的 `dialect-schema/2`（`profile: "auto"`、`overlay: true`、`domain` 双产出）、`AV == AC Native == A2R == A2PY` 四端真机差分（v1 保留 `A2C` 回归）以及纯计算 `AV CTE` `.abc` 插件沙箱；详细契约与拒绝码见 [04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md) §2.2。

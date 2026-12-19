@@ -1,6 +1,6 @@
 # 04 · Phase 4–5：Grammar Overlay、`dialect-schema/2`、增量骨架、双模 AOT Codegen 与 APE 方言插件
 
-> **状态**：Proposed（仅规划设计，尚未施工） · **日期**：2026-12-19 · **适用范围**：`D:\autostack\auto-parser` Phase 4–5（`PLAN-011` ～ `PLAN-015`）
+> **状态**：In Progress（`PLAN-011` / `PLAN-012` 已交付并归档；`PLAN-013` ～ `PLAN-015` 规划中） · **日期**：2026-12-19 · **适用范围**：`D:\autostack\auto-parser` Phase 4–5（`PLAN-011` ～ `PLAN-015`）
 > **前置基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · `PLAN-001` ～ `PLAN-010`（全部已归档）
 > **上游对齐**：`auto-lang` `v0.6-M2` 已签收（ACE crate 已毕业入 `crates/*`）；对接 [Design 39](../../../auto-lang/docs/design/39-ac-incremental-syntax-and-language-platform.md)、[Design 70 (APE)](../../../auto-lang/docs/design/70-auto-plugin-engine.md)、[Design 76 (按需流式管线)](../../../auto-lang/docs/design/76-ace-demand-driven-streaming-pipeline.md) 与 [v0.6 Roadmap M4/M5/M7](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13)
 
@@ -81,6 +81,11 @@ auto-parser-core (APG1/APG2 / Overlay Link / Query / APE Pack)
         - **Level 1（声明式 HIR/AST 模板）**：在 `dialect.at` 中用静态模板将方言块内的字段/事件/表达式映射为普通 Auto 声明与隐藏求值函数（覆盖 ~90% 声明式方言如 `AGE node`、`pac.at` 配置文档），零动态代码执行风险；
         - **Level 2（`AV CTE` 沙箱 `.abc` 降落插件）**：对需要复杂图变换的方言（~10%），加载用 Auto 编写并编译为可移植 `.abc` 字节码的 `lower_dialect` 插件，在受控 `AV CTE` 沙箱（无文件/网络/FFI 权限，受 fuel 与内存预算限制）下执行。
    - **唯一信任红线**：Level 1 与 Level 2 均**只能产出未受信候选 AST/HIR 片段与 `DomainCandidate`**，绝不允许签发 `CheckedModule` 凭证；所有生成片段必须连同普通源码一起经过 `ace-core` 唯一的 `resolve → typecheck → verify` 门，并保留指向用户原文的 `Span`。
+   - **SD-01 落地摘要（`PLAN-012`，`7286509` / `1a26fb1`）**：
+     - 保留 `dialect-schema/1`（`scalar-i32`/`text`/`record`/`text-record`/`collections`）全路径及 `A2C` 回归；`dialect-schema/2`（`profile: "auto"`、`overlay: true`）对接 `verify_auto_language` 与 `lower_checked_auto_language`，`auto-lang` 保持只读。
+     - 四端真机差分 `AV == AC Native == A2R == A2PY`（Windows `x86_64-pc-windows-msvc` 实跑 `excluded=None`；`oracle.rs` 以 `AC_NATIVE_LOCK` 串行化进程内 `MnDriver` 调用避免并发争用，解析 `d_{entry}` 单元名与非 `i32` 值输出）。
+     - Level 2 `AV CTE` `.abc` 插件准入：校验 `decode_abc` + `auto.abc.* → auto.mir.*` owner 映射 + `verify_abc`、纯计算能力白名单（`ac.runtime.text.v1`、`av.text-entry.str/1`、`av.language-values/1`、`av.aggregates/1`）、扫描拒绝 `PlatformCall`/`ForeignCall`/调度指令，并施加 `ExecLimits` 预算与 `CancelFlag`。
+     - fail-closed 拒绝码：`dialect.unsupported-version`、`dialect.requires-v2`、`dialect.cte.{bad-abc,fuel-exceeded,unauthorized-capability,unauthorized-host-call}`；插件生成的非法类型经 `verify_auto_language` 拒止且诊断行号回指用户原文声明行。
 3. **增量单元投影与 Tier A 浅层骨架（`PLAN-013`，对接 `Design 76`）**：
    - `dialect.at` 支持标注 `unit-decl`（顶层可增量投影单元）与 `signature-fields` / `body-field`；
    - **Tier A（`ItemTree` 骨架）**：仅扫描顶层声明头、导出签名、`contextual` 组件头与 `{...}` 切片边界，跳过所有冷函数体/handler 体投影；
@@ -110,8 +115,8 @@ auto-parser-core (APG1/APG2 / Overlay Link / Query / APE Pack)
 
 | 顺序 | Plan | 阶段 | 前置依赖 | 是否需 `auto-lang` 兄弟 worktree | 核心上游触面 |
 | :---: | :--- | :---: | :--- | :---: | :--- |
-| 1 | [PLAN-011](../plans/011-grammar-overlay-and-slots.md) | 4A | `PLAN-010` | **是** | `crates/syntax-runtime::program`、`crates/syntax-grammar` |
-| 2 | [PLAN-012](../plans/012-dialect-schema-v2-full-auto-and-domain.md) | 4B | `PLAN-010`, `PLAN-011` | 否（只读消费；若需小接口扩展再建兄弟树） | `crates/core::source::{adapter,domain}`、`crates/core::verify`、`crates/lowering::hir_adapter`、`crates/av-core`、`crates/native`、`crates/a2x-python` |
+| 1 | [PLAN-011](../plans/archived/011-grammar-overlay-and-slots.md) | 4A | `PLAN-010` | **是** | `crates/syntax-runtime::program`、`crates/syntax-grammar` |
+| 2 | [PLAN-012](../plans/archived/012-dialect-schema-v2-full-auto-and-domain.md) | 4B | `PLAN-010`, `PLAN-011` | 否（只读消费；若需小接口扩展再建兄弟树） | `crates/core::source::{adapter,domain}`、`crates/core::verify`、`crates/lowering::hir_adapter`、`crates/av-core`、`crates/native`、`crates/a2x-python` |
 | 3 | [PLAN-013](../plans/013-incremental-unit-projection-and-tier-a.md) | 4C | `PLAN-011`, `PLAN-012` | 否（默认只读消费 `UnitCatalog`/CST 契约） | `crates/syntax-runtime::cst`、`crates/core::source::cst::units`、`Design 76` |
 | 4 | [PLAN-014](../plans/014-aot-dual-mode-codegen-rust-and-auto.md) | 5A | `PLAN-011`, `PLAN-012`, `PLAN-013` | **是**（试点替换 `project.rs` 子集） | `grammars/auto-source.at`、`crates/core/src/source/cst/project.rs` |
 | 5 | [PLAN-015](../plans/015-ape-compiler-dialect-plugin-and-cutover.md) | 5B | `PLAN-011`, `PLAN-012`, `PLAN-014` | **是** | `crates/auto-ape`、`crates/core::source::domain`、`auto-man` 宿主联调 |

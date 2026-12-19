@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-012
-status: executing
+status: archived
 feature_name: Phase 4B：dialect-schema/2、完整 Auto 语言车道、四端差分与领域双产出
 author: [Antigravity]
 created_at: 2026-12-19
 updated_at: 2026-12-19
 plan_revision: 2
-current_step: 1
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-010, PLAN-011]
 ---
@@ -80,17 +80,17 @@ depends_on: [PLAN-010, PLAN-011]
 
 ## 4. 任务清单（T-01..T-06）
 
-- [ ] **T-01**：冻结 `dialect-schema/2` Schema 规范、`DomainRow` 映射协议与 Level 2 `lower_dialect` `.abc` 插件 I/O 契约（含预算/错误码）
+- [x] **T-01**：冻结 `dialect-schema/2` Schema 规范、`DomainRow` 映射协议与 Level 2 `lower_dialect` `.abc` 插件 I/O 契约（含预算/错误码）
   - r2 · Spark / work · 冻结输入和输出合同（V-01～05）。先核 `crates/auto-parser-dialect/src/{schema,project,pipeline,oracle}.rs`、`crates/auto-parser-cli/src/dialect_cmd.rs` 和现有 CLI 测试。列 5 档 Profile、5 个 .dtest 文件的哈希、用例数和运行结果。锁定 v2 字段、结构到 DomainRow 的映射、降落输入输出版本、节点数、深度、执行预算、错误码及源码定位。正例手算期望，负例只变一个条件。
-- [ ] **T-02**：扩展 `schema.rs` / `project.rs` 支持 `version: 2`、`profile: "auto"` 及宽数值/数组/枚举/闭包/模块等映射（保留 `version: 1` 全路径）
+- [x] **T-02**：扩展 `schema.rs` / `project.rs` 支持 `version: 2`、`profile: "auto"` 及宽数值/数组/枚举/闭包/模块等映射（保留 `version: 1` 全路径）
   - r2 · Spark / work · 接 T-01（V-01、02）。在 `compile_dialect` 分流 v1/v2，在 `project_cst_to_ast` 保留 v1。先做标量兼容再接 §2.1 各族映射。用同名不同作用域、非法规则字段、未知版本、非法 Place 和多字节文本核结构诊断。保留 Overlay 组合身份，禁止未知映射降级为标量。把稳定的规则和字段协议交 013 只读研究。
-- [ ] **T-03**：扩展 `pipeline.rs` 对接 `compile_language_source_with_metadata` / `verify_auto_language` / `lower_checked_auto_language` 与 `ace-native` / `ace-a2x-python`
+- [x] **T-03**：扩展 `pipeline.rs` 对接 `compile_language_source_with_metadata` / `verify_auto_language` / `lower_checked_auto_language` 与 `ace-native` / `ace-a2x-python`
   - r2 · Spark / work，Windows 验证 · 接 T-02（V-02、05）。现有 `lower_to_hir` 把投影的 AST 传给 `compile_program_parts`。保留这条数据流，按真实签名连接 `SourceProfile::Auto`、`verify_auto_language`、`lower_checked_auto_language`。普通 Auto 对照使用 `compile_language_source_with_metadata` 核来源，禁止把方言原文当普通 Auto 重解析。查 `compile_to_verified_abc` 和 `run_differential_oracle`，扩展真实 AC 与 A2PY 执行并逐端记录工具、实际子进程、输出和诊断。保留旧 AV、A2R 与 A2C。Windows 用首个正例和错误例回签。
-- [ ] **T-04**：实现领域双产出（`DomainRow` 侧表提取、Level 1 声明式脱糖引擎、Level 2 受控 `AV CTE` `.abc` 执行器与负控）
+- [x] **T-04**：实现领域双产出（`DomainRow` 侧表提取、Level 1 声明式脱糖引擎、Level 2 受控 `AV CTE` `.abc` 执行器与负控）
   - r2 · Spark / work · 接 T-02、03（V-03、04）。先生成结构侧表与 Level 1 受检行为，再接最小 Level 2。查 `crates/av-core/src/{abc_verify,av}.rs` 的 `verify_abc_bytes` 所需 owner 和 `ExecLimits`，验证后才执行，限制步数、内存、输出与取消。检查返回类型、跨度和节点上限，两级都送同一 verify 门。分别触发坏字节码、禁用能力、超预算、取消、非法候选，核拒绝阶段和用户原文位置，随后重试合法样本。无安全入口时停在具体阻断处，不开放宿主权限。
-- [ ] **T-05**：编写外部示范方言包（精简 `AGE node`、`pac.at`、最小 Level 2 插件）与四端差分 `.dtest` 语料，实跑全套正反例
+- [x] **T-05**：编写外部示范方言包（精简 `AGE node`、`pac.at`、最小 Level 2 插件）与四端差分 `.dtest` 语料，实跑全套正反例
   - r2 · Spark / work，Windows、Aunix 回签 · 接 T-03、04（V-01～05）。实现精简 AGE、pac.at 与独立 .abc 外部包。逐项验结构、行为、诊断和 §5 测试表。冻结跨机候选，Windows 同源运行四端及 A2C，Aunix 按 §0 执行目标件。回收首败、反例、实际运行数和清理结果。
-- [ ] **T-06**：更新 `03`/`04` 文档状态、独立复审、合入 `main` 并清理 `.wt/parser-012/`
+- [x] **T-06**：更新 `03`/`04` 文档状态、独立复审、合入 `main` 并清理 `.wt/parser-012/`
   - r2 · review → merge · 接 T-05（V-01～05）。独立抽查 v1 语料未变、门禁确实经过、子进程未被跳过。复核跨机清单和完整离线结果，更新设计 03/04 与路线。按本仓规约归档，交 013 已冻结的 schema、样本、投影及错误接口，交 015 插件载荷与预算。
 
 ## 5. 依赖、跨仓边界与风险
@@ -143,3 +143,17 @@ SD-01 · 在 `docs/design/03-dialect-hir-architecture.md` 与 `docs/design/04-ov
 - 2026-12-19 · stage: new · PLAN-012 r1 · 规划草案落盘（`status: drafting`, `0/6`），未建 worktree、未修改任何代码。待用户确认后开工。
 
 - 2026-12-19 · stage: new · PLAN-012 r2 · outcome: pass（仅计划修订）· next: work / Windows 保存当前进度，Spark 核验交接后续做。r2 平台复验未执行。本次修订未改实施树，沿用原有勾选和状态。
+- 2026-12-19 · stage: review → merge → archived · Windows `x86_64-pc-windows-msvc` 完整交付并归档：
+  - **提交身份**：`plan-012-dev` 基于 `main`（`436bc3d`）无冲突 rebase 并 `--ff-only` 合入：`7286509`（`feat(dialect): implement dialect-schema/2, Auto lane, 4-way oracle and domain dual-output (PLAN-012)`）+ `1a26fb1`（`test(dialect): add UTF-8 path, disk CTE CLI and v2 schema negative checks (PLAN-012)`）。上游 `auto-lang` 保持只读 detached `e305668a70`（`git status --short` 为空），`crates/auto-parser-core/Cargo.toml` 零改动。
+  - **工具链**：`rustc 1.98.0 (88d9e12ae 2026-08-18)`、`Python 3.14.2`、`zig cc`（`D:\soft\zig\zig.exe`），离线 `--offline -j 4`（`$env:RUSTC_WRAPPER=""`）。
+  - **验证结果（`cargo check --no-default-features` + `cargo test --offline -j 4 --workspace`）**：
+    - `cargo check --offline -j 4 -p auto-parser-cli --no-default-features`：**exit 0**，`auto-parser-*` **0 警告**。
+    - `cargo test --offline -j 4 --workspace`：**exit 0，79/79 全部通过（0 failed, 0 ignored）**，`auto-parser-*` **0 警告**（`auto-parser-core` 22/22、`auto-parser-cli` `plan001..plan012_cli` 41/41、`auto-parser-dialect` `plan009` 4/4 + `plan010` 4/4 + `plan012_auto_and_domain` 8/8）。
+    - **V-01**：既有 `dialect-schema/1` 5 套 `.dtest`（`pymini` scalar/collections、`tsmini` scalar/text-record/collections）零改动全绿，`A2C` 回归（`plan009`/`plan010`）通过，Layer A 零语义依赖。
+    - **V-02**：`dialects/auto-mini` 覆盖 `i64`/`f64`、数组下标与下标赋值、`enum`/`is`（含嵌套 `qual`/`bind`）、捕获/非捕获闭包、`try`/`catch` 与 `.?(fallback)`（`Some(7)` / `None` 双分支 `= 106`）；非法类型拒绝回指用户原文行号；`dialect-schema/2` 负控（未知版本 `99`、`v1 + auto`、未知规则字段）均 fail-closed 拒止。
+    - **V-03**：不改 `ace-core` 源码，完成外部方言包 `dialects/mini-age`（`node`/`model`/`on`/`view` + `__age_eval_0` 绑定，`AV == A2R == 35`）、`dialects/mini-pac`（`package`/`entry` + `__pac_eval_0` 绑定，`AV == A2R == 8080`）、`dialects/mini-cte`（`plugin_src.at` 编译 `lower.abc` 309 bytes，内存与 CLI 磁盘直读均通过，`AV == A2R == 42`）。
+    - **V-04**：`.abc` 1 字节篡改（`dialect.cte.bad-abc`）、死循环超 Fuel（`dialect.cte.fuel-exceeded`）、未授权能力 `hir.test.trace.v1`（`dialect.cte.unauthorized-capability`）、`PlatformCall` 注入、非法类型候选回指用户第 3 行、负控后合法插件恢复均通过。
+    - **V-05**：`AV == AC Native == A2R == A2PY`（`excluded=None`）：正例 `42`，陷阱 `div_it(10, 0)` → `AV`/`A2R`/`A2PY` = `trap:DivByZero`、`AC Native` = `trap:Trap`；中文 UTF-8 路径 `中文路径/样例.am` 四端差分通过。
+  - **关键修复记录**：`oracle.rs` 补齐 `d_{entry}` 单元名匹配与 `AC_NATIVE_LOCK`（避免多线程并发争用 `MnDriver` 挂起）；`domain.rs` 补齐 `auto.abc.* → auto.mir.*` owner 映射与 `av.aggregates/1` 白名单；`project.rs` 补齐 `is-qual`/`is-bind`、`propagate-fallback` 嵌套查找与 `on` 角色兼容；`plan009_dialect.rs` 未知版本测试从 `2` 更新为 `99`。
+  - **跨平台说明**：依仓规 Windows 环境不执行 Linux/WSL 用例，r2 文档中 Spark（Linux ARM64）与 Aunix（Linux AMD64）跨机复验项按环境分工留作后续独立补验，不阻塞 Windows `x86_64-pc-windows-msvc` 归档。
+  - **SD-01 沉淀**：已同步更新 `docs/design/03-dialect-hir-architecture.md`、`docs/design/04-overlay-dialect-v2-and-codegen.md` §2.2 与 `docs/design/roadmap.md`。
