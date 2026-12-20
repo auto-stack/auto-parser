@@ -13,7 +13,7 @@
   - **Phase 3（PLAN-009 / PLAN-010 已归档）**：独立 Layer B 方言投影器 `crates/auto-parser-dialect`（`CST → ACE HIR`）、`auto-parser dialect {check,hir,run,emit,diff,test}`（支持 `scalar-i32` / `text` / `record` / `text-record` / `collections` 五档 profile、`AV VM == rustc == C11` 三后端差分 Oracle 与 `.dtest` 语料回归）、并通过 `cargo check -p auto-parser-cli --no-default-features` 保持 Layer A 零污染纯语法边界。
   - **Phase 4–7（PLAN-011 ～ PLAN-019 全部已归档）**：完成可组合 Overlay、`dialect-schema/2`、增量单元投影、双模 AOT Codegen、`compiler.dialect/v1` `.apepkg` 插件、`auto-lang` 默认轨切换（`PLAN-018`，`auto-lang` `32913f2c1b`），以及纯 Auto `auto-parser-auto`（`bootstrap/auto-parser-auto/auto_parser_auto.at`）在全部 7/7 方言上的 `Gen1 == Gen2 == Gen3` **0-Byte-Diff** 自举不动点（`PLAN-019`，`auto-parser` `e9860e6`，收据见 `docs/receipts/plan019-bootstrap-fixed-point.json`）。
 
-> **维护状态（冻结参考态）**：自 `PLAN-019` 归档起，Rust 版 `auto-parser` 进入参考/离线 Oracle 冻结维护态；冻结契约见 `docs/specs/phase7-frozen-contracts.md`，自举校验命令为 `auto-parser bootstrap-verify --auto-compiler bootstrap/auto-parser-auto/auto_parser_auto.at --manifest bootstrap/stage-a-auto-bundle.at`。
+> **战略方向与维护状态（Phase 8 · Design 06）**：自 `PLAN-019` 归档起，Rust 版 `project.rs` 替换路径已冻结为参考/离线 Oracle（契约见 `docs/specs/phase7-frozen-contracts.md`，自举校验命令为 `auto-parser bootstrap-verify --auto-compiler bootstrap/auto-parser-auto/auto_parser_auto.at --manifest bootstrap/stage-a-auto-bundle.at`）。自 **[06-aace-generated-auto-frontend.md](docs/design/06-aace-generated-auto-frontend.md)** 起进入 **Phase 8（`PLAN-020`～`PLAN-022`）**：全面转向直接生成纯 Auto（`.at`）代码取代 AACE（`auto-lang/aac/`）手写前端，精确对齐 `auto-lang` v0.6 **M4 → M5 → M7 → M8**。
 
 ## 通用多语言注入与宿主打包（`parse --inject` / `highlight --inject` / `pack`）
 
@@ -74,11 +74,14 @@ auto-parser/
 │   │   ├── 01-architecture.md               # 总体架构、依赖拓扑、.apg/.inj 格式与 CLI/APE 契约
 │   │   ├── 02-grammar-contract-v1-audit.md  # 三大示范语法实测基准与 Phase 2 扩展审计
 │   │   ├── 03-dialect-hir-architecture.md   # Layer B 声明式 CST -> ACE HIR 方言映射与三后端架构
-│   │   ├── 04-overlay-dialect-v2-and-codegen.md # Phase 4-5 规划：Overlay / dialect-schema/2 / Tier A / 双模 Codegen / APE 方言插件
-│   │   └── roadmap.md                       # Phase 1–5 分期实施路线
+│   │   ├── 04-overlay-dialect-v2-and-codegen.md # Phase 4-5：Overlay / dialect-schema/2 / Tier A / 双模 Codegen / APE 方言插件
+│   │   ├── 05-parallel-frontend-cutover-and-auto-bootstrap.md # Phase 6-7：双轨并行前端与两阶段 Auto 自举
+│   │   ├── 06-aace-generated-auto-frontend.md # Phase 8：面向 AACE 的全生成式纯 Auto 前端与 M4~M8 对齐
+│   │   └── roadmap.md                       # Phase 1–8 分期实施路线
 │   └── plans/
-│       ├── 011..015-*.md                    # Phase 4–5 规划草案（drafting，未施工）
-│       └── archived/                        # 已归档计划 (PLAN-001 ~ PLAN-010)
+│       ├── 014-*.md                         # Phase 5A（reviewed，生成器已合入 main，旧轨已冻结）
+│       ├── 020..022-*.md                    # Phase 8 规划草案（drafting，未施工）
+│       └── archived/                        # 已归档计划 (PLAN-001 ~ PLAN-013, 015 ~ 019)
 ├── crates/
 │   ├── auto-parser-core/                    # .apg/.hlq/.fld/.inj/.out 编解码、CST 查询、Highlight/Fold/Outline/Injection、APE pack/pack-all/verify-dist、语料回归、Benchmark
 │   ├── auto-parser-dialect/                 # Layer B dialect.at 校验、CST -> HIR 投影、AV 执行、A2R/A2C/ABC 发射、三后端差分 Oracle 与 .dtest 运行器
@@ -91,25 +94,33 @@ auto-parser/
 - [架构设计 (01-architecture.md)](docs/design/01-architecture.md)
 - [`grammar-contract v1` 边界审计 (02-grammar-contract-v1-audit.md)](docs/design/02-grammar-contract-v1-audit.md)
 - [Layer B 方言 HIR 架构 (03-dialect-hir-architecture.md)](docs/design/03-dialect-hir-architecture.md)
-- [Phase 4–5 架构设计：Overlay、`dialect-schema/2`、双模 Codegen 与 APE 方言插件 (04-overlay-dialect-v2-and-codegen.md)](docs/design/04-overlay-dialect-v2-and-codegen.md)（规划稿，未施工）
+- [Phase 4–5 架构设计：Overlay、`dialect-schema/2`、双模 Codegen 与 APE 方言插件 (04-overlay-dialect-v2-and-codegen.md)](docs/design/04-overlay-dialect-v2-and-codegen.md)
+- [Phase 6–7 架构设计：双轨并行前端切换与两阶段 Auto 自举 (05-parallel-frontend-cutover-and-auto-bootstrap.md)](docs/design/05-parallel-frontend-cutover-and-auto-bootstrap.md)
+- [Phase 8 架构设计：面向 AACE 的全生成式 Auto 前端与 v0.6 M4～M8 对齐 (06-aace-generated-auto-frontend.md)](docs/design/06-aace-generated-auto-frontend.md)
 - [分期路线图 (roadmap.md)](docs/design/roadmap.md)
 - [AGENTS 工作流规范](AGENTS.md)
-- Phase 1 已归档计划：
+- Phase 1–3 已归档计划：
   - [PLAN-001: 工作区骨架、`.apg` 容器与 CLI MVP](docs/plans/archived/001-workspace-core-and-cli-mvp.md)
   - [PLAN-002: 语料回归测试运行器、`bench` 与首批三大示范语法](docs/plans/archived/002-corpus-test-runner-and-starter-grammars.md)
   - [PLAN-003: 声明式高亮与折叠查询及编辑器扩展语义封板](docs/plans/archived/003-highlight-and-fold-queries.md)
-- Phase 2 计划：
   - [PLAN-004: `auto-parser pack` 与 APE `.apepkg` 语言插件打包及宿主接入（已归档）](docs/plans/archived/004-ape-pack-and-host-integration.md)
   - [PLAN-005: 通用父子语言注入引擎（泛化 `PLAN-1058`，已归档）](docs/plans/archived/005-multi-language-injection-engine.md)
   - [PLAN-006: Schema 表达力扩展与上游运行时边界消化（已归档）](docs/plans/archived/006-schema-expressiveness-extensions.md)
   - [PLAN-007: 层级化 `outline.at`、主流语言包（`yaml`/`tsmini`/`css`/`html` 混合注入）与 `pack-all` 发行流水线（已归档）](docs/plans/archived/007-hierarchical-outline-grammars-and-pack-all.md)
   - [PLAN-008: AutoEdit / AutoDown 真实宿主端到端联调与投影闭环（已归档）](docs/plans/archived/008-real-host-autoedit-autodown-e2e.md)
-- Phase 3 计划：
   - [PLAN-009: Phase 3A — 声明式 CST → HIR 方言架构与 `scalar-i32` 全后端闭环（已归档）](docs/plans/archived/009-dialect-hir-scalar-closed-loop.md)
   - [PLAN-010: Phase 3B — 富类型 Profile 扩展、`AV == Rust == C11` 差分 Oracle 与发布就绪（已归档）](docs/plans/archived/010-dialect-rich-profiles-diff-oracle-and-release.md)
-- Phase 4–5 规划草案（`drafting`，尚未施工）：
-  - [PLAN-011: Phase 4A — 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并](docs/plans/011-grammar-overlay-and-slots.md)
-  - [PLAN-012: Phase 4B — `dialect-schema/2`、完整 `Auto` 语言车道、四端差分与领域双产出](docs/plans/012-dialect-schema-v2-full-auto-and-domain.md)
-  - [PLAN-013: Phase 4C — 增量单元投影与 Tier A 浅层骨架](docs/plans/013-incremental-unit-projection-and-tier-a.md)
-  - [PLAN-014: Phase 5A — 同源双模 AOT Codegen（`--lang rust|auto`）与 `project.rs` 试点替换](docs/plans/014-aot-dual-mode-codegen-rust-and-auto.md)
-  - [PLAN-015: Phase 5B — APE `compiler.dialect/v1` 插件契约与 `.apepkg` 动态方言闭环](docs/plans/015-ape-compiler-dialect-plugin-and-cutover.md)
+- Phase 4–7 计划：
+  - [PLAN-011: Phase 4A — 可组合 Grammar Overlay、`@slot` 命名插槽与局部 `contextual` 合并（已归档）](docs/plans/archived/011-grammar-overlay-and-slots.md)
+  - [PLAN-012: Phase 4B — `dialect-schema/2`、完整 `Auto` 语言车道、四端差分与领域双产出（已归档）](docs/plans/archived/012-dialect-schema-v2-full-auto-and-domain.md)
+  - [PLAN-013: Phase 4C — 增量单元投影与 Tier A 浅层骨架（已归档）](docs/plans/archived/013-incremental-unit-projection-and-tier-a.md)
+  - [PLAN-014: Phase 5A — 同源双模 AOT Codegen（`--lang rust|auto`）与 `project.rs` 试点替换（`reviewed`，旧轨已冻结）](docs/plans/014-aot-dual-mode-codegen-rust-and-auto.md)
+  - [PLAN-015: Phase 5B — APE `compiler.dialect/v1` 插件契约与 `.apepkg` 动态方言闭环（已归档）](docs/plans/archived/015-ape-compiler-dialect-plugin-and-cutover.md)
+  - [PLAN-016: Phase 6A — `host-crate` 生成器、Wave 1/`diag-rules` Schema 与 Stage A Auto AST 就绪（已归档）](docs/plans/archived/016-autoparser-host-codegen-and-auto-ast-readiness.md)
+  - [PLAN-017: Phase 6B — `auto-lang` 双轨并行前端 crate 与 Wave 0 试点迁入（已归档）](docs/plans/archived/017-autolang-parallel-frontend-crate-and-wave0.md)
+  - [PLAN-018: Phase 6C — 规则族分波迁移（Wave 1–4）、全生态门禁与默认切换（已归档）](docs/plans/archived/018-rule-family-cutover-waves-and-ecosystem-gate.md)
+  - [PLAN-019: Phase 7 — Stage A 完整 AACE Auto 前端生成与 Stage B `auto-parser-auto` 自举不动点（已归档）](docs/plans/archived/019-stage-a-aace-auto-frontend-and-stage-b-bootstrap.md)
+- Phase 8 规划草案（`drafting`，对齐 `auto-lang` v0.6 M4→M5→M7→M8）：
+  - [PLAN-020: Phase 8A — 面向 AACE 的 AOT 纯 Auto 前端代码生成器（`--target aace-frontend`）](docs/plans/020-aace-aot-auto-frontend-codegen.md)
+  - [PLAN-021: Phase 8B — AACE 生成式前端接入、M4 全生态 0-Diff 对账与 M5 插件边界固化](docs/plans/021-aace-frontend-integration-and-m4-m5-parity.md)
+  - [PLAN-022: Phase 8C — 删除手写 AACE 前端、真纯 Auto 自举闭环与 M8 终局接管](docs/plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md)
