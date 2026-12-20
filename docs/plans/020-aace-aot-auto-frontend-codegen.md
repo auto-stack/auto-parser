@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-020
-status: drafting
+status: executing
 feature_name: Phase 8A：面向 AACE 的 AOT 纯 Auto 前端代码生成器（--target aace-frontend）
 author: [Antigravity]
 created_at: 2026-12-20
