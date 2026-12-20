@@ -19,7 +19,7 @@
 | **Phase 4 · 可组合 Overlay、`dialect-schema/2` 与增量骨架（✅ 已完成）** | `extends` + `@slot` 语法叠加、`Auto` 完整语言车道与四端差分、领域双产出（`DomainRow` + Level 1/2 脱糖），以及对接 `Design 76` 的 Tier A/B 增量投影 | Phase 3 完成（**已就绪**） | `PLAN-011` ～ `PLAN-013` 全部已归档 |
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（✅ 已完成）** | 同源生成零开销 Rust/Auto 静态投影代码（反哺 `project.rs` 减法与 M7 AACE 自举），并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态 | Phase 4 完成 | `PLAN-014`（`reviewed`：生成器已合入 `main`，Wave 0 试点已迁入 `PLAN-017` 并合入 `master`）；`PLAN-015`（已归档） |
 | **Phase 6 · 双轨并行前端替换与生态收口（✅ 已完成）** | `auto-parser` 侧补齐 `host-crate`/Wave 1/`diag-rules`/Stage A Auto AST/`codegen-bundle`；`auto-lang` 抽离 `ace-source-ast` + 独立 `ace-frontend-autoparser` + feature flag 双轨分波迁移并通过 AutoUI/AGE/AutoOS 门禁与默认切换 | Phase 5A 完成 | `PLAN-016`（已归档）；`PLAN-017`（已归档）；`PLAN-018`（已归档） |
-| **Phase 7 · Stage A AACE 前端与 Stage B 自举不动点（📝 规划中）** | 同源 `--lang auto` 生成完整 AACE 前端，并在规则冻结后重写 `auto-parser-auto` 验证 Gen1==Gen2==Gen3（0-Byte-Diff） | Phase 6C 完成 | `PLAN-019`（`drafting`） |
+| **Phase 7 · Stage A AACE 前端与 Stage B 自举不动点（✅ 已完成）** | 同源 `--lang auto` 生成完整 AACE 前端，冻结 schema 后实现纯 Auto `auto-parser-auto` 并验证 Gen1==Gen2==Gen3（0-Byte-Diff） | Phase 6C 完成 | `PLAN-019`（已归档） |
 
 ---
 
@@ -112,9 +112,9 @@
 
 ---
 
-## Phase 7：Stage A 完整 AACE 前端与 Stage B 自举不动点（📝 规划中 · 基准：[05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md)）
+## Phase 7：Stage A 完整 AACE 前端与 Stage B 自举不动点（✅ 已完成并归档 · 基准：[05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md)）
 
-- 1. 📝 **[PLAN-019 · Stage A 完整 AACE Auto 前端生成与 Stage B `auto-parser-auto` 0-Byte-Diff 自举不动点](../plans/019-stage-a-aace-auto-frontend-and-stage-b-bootstrap.md)**（Phase 7，`drafting 0/6`，依赖 `016`, `018`）
+- 1. ✅ **[PLAN-019 · Stage A 完整 AACE Auto 前端生成与 Stage B `auto-parser-auto` 0-Byte-Diff 自举不动点](../plans/archived/019-stage-a-aace-auto-frontend-and-stage-b-bootstrap.md)**（Phase 7，已交付并归档 2026-12-20，`auto-parser` `e9860e6`；冻结 `grammar-schema/2` / `APG2` / `dialect-schema/2` / `CodegenIr/v1` / `APIR1`，7/7 方言 242,193B 达成 `Gen1==Gen2==Gen3` 0-Byte-Diff 与 `av_exec=true`，收据见 [plan019-bootstrap-fixed-point.json](../receipts/plan019-bootstrap-fixed-point.json)，Rust `auto-parser` 转入参考/离线 Oracle 冻结态）
 
 <a id="spark-4-5"></a>
 

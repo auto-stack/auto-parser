@@ -11,6 +11,9 @@
   - **Phase 1（已完成）**：独立 CLI 工具（`init` / `check` / `compile` / `parse` / `outline` / `test` / `bench` / `highlight` / `fold`）、`.apg`（`APG1` + `HLQ1` + `FLD1` + `BLAKE3`）二进制容器与 `json` / `toml` / `sql` 三大示范语言包；
   - **Phase 2 & 2.5（已完成）**：`auto-parser pack` + `inspect-pkg`（PLAN-004）、声明式父子语言注入引擎（PLAN-005）、Schema v2 表达力扩展（PLAN-006）、层级 `outline.at` + `yaml`/`tsmini`/`css`/`html` + `pack-all`/`verify-dist`（PLAN-007），以及 **PLAN-008（已归档）** 完成 `jade-garden`（AutoDown）与 `auto-ui-runtime` CodeEditor（AutoEdit）全套 9 门语言真实 `.apepkg` 宿主端到端联调与投影闭环；
   - **Phase 3（PLAN-009 / PLAN-010 已归档）**：独立 Layer B 方言投影器 `crates/auto-parser-dialect`（`CST → ACE HIR`）、`auto-parser dialect {check,hir,run,emit,diff,test}`（支持 `scalar-i32` / `text` / `record` / `text-record` / `collections` 五档 profile、`AV VM == rustc == C11` 三后端差分 Oracle 与 `.dtest` 语料回归）、并通过 `cargo check -p auto-parser-cli --no-default-features` 保持 Layer A 零污染纯语法边界。
+  - **Phase 4–7（PLAN-011 ～ PLAN-019 全部已归档）**：完成可组合 Overlay、`dialect-schema/2`、增量单元投影、双模 AOT Codegen、`compiler.dialect/v1` `.apepkg` 插件、`auto-lang` 默认轨切换（`PLAN-018`，`auto-lang` `32913f2c1b`），以及纯 Auto `auto-parser-auto`（`bootstrap/auto-parser-auto/auto_parser_auto.at`）在全部 7/7 方言上的 `Gen1 == Gen2 == Gen3` **0-Byte-Diff** 自举不动点（`PLAN-019`，`auto-parser` `e9860e6`，收据见 `docs/receipts/plan019-bootstrap-fixed-point.json`）。
+
+> **维护状态（冻结参考态）**：自 `PLAN-019` 归档起，Rust 版 `auto-parser` 进入参考/离线 Oracle 冻结维护态；冻结契约见 `docs/specs/phase7-frozen-contracts.md`，自举校验命令为 `auto-parser bootstrap-verify --auto-compiler bootstrap/auto-parser-auto/auto_parser_auto.at --manifest bootstrap/stage-a-auto-bundle.at`。
 
 ## 通用多语言注入与宿主打包（`parse --inject` / `highlight --inject` / `pack`）
 

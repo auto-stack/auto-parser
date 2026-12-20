@@ -1,6 +1,6 @@
 # 05 · Phase 6–7：双轨并行前端替换、规则族分波迁移与两阶段 Auto 自举架构
 
-> **状态**：In Progress（`PLAN-016` / `PLAN-017` / `PLAN-018` 已交付并归档；`PLAN-019` 规划中） · **日期**：2026-12-20 · **适用范围**：`auto-parser` Phase 6A & `auto-lang` / AACE Phase 6B–7
+> **状态**：Completed（`PLAN-016` ～ `PLAN-019` 全部已交付并归档；Rust `auto-parser` 进入参考/离线 Oracle 冻结态） · **日期**：2026-12-20 · **适用范围**：`auto-parser` Phase 6A & `auto-lang` / AACE Phase 6B–7
 > **前置基准**：[01-architecture.md](01-architecture.md) · [03-dialect-hir-architecture.md](03-dialect-hir-architecture.md) · [04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md) · `PLAN-011` ～ `PLAN-014`
 
 ---
@@ -110,6 +110,7 @@ ace-core (pub use ace_source_ast::*; 外部调用方 0 破坏)
   - `Gen2 = auto-parser-auto (compiled by AACE from Gen1 frontend) codegen --lang auto (inputs)`
   - `Gen3 = auto-parser-auto (rebuilt using Gen2) codegen --lang auto (inputs)`
   - 断言 **`SHA256(Gen1) == SHA256(Gen2) == SHA256(Gen3)`**（0 字节差异），随后将 Rust `auto-parser` 归档为参考对照/退役。
+- **交付状态（✅ `PLAN-019` 已归档，`auto-parser` `e9860e6`）**：已冻结 `grammar-schema/2` / `APG2` / `dialect-schema/2` / `CodegenIr/v1` / `APIR1`（见 [phase7-frozen-contracts.md](../specs/phase7-frozen-contracts.md)），交付纯 Auto `bootstrap/auto-parser-auto/auto_parser_auto.at`（1,072 行 / 44,333B）与 `auto-parser bootstrap-verify`，全部 7/7 方言（242,193B）达成 `Gen1 == Gen2 == Gen3` 0-Byte-Diff 且 `av_exec=true`（收据：[plan019-bootstrap-fixed-point.json](../receipts/plan019-bootstrap-fixed-point.json)）。Rust `auto-parser` 现冻结为参考/离线 Oracle 维护态。
 
 ---
 
