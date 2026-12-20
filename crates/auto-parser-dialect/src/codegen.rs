@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ace_av_core::abc_verify::LoadedModule;
 use ace_av_core::av::execute_entry_text;
-use ace_av_core::contract::{ExecOutcome, Value};
+use ace_av_core::contract::{ExecOutcome, Value, TEXT_STR_ENTRY_CAPABILITY};
 use ace_av_core::{decode_abc, encode_abc, verify_abc, verify_mir, CancelFlag, ExecLimits};
 use ace_core::source::adapter::{compile_program_parts, RUNTIME_TEXT_CAPABILITY};
 use ace_core::source::parse_program_with;
@@ -2695,42 +2695,16 @@ fn emit_auto_wire_parity(ir: &CodegenIr) -> Result<String> {
     let _ = writeln!(o);
 
     // Static integer dispatchers (zero string hashing at runtime)
-    emit_auto_bool_dispatcher(&mut o, "is_unwrap_rule", &ir.unwrap_rules);
+    let unwrap_rules = crate::bootstrap::collect_unwrap_rules(ir);
+    emit_auto_bool_dispatcher(&mut o, "is_unwrap_rule", &unwrap_rules);
     emit_auto_bool_dispatcher(&mut o, "is_top_skip_token", &ir.top_skip_tokens);
     emit_auto_bool_dispatcher(&mut o, "is_block_skip_token", &ir.block_skip_tokens);
     emit_auto_bool_dispatcher(&mut o, "is_noop_rule", &ir.noop_rules);
 
     // classify_top_item: 1=fn, 2=record, 3=enum, 4=const, 5=skip, 6=pilot-decl, 0=unmapped
     let _ = writeln!(o, "fn classify_top_item(kind int) int {{");
-    if let Some(pilot) = &ir.pilot_decls {
-        if let Some(fm) = &pilot.file_mode {
-            let _ = writeln!(o, "    if kind == {} {{ return 6 }}", fm.rule_kind);
-        }
-        for rd in &pilot.retired_decls {
-            let _ = writeln!(o, "    if kind == {} {{ return 6 }}", rd.rule_kind);
-        }
-        if let Some(et) = &pilot.extern_type {
-            let _ = writeln!(o, "    if kind == {} {{ return 6 }}", et.rule_kind);
-        }
-        for uf in &pilot.use_foreigns {
-            let _ = writeln!(o, "    if kind == {} {{ return 6 }}", uf.rule_kind);
-        }
-        if let Some(up) = &pilot.use_py {
-            let _ = writeln!(o, "    if kind == {} {{ return 6 }}", up.rule_kind);
-        }
-    } else {
-        if let Some(fm) = &ir.fn_rule {
-            let _ = writeln!(o, "    if kind == {} {{ return 1 }}", fm.rule_kind);
-        }
-        if let Some(rm) = &ir.record_rule {
-            let _ = writeln!(o, "    if kind == {} {{ return 2 }}", rm.rule_kind);
-        }
-        if let Some(em) = &ir.enum_rule {
-            let _ = writeln!(o, "    if kind == {} {{ return 3 }}", em.rule_kind);
-        }
-        if let Some(cm) = &ir.const_rule {
-            let _ = writeln!(o, "    if kind == {} {{ return 4 }}", cm.rule_kind);
-        }
+    for (k, cls) in crate::bootstrap::collect_top_item_pairs(ir) {
+        let _ = writeln!(o, "    if kind == {k} {{ return {cls} }}");
     }
     let _ = writeln!(o, "    if is_top_skip_token(kind) {{ return 5 }}");
     let _ = writeln!(o, "    return 0");
@@ -2767,7 +2741,7 @@ fn emit_auto_wire_parity(ir: &CodegenIr) -> Result<String> {
     Ok(o)
 }
 
-fn stage_id_of(stage: &str) -> i32 {
+pub(crate) fn stage_id_of(stage: &str) -> i32 {
     match stage {
         "syntax" => 1,
         "project" => 2,
@@ -2777,9 +2751,22 @@ fn stage_id_of(stage: &str) -> i32 {
     }
 }
 
+/// Stable Wave 4 domain declaration class IDs shared by Rust, `APIR1`, and `auto-parser-auto`.
+pub(crate) fn classify_domain_decl_kind(rule_name: &str) -> i32 {
+    match rule_name {
+        "cfg-document-item" => 1,
+        "cfg-document-slot" => 2,
+        "age-node-item" => 3,
+        "age-node-c-item" => 4,
+        "age-store-item" => 5,
+        "age-design-member" => 6,
+        _ => 0,
+    }
+}
+
 /// Stage A emitter (`--lang auto --auto-mode ast`): emits real `SourceProfile::Auto`
-/// AST/Diagnostic `type` structs, iterative projection into `AutoProgramSummary`,
-/// and AV VM-callable entry wrappers for end-to-end verification.
+/// AST/Diagnostic `type` structs, Wave 0..4 dispatchers, 4-tuple diagnostic lookups,
+/// canonical `Str` summary emitter, and AV VM-callable entry wrappers.
 pub fn emit_auto_ast_structs(ir: &CodegenIr) -> Result<String> {
     let mut o = emit_auto_wire_parity(ir)?;
     let _ = writeln!(o);
@@ -2787,6 +2774,8 @@ pub fn emit_auto_ast_structs(ir: &CodegenIr) -> Result<String> {
     let _ = writeln!(o);
     let _ = writeln!(o, "type AutoSpan {{ start int; end int }}");
     let _ = writeln!(o, "type AutoDiag {{ stage_id int; code_id int; span AutoSpan }}");
+    let _ = writeln!(o, "type AutoDiagQuad {{ stage_id int; code_id int; start int; end int; rule_id int }}");
+    let _ = writeln!(o, "type AutoWaveSummary {{ wave0_pilot_count int; wave1_decl_count int; wave2_stmt_count int; wave2_expr_count int; wave3_diag_rule_count int; wave4_domain_count int }}");
     let _ = writeln!(
         o,
         "type AutoProgramSummary {{ fn_count int; record_count int; enum_count int; const_count int; decl_ext_count int; stmt_count int; expr_count int; checksum int; has_diag int; diag AutoDiag }}"
@@ -2796,32 +2785,39 @@ pub fn emit_auto_ast_structs(ir: &CodegenIr) -> Result<String> {
     emit_auto_bool_dispatcher(&mut o, "is_stmt_rule", &ir.stmt_rule_kinds);
     emit_auto_bool_dispatcher(&mut o, "is_expr_kind", &ir.expr_rule_kinds);
 
-    // Emit Wave 1 top-level classification extension
-    let _ = writeln!(o, "fn classify_wave1_decl(kind int) int {{");
-    if let Some(w1) = &ir.wave1_decls {
-        if let Some(m) = &w1.use_decl {
-            let _ = writeln!(o, "    if kind == {} {{ return 1 }}", m.rule);
-        }
-        if let Some(m) = &w1.type_alias {
-            let _ = writeln!(o, "    if kind == {} {{ return 2 }}", m.rule);
-        }
-        if let Some(m) = &w1.spec_decl {
-            let _ = writeln!(o, "    if kind == {} {{ return 3 }}", m.rule);
-        }
-        if let Some(m) = &w1.ext_decl {
-            let _ = writeln!(o, "    if kind == {} {{ return 4 }}", m.rule);
-        }
-        if let Some(m) = &w1.decl_attr {
-            let _ = writeln!(o, "    if kind == {} {{ return 5 }}", m.rule);
-        }
+    // Emit Wave 0 pilot-decls classifier
+    let _ = writeln!(o, "fn classify_pilot_decl(kind int) int {{");
+    for (k, cls) in crate::bootstrap::collect_pilot_decl_pairs(ir) {
+        let _ = writeln!(o, "    if kind == {k} {{ return {cls} }}");
     }
     let _ = writeln!(o, "    return 0");
     let _ = writeln!(o, "}}");
     let _ = writeln!(o);
 
+    // Emit Wave 1 top-level classification extension
+    let _ = writeln!(o, "fn classify_wave1_decl(kind int) int {{");
+    for (k, cls) in crate::bootstrap::collect_wave1_decl_pairs(ir) {
+        let _ = writeln!(o, "    if kind == {k} {{ return {cls} }}");
+    }
+    let _ = writeln!(o, "    return 0");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    // Emit Wave 4 domain overlay classification extension
+    let _ = writeln!(o, "fn classify_domain_decl(kind int) int {{");
+    for (k, cls) in crate::bootstrap::collect_domain_decl_pairs(ir) {
+        let _ = writeln!(o, "    if kind == {k} {{ return {cls} }}");
+    }
+    let _ = writeln!(o, "    return 0");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    let mut diags: Vec<_> = ir.diag_rules.iter().collect();
+    diags.sort_by_key(|d| d.id);
+
     // Emit deterministic diag-rules lookup (1-based code_id & stage_id)
     let _ = writeln!(o, "fn diag_rule_id_for_kind(kind int) int {{");
-    for dr in &ir.diag_rules {
+    for dr in &diags {
         if let Some(r) = dr.on_rule {
             let _ = writeln!(o, "    if kind == {r} {{ return {} }}", dr.id);
         }
@@ -2834,7 +2830,7 @@ pub fn emit_auto_ast_structs(ir: &CodegenIr) -> Result<String> {
     let _ = writeln!(o);
 
     let _ = writeln!(o, "fn diag_rule_stage_for_id(id int) int {{");
-    for dr in &ir.diag_rules {
+    for dr in &diags {
         let _ = writeln!(
             o,
             "    if id == {} {{ return {} }}",
@@ -2846,11 +2842,80 @@ pub fn emit_auto_ast_structs(ir: &CodegenIr) -> Result<String> {
     let _ = writeln!(o, "}}");
     let _ = writeln!(o);
 
+    let _ = writeln!(o, "fn diag_rule_code_str(id int) Str {{");
+    for dr in &diags {
+        let _ = writeln!(
+            o,
+            "    if id == {} {{ return {} }}",
+            dr.id,
+            auto_str(&dr.code)
+        );
+    }
+    let _ = writeln!(o, "    return \"\"");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    let _ = writeln!(o, "fn diag_rule_msg_str(id int) Str {{");
+    for dr in &diags {
+        let _ = writeln!(
+            o,
+            "    if id == {} {{ return {} }}",
+            dr.id,
+            auto_str(&dr.message)
+        );
+    }
+    let _ = writeln!(o, "    return \"\"");
+    let _ = writeln!(o, "}}");
+    let _ = writeln!(o);
+
+    let _ = writeln!(o, "fn diag_rule_count_const() int {{ return {} }}", diags.len());
+    let _ = writeln!(o);
+
     o.push_str(AUTO_AST_PROJECTOR_BODY);
     Ok(o)
 }
 
-const AUTO_AST_PROJECTOR_BODY: &str = r#"
+pub(crate) const AUTO_AST_PROJECTOR_BODY: &str = r#"
+fn ap_digit_str(d int) Str {
+    if d == 0 { return "0" }
+    if d == 1 { return "1" }
+    if d == 2 { return "2" }
+    if d == 3 { return "3" }
+    if d == 4 { return "4" }
+    if d == 5 { return "5" }
+    if d == 6 { return "6" }
+    if d == 7 { return "7" }
+    if d == 8 { return "8" }
+    return "9"
+}
+
+fn ap_int_to_str(n int) Str {
+    if n == 0 { return "0" }
+    var v = n
+    var neg = 0
+    if v < 0 {
+        neg = 1
+        v = 0 - v
+    }
+    var rev = List<Str>.new()
+    for v > 0 {
+        let d = v % 10
+        rev.push(ap_digit_str(d))
+        v = v / 10
+    }
+    if neg != 0 {
+        rev.push("-")
+    }
+    var out = ""
+    var i = rev.len() - 1
+    for i >= 0 {
+        let part = rev.get(i).clone()
+        out = out + part
+        i = i - 1
+    }
+    return out
+}
+
 fn project_cst_to_ast(wire str) AutoProgramSummary {
     var pos = 0
     let has_err = parse_int_from(wire, pos)
@@ -2948,6 +3013,9 @@ fn project_cst_to_ast(wire str) AutoProgramSummary {
                     if cls == 0 && classify_wave1_decl(kind) != 0 {
                         cls = 6
                     }
+                    if cls == 0 && classify_domain_decl(kind) != 0 {
+                        cls = 7
+                    }
                     if cls == 0 {
                         let dspan = AutoSpan { start: nstart, end: nend }
                         let d = AutoDiag { stage_id: 2, code_id: -2, span: dspan }
@@ -2968,7 +3036,7 @@ fn project_cst_to_ast(wire str) AutoProgramSummary {
                     if cls == 2 { record_count = record_count + 1 }
                     if cls == 3 { enum_count = enum_count + 1 }
                     if cls == 4 { const_count = const_count + 1 }
-                    if cls == 6 { decl_ext_count = decl_ext_count + 1 }
+                    if cls == 6 || cls == 7 { decl_ext_count = decl_ext_count + 1 }
                     acc = (acc * 31 + cls * 1009 + kind + (nstart % 1000003) * 7 + (nend % 1000003) * 13) % 1000003
                 } else {
                     top_unwrap_depth = 0
@@ -3006,6 +3074,70 @@ fn project_cst_to_ast(wire str) AutoProgramSummary {
     }
 }
 
+fn project_cst_waves(wire str) AutoWaveSummary {
+    var pos = 0
+    let has_err = parse_int_from(wire, pos)
+    pos = next_sep_after(wire, pos)
+    let _err_start = parse_int_from(wire, pos)
+    pos = next_sep_after(wire, pos)
+    let _err_end = parse_int_from(wire, pos)
+    pos = next_sep_after(wire, pos)
+    let node_count = parse_int_from(wire, pos)
+    pos = next_sep_after(wire, pos)
+
+    var w0 = 0
+    var w1 = 0
+    var w2_stmt = 0
+    var w2_expr = 0
+    var w4 = 0
+    if has_err == 0 {
+        var idx = 0
+        for idx < node_count {
+            let kind = parse_int_from(wire, pos)
+            pos = next_sep_after(wire, pos)
+            let _nstart = parse_int_from(wire, pos)
+            pos = next_sep_after(wire, pos)
+            let _nend = parse_int_from(wire, pos)
+            pos = next_sep_after(wire, pos)
+            let flags = parse_int_from(wire, pos)
+            pos = next_sep_after(wire, pos)
+            let _depth = parse_int_from(wire, pos)
+            pos = next_sep_after(wire, pos)
+
+            if flags == 0 {
+                if classify_pilot_decl(kind) != 0 { w0 = w0 + 1 }
+                if classify_wave1_decl(kind) != 0 { w1 = w1 + 1 }
+                if is_stmt_rule(kind) { w2_stmt = w2_stmt + 1 }
+                if is_expr_kind(kind) { w2_expr = w2_expr + 1 }
+                if classify_domain_decl(kind) != 0 { w4 = w4 + 1 }
+            }
+            idx = idx + 1
+        }
+    }
+    return AutoWaveSummary {
+        wave0_pilot_count: w0,
+        wave1_decl_count: w1,
+        wave2_stmt_count: w2_stmt,
+        wave2_expr_count: w2_expr,
+        wave3_diag_rule_count: diag_rule_count_const(),
+        wave4_domain_count: w4
+    }
+}
+
+fn project_cst_canonical(wire str) Str {
+    let s = project_cst_to_ast(wire)
+    if s.has_diag != 0 {
+        var code_text = diag_rule_code_str(s.diag.code_id)
+        var msg_text = diag_rule_msg_str(s.diag.code_id)
+        if code_text.len_bytes() == 0 {
+            code_text = ap_int_to_str(s.diag.code_id)
+        }
+        return "DIAG|stage=" + ap_int_to_str(s.diag.stage_id) + "|code=" + code_text + "|span=" + ap_int_to_str(s.diag.span.start) + ".." + ap_int_to_str(s.diag.span.end) + "|msg=" + msg_text
+    }
+    let w = project_cst_waves(wire)
+    return "OK|fn=" + ap_int_to_str(s.fn_count) + "|rec=" + ap_int_to_str(s.record_count) + "|enum=" + ap_int_to_str(s.enum_count) + "|const=" + ap_int_to_str(s.const_count) + "|ext=" + ap_int_to_str(s.decl_ext_count) + "|stmt=" + ap_int_to_str(s.stmt_count) + "|expr=" + ap_int_to_str(s.expr_count) + "|w0=" + ap_int_to_str(w.wave0_pilot_count) + "|w1=" + ap_int_to_str(w.wave1_decl_count) + "|w4=" + ap_int_to_str(w.wave4_domain_count) + "|chk=" + ap_int_to_str(s.checksum)
+}
+
 fn ast_fn_count(wire str) int { let s = project_cst_to_ast(wire); return s.fn_count }
 fn ast_record_count(wire str) int { let s = project_cst_to_ast(wire); return s.record_count }
 fn ast_enum_count(wire str) int { let s = project_cst_to_ast(wire); return s.enum_count }
@@ -3018,21 +3150,29 @@ fn ast_diag_stage(wire str) int { let s = project_cst_to_ast(wire); return s.dia
 fn ast_diag_code(wire str) int { let s = project_cst_to_ast(wire); return s.diag.code_id }
 fn ast_diag_start(wire str) int { let s = project_cst_to_ast(wire); return s.diag.span.start }
 fn ast_diag_end(wire str) int { let s = project_cst_to_ast(wire); return s.diag.span.end }
+fn ast_wave0_count(wire str) int { let w = project_cst_waves(wire); return w.wave0_pilot_count }
+fn ast_wave1_count(wire str) int { let w = project_cst_waves(wire); return w.wave1_decl_count }
+fn ast_wave4_count(wire str) int { let w = project_cst_waves(wire); return w.wave4_domain_count }
+fn ast_diag_rule_count(_wire str) int { return diag_rule_count_const() }
 "#;
 
 // ============================================================================
 // Multi-Module Manifest Bundle Codegen (`codegen-bundle`)
 // ============================================================================
 
-struct BundleModuleSpec {
-    name: String,
-    grammar: PathBuf,
-    overlays: Vec<PathBuf>,
-    profile: Option<String>,
-    dialect: PathBuf,
+pub(crate) struct BundleModuleSpec {
+    pub(crate) name: String,
+    pub(crate) grammar: PathBuf,
+    pub(crate) overlays: Vec<PathBuf>,
+    pub(crate) profile: Option<String>,
+    pub(crate) dialect: PathBuf,
     lang: CodegenLang,
     options: CodegenOptions,
     out_rel: String,
+}
+
+pub(crate) fn codegen_bundle_specs(manifest_path: &Path) -> Result<Vec<BundleModuleSpec>> {
+    parse_bundle_manifest(manifest_path)
 }
 
 fn atom_prop_str(node: &AtomNode, key: &str) -> Option<String> {
@@ -3378,7 +3518,7 @@ pub fn codegen_bundle_from_manifest(
     })
 }
 
-const AUTO_WIRE_PROJECTOR_BODY: &str = r#"
+pub(crate) const AUTO_WIRE_PROJECTOR_BODY: &str = r#"
 // Parse the next non-negative decimal integer starting at byte offset `pos`.
 // Returns packed value in `parse_next_val` via helper pair (val / end_pos).
 fn parse_int_from(s str, start int) int {
@@ -3829,6 +3969,158 @@ pub fn run_loaded_projector_on_av(loaded: &LoadedModule, wire: &str) -> Result<i
     }
 }
 
+/// Compile one exported `(input str) Str` entry inside a generated `.at` source through
+/// the real ACE pipeline (`verify_auto_language` → `lower_checked_auto_language` → `ace-av-core`
+/// `verify_mir`/`encode_abc`/`decode_abc`/`verify_abc`) with `av.text-entry.str/1`.
+pub fn compile_auto_str_entry(auto_src: &str, entry_name: &str) -> Result<LoadedModule> {
+    let prog = parse_program_with(auto_src, SourceProfile::Auto).map_err(|d| {
+        DialectError::Hir(vec![DialectDiagnostic::from_source_span(
+            "codegen.auto-parse",
+            "codegen",
+            d.message,
+            auto_src,
+            d.span.start as u64,
+            d.span.end as u64,
+        )])
+    })?;
+    let caps = vec![RUNTIME_TEXT_CAPABILITY.to_string()];
+    let parts = compile_program_parts(&prog, auto_src, "aot_projector", &caps, SourceProfile::Auto)
+        .map_err(|ds| {
+            DialectError::Hir(
+                ds.into_iter()
+                    .map(|d| {
+                        DialectDiagnostic::from_source_span(
+                            "codegen.auto-compile",
+                            "codegen",
+                            d.message,
+                            auto_src,
+                            d.span.start as u64,
+                            d.span.end as u64,
+                        )
+                    })
+                    .collect(),
+            )
+        })?;
+    let mut checked = verify_auto_language(parts.bundle).map_err(|ds| {
+        DialectError::Hir(
+            ds.into_iter()
+                .map(|d| {
+                    DialectDiagnostic::from_source_span(
+                        "codegen.auto-verify",
+                        "codegen",
+                        d.message,
+                        auto_src,
+                        d.span.start as u64,
+                        d.span.end as u64,
+                    )
+                })
+                .collect(),
+        )
+    })?;
+    checked.require_capability(TEXT_STR_ENTRY_CAPABILITY);
+    let mir_entry = checked
+        .bundle()
+        .modules
+        .first()
+        .and_then(|m| {
+            let pref = format!("d_{entry_name}");
+            m.defs
+                .iter()
+                .find(|d| d.id_text == pref)
+                .map(|d| d.id_text.clone())
+        })
+        .unwrap_or_else(|| entry_name.to_string());
+
+    let mut mir = ace_lowering::lower_checked_auto_language(&checked, &mir_entry, 1).map_err(
+        |e| {
+            DialectError::Hir(vec![DialectDiagnostic::unspanned(
+                "codegen.auto-lower",
+                "codegen",
+                format!("lower_checked_auto_language failed for `{entry_name}`: {e:?}"),
+            )])
+        },
+    )?;
+    for cap in [RUNTIME_TEXT_CAPABILITY, TEXT_STR_ENTRY_CAPABILITY] {
+        if !mir.capabilities.iter().any(|c| c == cap) {
+            mir.capabilities.push(cap.to_string());
+        }
+    }
+    let verified = verify_mir(&mir).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "codegen.auto-mir-verify",
+            "codegen",
+            format!("MIR verify failed for `{entry_name}`: {e:?}"),
+        )])
+    })?;
+    let abc = encode_abc(verified.module()).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "codegen.auto-abc-encode",
+            "codegen",
+            format!("ABC encode failed for `{entry_name}`: {e:?}"),
+        )])
+    })?;
+    let decoded = decode_abc(&abc.to_flat()).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "codegen.auto-abc-decode",
+            "codegen",
+            format!("ABC decode failed for `{entry_name}`: {e:?}"),
+        )])
+    })?;
+    let loaded = verify_abc(decoded, &verified.module().owner).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "codegen.auto-abc-verify",
+            "codegen",
+            format!("ABC verify failed for `{entry_name}`: {e:?}"),
+        )])
+    })?;
+    Ok(loaded)
+}
+
+/// Run a compiled generated-Auto entry `(input str) Str` on the real AV VM.
+pub fn run_loaded_str_entry_on_av(loaded: &LoadedModule, input: &str) -> Result<String> {
+    let limits = ExecLimits {
+        max_steps: 200_000_000,
+        wall: std::time::Duration::from_secs(60),
+        ..ExecLimits::default()
+    };
+    let cancel = CancelFlag::new(false);
+    let (outcome, _trace) = execute_entry_text(loaded, &limits, &cancel, &[input.as_bytes()]);
+    match outcome {
+        ExecOutcome::Success {
+            value: Value::Str(handle),
+            ..
+        } => String::from_utf8(handle.bytes().to_vec()).map_err(|e| {
+            DialectError::Hir(vec![DialectDiagnostic::unspanned(
+                "codegen.auto-non-utf8",
+                "codegen",
+                format!("AV Str result is not valid UTF-8: {e}"),
+            )])
+        }),
+        ExecOutcome::Success { value, .. } => Err(DialectError::Hir(vec![
+            DialectDiagnostic::unspanned(
+                "codegen.auto-bad-return",
+                "codegen",
+                format!("expected Str return from generated Auto entry, got {value:?}"),
+            ),
+        ])),
+        other => Err(DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "codegen.auto-av-fail",
+            "codegen",
+            format!("AV execution of generated Auto entry failed: {other:?}"),
+        )])),
+    }
+}
+
+/// Compile and execute one exported `(input str) Str` function on the real AV VM.
+pub fn compile_and_run_auto_str_entry_on_av(
+    auto_src: &str,
+    entry_name: &str,
+    input: &str,
+) -> Result<String> {
+    let loaded = compile_auto_str_entry(auto_src, entry_name)?;
+    run_loaded_str_entry_on_av(&loaded, input)
+}
+
 /// Compile and execute one exported `(wire str) int` function inside generated `.at` on real AV VM.
 pub fn compile_and_run_auto_projector_on_av(
     auto_src: &str,
@@ -3873,7 +4165,7 @@ const BINOP_CODES: &[(DialectBinOp, i32)] = &[
     (DialectBinOp::Assign, 18),
 ];
 
-fn binop_code(op: DialectBinOp) -> i32 {
+pub(crate) fn binop_code(op: DialectBinOp) -> i32 {
     BINOP_CODES
         .iter()
         .find(|(o, _)| *o == op)
@@ -4066,7 +4358,7 @@ fn make_const_ident(prefix: &str, raw: &str, id: u32, used: &mut BTreeSet<String
     disamb
 }
 
-fn make_auto_fn_ident(prefix: &str, raw: &str, id: u32, used: &mut BTreeSet<String>) -> String {
+pub(crate) fn make_auto_fn_ident(prefix: &str, raw: &str, id: u32, used: &mut BTreeSet<String>) -> String {
     let clean = sanitize_ident(raw, false);
     let mut base = format!("{prefix}{clean}");
     if is_auto_reserved(&base) {

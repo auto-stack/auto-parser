@@ -132,6 +132,8 @@ fn run(args: &[String]) -> Result<()> {
         "codegen" => dialect_cmd::cmd_codegen(&args[1..]),
         #[cfg(feature = "dialect")]
         "codegen-bundle" => dialect_cmd::cmd_codegen_bundle(&args[1..]),
+        #[cfg(feature = "dialect")]
+        "bootstrap-verify" => dialect_cmd::cmd_bootstrap_verify(&args[1..]),
         other => Err(CoreError::InvalidInput(format!(
             "unknown subcommand `{other}` (run `auto-parser --help`)"
         ))),
@@ -1923,7 +1925,8 @@ fn print_help() {
             inspect-pkg  Verify and inspect an APE `.apepkg` archive\n    \
             dialect      Project, check HIR, run on AV, and emit Rust/C/ABC from `dialect.at`\n    \
             codegen      Generate deterministic AOT Rust or Auto projector code (`--lang rust|auto`)\n    \
-    codegen-bundle  Generate multiple modules deterministically from an Atom bundle manifest\n\n\
+    codegen-bundle  Generate multiple modules deterministically from an Atom bundle manifest\n    \
+    bootstrap-verify  Verify Stage B auto-parser-auto Gen1==Gen2==Gen3 0-Byte-Diff fixed point\n\n\
         OPTIONS:\n    \
             -h, --help       Print help information\n    \
             -V, --version    Print version information"

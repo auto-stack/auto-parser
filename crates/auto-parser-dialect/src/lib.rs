@@ -1,3 +1,4 @@
+pub mod bootstrap;
 pub mod codegen;
 pub mod corpus;
 pub mod domain;
@@ -16,15 +17,22 @@ use ace_syntax_runtime::program::GrammarProgram;
 use auto_parser_core::{compile_grammar, compile_grammar_with_overlays, ApgArtifact};
 
 pub use ace_av_core::ExecLimits;
+pub use crate::bootstrap::{
+    encode_apir1_wire, load_bootstrap_specs_from_manifest, run_bootstrap_fixed_point, sha256_hex,
+    validate_apir1_wire, Apir1Summary, BootstrapDialectReceipt, BootstrapFixedPointReport,
+    BootstrapInputSpec, FROZEN_APG_CONTAINER_VERSION, FROZEN_BOOTSTRAP_WIRE_MAGIC,
+    FROZEN_CODEGEN_IR_VERSION, FROZEN_DIALECT_SCHEMA_VERSION, FROZEN_GRAMMAR_SCHEMA_VERSION,
+};
 pub use crate::codegen::{
     codegen_bundle_from_manifest, codegen_from_files, codegen_from_files_with_options,
-    compile_and_run_auto_projector_on_av, compile_auto_projector_entry,
-    compute_codegen_source_hash, compute_codegen_source_hash_with_options,
-    compute_rust_wire_parity, emit_auto, emit_auto_ast_structs, emit_auto_with_options,
-    emit_rust, emit_rust_host_crate, emit_rust_with_options, encode_cst_wire,
-    run_loaded_projector_on_av, runtime_project_for_parity, AutoCodegenMode,
-    BundleCodegenReport, BundleModuleReport, CodegenIr, CodegenLang, CodegenOptions,
-    CodegenReport, RustCodegenTarget, WireParitySummary, GENERATOR_VERSION,
+    compile_and_run_auto_projector_on_av, compile_and_run_auto_str_entry_on_av,
+    compile_auto_projector_entry, compile_auto_str_entry, compute_codegen_source_hash,
+    compute_codegen_source_hash_with_options, compute_rust_wire_parity, emit_auto,
+    emit_auto_ast_structs, emit_auto_with_options, emit_rust, emit_rust_host_crate,
+    emit_rust_with_options, encode_cst_wire, run_loaded_projector_on_av,
+    run_loaded_str_entry_on_av, runtime_project_for_parity, AutoCodegenMode, BundleCodegenReport,
+    BundleModuleReport, CodegenIr, CodegenLang, CodegenOptions, CodegenReport, RustCodegenTarget,
+    WireParitySummary, GENERATOR_VERSION,
 };
 pub use crate::corpus::{
     parse_dialect_corpus, run_dialect_test_file, run_dialect_test_path, DialectCaseReport,

@@ -1287,6 +1287,153 @@ fn cmd_codegen_bundle_inner(args: &[String], json: bool) -> std::result::Result<
     Ok(())
 }
 
+pub fn cmd_bootstrap_verify(args: &[String]) -> Result<()> {
+    let json = args.iter().any(|a| a == "--json");
+    match cmd_bootstrap_verify_inner(args, json) {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            if json {
+                let payload = JsonDialectErrorEnvelope {
+                    ok: false,
+                    error: err.to_string(),
+                    diagnostics: err.diagnostics(),
+                };
+                if let Ok(s) = serde_json::to_string_pretty(&payload) {
+                    eprintln!("{s}");
+                } else {
+                    eprintln!("error: {err}");
+                }
+            } else {
+                eprintln!("error: {err}");
+            }
+            process::exit(1);
+        }
+    }
+}
+
+fn cmd_bootstrap_verify_inner(
+    args: &[String],
+    json: bool,
+) -> std::result::Result<(), DialectError> {
+    let mut auto_compiler: Option<PathBuf> = None;
+    let mut manifest_path: Option<PathBuf> = None;
+    let mut receipt_path: Option<PathBuf> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "Verify Stage B `auto-parser-auto` Gen1 == Gen2 == Gen3 0-Byte-Diff fixed point.\n\n\
+                     USAGE:\n    \
+                         auto-parser bootstrap-verify --auto-compiler <auto_parser_auto.at> --manifest <bundle.at> [--receipt <out.json>] [--json]"
+                );
+                return Ok(());
+            }
+            "--auto-compiler" => {
+                i += 1;
+                auto_compiler = Some(PathBuf::from(req_val(args, i, "--auto-compiler")?));
+            }
+            "--manifest" | "-m" => {
+                i += 1;
+                manifest_path = Some(PathBuf::from(req_val(args, i, "--manifest")?));
+            }
+            "--receipt" | "-o" => {
+                i += 1;
+                receipt_path = Some(PathBuf::from(req_val(args, i, "--receipt")?));
+            }
+            "--json" => {}
+            arg if arg.starts_with('-') => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unknown flag `{arg}` for `bootstrap-verify`"
+                ))));
+            }
+            pos => {
+                return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                    "unexpected positional argument `{pos}` for `bootstrap-verify`"
+                ))));
+            }
+        }
+        i += 1;
+    }
+
+    let compiler_path = auto_compiler.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`bootstrap-verify` requires `--auto-compiler <auto_parser_auto.at>`".into(),
+        ))
+    })?;
+    let mpath = manifest_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`bootstrap-verify` requires `--manifest <bundle.at>`".into(),
+        ))
+    })?;
+
+    let specs = auto_parser_dialect::load_bootstrap_specs_from_manifest(&mpath)?;
+    let report = std::thread::Builder::new()
+        .name("bootstrap-verify".to_string())
+        .stack_size(32 * 1024 * 1024)
+        .spawn(move || auto_parser_dialect::run_bootstrap_fixed_point(&compiler_path, &specs))
+        .map_err(|e| DialectError::io("bootstrap-verify thread".to_string(), e))?
+        .join()
+        .map_err(|_| {
+            DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "bootstrap.thread-panic",
+                "bootstrap",
+                "bootstrap-verify worker thread panicked",
+            )])
+        })??;
+
+    if let Some(rpath) = receipt_path {
+        if let Some(parent) = rpath.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| DialectError::io(parent.display().to_string(), e))?;
+            }
+        }
+        let body = serde_json::to_string_pretty(&report).map_err(|e| {
+            DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "bootstrap.receipt-encode",
+                "bootstrap",
+                format!("failed to encode bootstrap receipt JSON: {e}"),
+            )])
+        })? + "\n";
+        fs::write(&rpath, body.as_bytes())
+            .map_err(|e| DialectError::io(rpath.display().to_string(), e))?;
+    }
+
+    #[derive(Serialize)]
+    struct JsonBootstrapEnvelope {
+        ok: bool,
+        #[serde(flatten)]
+        report: auto_parser_dialect::BootstrapFixedPointReport,
+    }
+
+    if json {
+        print_dialect_json(&JsonBootstrapEnvelope {
+            ok: report.all_fixed_points_match,
+            report,
+        })?;
+    } else {
+        println!(
+            "ok: bootstrap fixed point verified for {} dialects (all_match={}, auto_parser_auto_sha256={})",
+            report.dialects.len(),
+            report.all_fixed_points_match,
+            report.auto_parser_auto_sha256
+        );
+        for d in &report.dialects {
+            println!(
+                "  {} [{}] {}B gen1=gen2=gen3={} av_exec={}",
+                d.name,
+                d.profile,
+                d.bytes,
+                &d.gen1_sha256[..16],
+                d.gen2_av_exec_ok
+            );
+        }
+    }
+    Ok(())
+}
+
 fn print_dialect_help() {
     println!(
         "auto-parser dialect - Layer B CST -> ACE HIR / AV / AC Native / Rust / Python / C11 toolchain\n\n\

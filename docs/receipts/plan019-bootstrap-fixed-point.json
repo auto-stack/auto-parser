@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "frozen_grammar_schema": "2",
+  "frozen_apg_version": 2,
+  "frozen_dialect_schema": 2,
+  "frozen_codegen_ir_version": 1,
+  "bootstrap_wire_magic": "APIR1",
+  "generator_version": "0.1.0",
+  "auto_parser_auto_sha256": "882d564feedfb44c3a159c93263799205323d20f3008b953bec8f896aafadfae",
+  "all_fixed_points_match": true,
+  "dialects": [
+    {
+      "name": "auto_mini_ast",
+      "profile": "auto",
+      "grammar_id": "ae19cf4b877c3b1fbfec42630513e3b21030a2ac2cc8d2f55b82c906d60ace56",
+      "source_hash": "18beec2b1937be7f75d038a21a36a702eae4bf854f80b79a45e78ad74136f07a",
+      "bytes": 24419,
+      "gen1_sha256": "f1007306f58387a6ecf5866ebec220cd6de204e74bd5cc91935a9424c5ae905a",
+      "gen2_sha256": "f1007306f58387a6ecf5866ebec220cd6de204e74bd5cc91935a9424c5ae905a",
+      "gen3_sha256": "f1007306f58387a6ecf5866ebec220cd6de204e74bd5cc91935a9424c5ae905a",
+      "fixed_point_ok": true,
+      "gen2_av_exec_ok": true
+    },
+    {
+      "name": "wave0_pilot",
+      "profile": "auto",
+      "grammar_id": "f4c22ff542915db2c71e2da1ac938f602d318a338abead45ab8a05b86b97b5e6",
+      "source_hash": "678808223b731fe531c9c4e6a5af3ba091789890186ac1fd4cac8f12dedb3091",
+      "bytes": 41338,
+      "gen1_sha256": "3fcb5696c36be18f05c815ecac515d898f1a5cb14434602a77fdece86f7eceb1",
+      "gen2_sha256": "3fcb5696c36be18f05c815ecac515d898f1a5cb14434602a77fdece86f7eceb1",
+      "gen3_sha256": "3fcb5696c36be18f05c815ecac515d898f1a5cb14434602a77fdece86f7eceb1",
+      "fixed_point_ok": true,
+      "gen2_av_exec_ok": true
+    },
+    {
+      "name": "wave1_decls",
+      "profile": "auto",
+      "grammar_id": "f4c22ff542915db2c71e2da1ac938f602d318a338abead45ab8a05b86b97b5e6",
+      "source_hash": "5304d4cf40b8b673ac16523fccad68de1835f2990dd2307643d3f3bf2c9f7adc",
+      "bytes": 41374,
+      "gen1_sha256": "c179fa501d4779810cb9f26aa854584b0c3e381d9a4c1868c1facc116c628cd1",
+      "gen2_sha256": "c179fa501d4779810cb9f26aa854584b0c3e381d9a4c1868c1facc116c628cd1",
+      "gen3_sha256": "c179fa501d4779810cb9f26aa854584b0c3e381d9a4c1868c1facc116c628cd1",
+      "fixed_point_ok": true,
+      "gen2_av_exec_ok": true
+    },
+    {
+      "name": "wave3_diags",
+      "profile": "auto",
+      "grammar_id": "f4c22ff542915db2c71e2da1ac938f602d318a338abead45ab8a05b86b97b5e6",
+      "source_hash": "418792ac23a32b60656256fc6a34d6150b9edcb5662fd19a8be3a3e6b49c153d",
+      "bytes": 42206,
+      "gen1_sha256": "562f4ababe8e8ccfca383467a2a8fd9a15836f673d05355389006d93d9d2b301",
+      "gen2_sha256": "562f4ababe8e8ccfca383467a2a8fd9a15836f673d05355389006d93d9d2b301",
+      "gen3_sha256": "562f4ababe8e8ccfca383467a2a8fd9a15836f673d05355389006d93d9d2b301",
+      "fixed_point_ok": true,
+      "gen2_av_exec_ok": true
+    },
+    {
+      "name": "wave4_age",
+      "profile": "age-h0",
+      "grammar_id": "15b9c30ebc84dbdd495912b9388cac6d4376d358ed83360e5886b1ccb9f604c8",
+      "source_hash": "e169ebf8108b44f0ebfed4d9c3af693785a1422cc21898b18fe41eaff7690c27",
+      "bytes": 25764,
+      "gen1_sha256": "a3df6dae44e95e20397e867350bd8e75a90590a4a8df3db4088a5d89c62053f0",
+      "gen2_sha256": "a3df6dae44e95e20397e867350bd8e75a90590a4a8df3db4088a5d89c62053f0",
+      "gen3_sha256": "a3df6dae44e95e20397e867350bd8e75a90590a4a8df3db4088a5d89c62053f0",
+      "fixed_point_ok": true,
+      "gen2_av_exec_ok": true
+    },
+    {
+      "name": "wave4_config",
+      "profile": "config-document",
+      "grammar_id": "130f7519724d77c03e26d759a74c43c163993b5a13209752c9b50b86a0ed02cd",
+      "source_hash": "9022efad64d07732e1c004d66d1ee287bfd9dff91ea507a264bc1e5f7eb78428",
+      "bytes": 28669,
+      "gen1_sha256": "b8feb6f859ed957692068fea6aa6dcec80057ccfc84d9cff2c2d7de43cbc117e",
+      "gen2_sha256": "b8feb6f859ed957692068fea6aa6dcec80057ccfc84d9cff2c2d7de43cbc117e",
+      "gen3_sha256": "b8feb6f859ed957692068fea6aa6dcec80057ccfc84d9cff2c2d7de43cbc117e",
+      "fixed_point_ok": true,
+      "gen2_av_exec_ok": true
+    },
+    {
+      "name": "wave4_ui_component",
+      "profile": "age-component",
+      "grammar_id": "e7c37b715a4950595266612d94f0ba0f442004a1f8c7a388587fd7ef58cc38c7",
+      "source_hash": "6e010012beb01bb389a5c396de45814c4e733467fbba69f76db7372eda66967b",
+      "bytes": 38423,
+      "gen1_sha256": "c2f0fd596267fae9b4b2fc90f806f4329bc2e10e8a557c007550596796e6dbe6",
+      "gen2_sha256": "c2f0fd596267fae9b4b2fc90f806f4329bc2e10e8a557c007550596796e6dbe6",
+      "gen3_sha256": "c2f0fd596267fae9b4b2fc90f806f4329bc2e10e8a557c007550596796e6dbe6",
+      "fixed_point_ok": true,
+      "gen2_av_exec_ok": true
+    }
+  ]
+}

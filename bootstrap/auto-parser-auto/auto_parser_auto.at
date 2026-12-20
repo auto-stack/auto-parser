@@ -1,0 +1,1072 @@
+// @auto-parser-auto (Stage B pure Auto codegen compiler)
+// Frozen contracts: grammar-schema/2, APG2, dialect-schema/2, CodegenIr/v1, APIR1
+// Zero external imports; pure SourceProfile::Auto; LF-only deterministic output.
+
+fn ap_join_rows(rows List<Str>, count int) Str {
+    if count == 0 { return "" }
+    if count == 1 { return rows.remove(rows.len() - 1) }
+    let nright = count / 2
+    let right = ap_join_rows(rows, nright)
+    let left = ap_join_rows(rows, count - nright)
+    return left + right
+}
+
+fn ap_is_digit(cp int) bool {
+    return cp >= 48 && cp <= 57
+}
+
+fn ap_trim_ws(s str) bool {
+    let n = s.len_bytes()
+    var i = 0
+    for i < n {
+        let cp = s.char_at(i).to_codepoint()
+        if cp != 32 && cp != 9 && cp != 13 && cp != 10 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn ap_parse_u32(s str) int {
+    let n = s.len_bytes()
+    if n == 0 { return -1 }
+    var i = 0
+    var acc = 0
+    for i < n {
+        let cp = s.char_at(i).to_codepoint()
+        if !ap_is_digit(cp) { return -1 }
+        acc = acc * 10 + (cp - 48)
+        i = i + 1
+    }
+    return acc
+}
+
+fn ap_parse_i32(s str) int {
+    let n = s.len_bytes()
+    if n == 0 { return -999999999 }
+    var i = 0
+    var neg = 0
+    if s.char_at(0).to_codepoint() == 45 {
+        neg = 1
+        i = 1
+        if n == 1 { return -999999999 }
+    }
+    var acc = 0
+    for i < n {
+        let cp = s.char_at(i).to_codepoint()
+        if !ap_is_digit(cp) { return -999999999 }
+        acc = acc * 10 + (cp - 48)
+        i = i + 1
+    }
+    if neg != 0 { return 0 - acc }
+    return acc
+}
+
+fn ap_unescape_pipe_and_quote(s str) Str {
+    // APIR1 already escapes \\, \", \n, \r, \t identically to auto_str().
+    // Only \| must be unescaped back to |.
+    var rows = List<Str>.new()
+    let n = s.len_bytes()
+    var seg = 0
+    var i = 0
+    rows.push("\"")
+    for i < n {
+        let cp = s.char_at(i).to_codepoint()
+        if cp == 92 && i + 1 < n {
+            let nxt = s.char_at(i + 1).to_codepoint()
+            if nxt == 124 {
+                if i > seg {
+                    rows.push(s.slice(seg, i).clone())
+                }
+                rows.push("|")
+                i = i + 2
+                seg = i
+            } else {
+                i = i + 2
+            }
+        } else {
+            i = i + 1
+        }
+    }
+    if n > seg {
+        rows.push(s.slice(seg, n).clone())
+    }
+    rows.push("\"")
+    return ap_join_rows(rows, rows.len())
+}
+
+fn ap_find_field_start(line str, target int) int {
+    let n = line.len_bytes()
+    var field = 0
+    var i = 0
+    if target == 0 { return 0 }
+    for i < n {
+        let cp = line.char_at(i).to_codepoint()
+        if cp == 92 && i + 1 < n {
+            i = i + 2
+        } else if cp == 124 {
+            field = field + 1
+            if field == target {
+                return i + 1
+            }
+            i = i + 1
+        } else {
+            i = i + 1
+        }
+    }
+    return -1
+}
+
+fn ap_find_field_end(line str, start int) int {
+    let n = line.len_bytes()
+    var i = start
+    for i < n {
+        let cp = line.char_at(i).to_codepoint()
+        if cp == 92 && i + 1 < n {
+            i = i + 2
+        } else if cp == 124 {
+            return i
+        } else {
+            i = i + 1
+        }
+    }
+    return n
+}
+
+fn ap_count_fields(line str) int {
+    let n = line.len_bytes()
+    var count = 1
+    var i = 0
+    for i < n {
+        let cp = line.char_at(i).to_codepoint()
+        if cp == 92 && i + 1 < n {
+            i = i + 2
+        } else if cp == 124 {
+            count = count + 1
+            i = i + 1
+        } else {
+            i = i + 1
+        }
+    }
+    return count
+}
+
+fn ap_field(line str, idx int) Str {
+    let s = ap_find_field_start(line, idx)
+    if s < 0 { return "" }
+    let e = ap_find_field_end(line, s)
+    return line.slice(s, e).clone()
+}
+
+fn ap_emit_bool_dispatcher(rows List<Str>, fn_name str, csv str) int {
+    rows.push("fn ")
+    rows.push(fn_name.clone())
+    rows.push("(kind int) bool {\n")
+    let n = csv.len_bytes()
+    if n > 0 {
+        var seg = 0
+        var i = 0
+        for i <= n {
+            if i == n || csv.char_at(i).to_codepoint() == 44 {
+                if i > seg {
+                    let item = csv.slice(seg, i)
+                    rows.push("    if kind == ")
+                    rows.push(item.clone())
+                    rows.push(" { return true }\n")
+                }
+                seg = i + 1
+            }
+            i = i + 1
+        }
+    }
+    rows.push("    return false\n}\n\n")
+    return 0
+}
+
+fn ap_emit_pair_arms(rows List<Str>, csv str) int {
+    let n = csv.len_bytes()
+    if n == 0 { return 0 }
+    var seg = 0
+    var i = 0
+    for i <= n {
+        if i == n || csv.char_at(i).to_codepoint() == 44 {
+            if i > seg {
+                let pair = csv.slice(seg, i)
+                var colon = -1
+                var j = 0
+                for j < pair.len_bytes() {
+                    if pair.char_at(j).to_codepoint() == 58 {
+                        colon = j
+                        j = pair.len_bytes()
+                    } else {
+                        j = j + 1
+                    }
+                }
+                if colon > 0 {
+                    let k = pair.slice(0, colon)
+                    let v = pair.slice(colon + 1, pair.len_bytes())
+                    rows.push("    if kind == ")
+                    rows.push(k.clone())
+                    rows.push(" { return ")
+                    rows.push(v.clone())
+                    rows.push(" }\n")
+                }
+            }
+            seg = i + 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn ap_emit_pair_arms_named(rows List<Str>, param str, csv str) int {
+    let n = csv.len_bytes()
+    if n == 0 { return 0 }
+    var seg = 0
+    var i = 0
+    for i <= n {
+        if i == n || csv.char_at(i).to_codepoint() == 44 {
+            if i > seg {
+                let pair = csv.slice(seg, i)
+                var colon = -1
+                var j = 0
+                for j < pair.len_bytes() {
+                    if pair.char_at(j).to_codepoint() == 58 {
+                        colon = j
+                        j = pair.len_bytes()
+                    } else {
+                        j = j + 1
+                    }
+                }
+                if colon > 0 {
+                    let k = pair.slice(0, colon)
+                    let v = pair.slice(colon + 1, pair.len_bytes())
+                    rows.push("    if ")
+                    rows.push(param.clone())
+                    rows.push(" == ")
+                    rows.push(k.clone())
+                    rows.push(" { return ")
+                    rows.push(v.clone())
+                    rows.push(" }\n")
+                }
+            }
+            seg = i + 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn ap_validate_csv_u32(csv str) bool {
+    let n = csv.len_bytes()
+    if n == 0 { return true }
+    var seg = 0
+    var i = 0
+    for i <= n {
+        if i == n || csv.char_at(i).to_codepoint() == 44 {
+            if i == seg { return false }
+            if ap_parse_u32(csv.slice(seg, i)) < 0 { return false }
+            seg = i + 1
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn ap_validate_csv_pairs(csv str) bool {
+    let n = csv.len_bytes()
+    if n == 0 { return true }
+    var seg = 0
+    var i = 0
+    for i <= n {
+        if i == n || csv.char_at(i).to_codepoint() == 44 {
+            if i == seg { return false }
+            let pair = csv.slice(seg, i)
+            var colon = -1
+            var j = 0
+            for j < pair.len_bytes() {
+                if pair.char_at(j).to_codepoint() == 58 {
+                    colon = j
+                    j = pair.len_bytes()
+                } else {
+                    j = j + 1
+                }
+            }
+            if colon <= 0 || colon + 1 >= pair.len_bytes() { return false }
+            if ap_parse_u32(pair.slice(0, colon)) < 0 { return false }
+            if ap_parse_i32(pair.slice(colon + 1, pair.len_bytes())) == -999999999 { return false }
+            seg = i + 1
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn ap_has_code(codes List<Str>, cand str) bool {
+    var i = 0
+    for i < codes.len() {
+        if codes.get(i).clone() == cand {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn codegen_auto_frontend(apir str) Str {
+    let total = apir.len_bytes()
+    var lines = List<Str>.new()
+    var ls = 0
+    var li = 0
+    for li <= total {
+        if li == total || apir.char_at(li).to_codepoint() == 10 {
+            if li > ls {
+                lines.push(apir.slice(ls, li).clone())
+            }
+            ls = li + 1
+        }
+        li = li + 1
+    }
+    if lines.len() == 0 {
+        return "ERROR:apir1.empty:empty APIR1 input"
+    }
+
+    let hdr = lines.get(0).clone()
+    if ap_count_fields(hdr) != 10 {
+        return "ERROR:apir1.header-arity:expected 10 header fields"
+    }
+    let magic = ap_field(hdr, 0)
+    if magic != "APIR1" {
+        return "ERROR:apir1.bad-magic:expected APIR1"
+    }
+    let apg_ver = ap_parse_u32(ap_field(hdr, 1))
+    let dia_ver = ap_parse_u32(ap_field(hdr, 2))
+    let ir_ver = ap_parse_u32(ap_field(hdr, 3))
+    if apg_ver != 2 || dia_ver != 2 || ir_ver != 1 {
+        return "ERROR:apir1.version-mismatch:expected frozen (2,2,1)"
+    }
+    let gen_ver = ap_field(hdr, 4)
+    let mode_name = ap_field(hdr, 5)
+    let grammar_name = ap_field(hdr, 6)
+    let grammar_id = ap_field(hdr, 7)
+    let source_hash = ap_field(hdr, 8)
+    let profile = ap_field(hdr, 9)
+    if gen_ver.len_bytes() == 0 || mode_name.len_bytes() == 0 || grammar_name.len_bytes() == 0 || grammar_id.len_bytes() == 0 || source_hash.len_bytes() == 0 || profile.len_bytes() == 0 {
+        return "ERROR:apir1.empty-header-field:header field cannot be empty"
+    }
+
+    var sym_rows = List<Str>.new()
+    var unwrap_csv = ""
+    var topskip_csv = ""
+    var blkskip_csv = ""
+    var noop_csv = ""
+    var stmt_csv = ""
+    var expr_csv = ""
+    var top_csv = ""
+    var pilot_csv = ""
+    var wave1_csv = ""
+    var domain_csv = ""
+    var binop_csv = ""
+    var unary_csv = ""
+
+    var diag_ids = List<Str>.new()
+    var diag_stages = List<Str>.new()
+    var diag_rules = List<Str>.new()
+    var diag_toks = List<Str>.new()
+    var diag_codes = List<Str>.new()
+    var diag_msgs = List<Str>.new()
+    var saw_end = 0
+
+    var idx = 1
+    for idx < lines.len() {
+        let line = lines.get(idx).clone()
+        if line == "END" {
+            saw_end = 1
+            idx = lines.len()
+        } else {
+            let tag = ap_field(line, 0)
+            if tag == "RULE" || tag == "TOK" || tag == "FIELD" {
+                if ap_count_fields(line) != 3 { return "ERROR:apir1.bad-sym:expected 3 fields" }
+                let kid = ap_field(line, 1)
+                let sym = ap_field(line, 2)
+                if ap_parse_u32(kid) < 0 || sym.len_bytes() == 0 { return "ERROR:apir1.bad-sym:invalid id or symbol" }
+                sym_rows.push("fn ")
+                sym_rows.push(sym.move)
+                sym_rows.push("() int { return ")
+                sym_rows.push(kid.move)
+                sym_rows.push(" }\n")
+            } else if tag == "UNWRAP" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-list:UNWRAP" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_u32(v) { return "ERROR:apir1.bad-list-elem:UNWRAP" }
+                unwrap_csv = v.move
+            } else if tag == "TOPSKIP" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-list:TOPSKIP" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_u32(v) { return "ERROR:apir1.bad-list-elem:TOPSKIP" }
+                topskip_csv = v.move
+            } else if tag == "BLKSKIP" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-list:BLKSKIP" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_u32(v) { return "ERROR:apir1.bad-list-elem:BLKSKIP" }
+                blkskip_csv = v.move
+            } else if tag == "NOOP" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-list:NOOP" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_u32(v) { return "ERROR:apir1.bad-list-elem:NOOP" }
+                noop_csv = v.move
+            } else if tag == "STMT" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-list:STMT" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_u32(v) { return "ERROR:apir1.bad-list-elem:STMT" }
+                stmt_csv = v.move
+            } else if tag == "EXPR" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-list:EXPR" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_u32(v) { return "ERROR:apir1.bad-list-elem:EXPR" }
+                expr_csv = v.move
+            } else if tag == "TOP" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-map:TOP" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_pairs(v) { return "ERROR:apir1.bad-pair:TOP" }
+                top_csv = v.move
+            } else if tag == "PILOT" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-map:PILOT" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_pairs(v) { return "ERROR:apir1.bad-pair:PILOT" }
+                pilot_csv = v.move
+            } else if tag == "WAVE1" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-map:WAVE1" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_pairs(v) { return "ERROR:apir1.bad-pair:WAVE1" }
+                wave1_csv = v.move
+            } else if tag == "DOMAIN" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-map:DOMAIN" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_pairs(v) { return "ERROR:apir1.bad-pair:DOMAIN" }
+                domain_csv = v.move
+            } else if tag == "BINOP" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-map:BINOP" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_pairs(v) { return "ERROR:apir1.bad-pair:BINOP" }
+                binop_csv = v.move
+            } else if tag == "UNARY" {
+                if ap_count_fields(line) != 2 { return "ERROR:apir1.bad-map:UNARY" }
+                let v = ap_field(line, 1)
+                if !ap_validate_csv_pairs(v) { return "ERROR:apir1.bad-pair:UNARY" }
+                unary_csv = v.move
+            } else if tag == "DIAG" {
+                if ap_count_fields(line) != 7 { return "ERROR:apir1.bad-diag:expected 7 fields" }
+                let did = ap_field(line, 1)
+                let dstg = ap_field(line, 2)
+                let drule = ap_field(line, 3)
+                let dtok = ap_field(line, 4)
+                let dcode = ap_field(line, 5)
+                let dmsg = ap_field(line, 6)
+                let did_n = ap_parse_u32(did)
+                let dstg_n = ap_parse_u32(dstg)
+                let drule_n = ap_parse_u32(drule)
+                let dtok_n = ap_parse_u32(dtok)
+                if did_n <= 0 || dstg_n < 1 || dstg_n > 5 || (drule_n == 0 && dtok_n == 0) {
+                    return "ERROR:apir1.bad-diag-fields:numeric bounds violated"
+                }
+                if ap_trim_ws(dcode) || ap_has_code(diag_codes, dcode) {
+                    return "ERROR:apir1.bad-diag-code:empty or duplicate diag code"
+                }
+                if ap_trim_ws(dmsg) {
+                    return "ERROR:apir1.bad-diag-msg:empty diag message"
+                }
+                diag_ids.push(did.move)
+                diag_stages.push(dstg.move)
+                diag_rules.push(drule.move)
+                diag_toks.push(dtok.move)
+                diag_codes.push(dcode.move)
+                diag_msgs.push(dmsg.move)
+            } else {
+                return "ERROR:apir1.unknown-tag:" + tag
+            }
+            idx = idx + 1
+        }
+    }
+
+    if saw_end == 0 {
+        return "ERROR:apir1.missing-end:missing END trailer"
+    }
+
+    var rows = List<Str>.new()
+    rows.push("// @generated by auto-parser codegen (v")
+    rows.push(gen_ver.move)
+    rows.push(")\n// mode: ")
+    rows.push(mode_name.move)
+    rows.push("\n// grammar: ")
+    rows.push(grammar_name.move)
+    rows.push("\n// grammar_id: ")
+    rows.push(grammar_id.clone())
+    rows.push("\n// source_hash: ")
+    rows.push(source_hash.clone())
+    rows.push("\n// profile: ")
+    rows.push(profile.move)
+    rows.push("\n// DO NOT EDIT BY HAND\n\n")
+
+    rows.push("fn generated_grammar_id() Str {\n    let out str = ")
+    rows.push(ap_unescape_pipe_and_quote(grammar_id))
+    rows.push("\n    return out.clone()\n}\n\n")
+
+    rows.push("fn generated_source_hash() Str {\n    let out str = ")
+    rows.push(ap_unescape_pipe_and_quote(source_hash))
+    rows.push("\n    return out.clone()\n}\n\n")
+
+    var si = 0
+    for si < sym_rows.len() {
+        rows.push(sym_rows.get(si).clone())
+        si = si + 1
+    }
+    rows.push("\n")
+
+    ap_emit_bool_dispatcher(rows, "is_unwrap_rule", unwrap_csv)
+    ap_emit_bool_dispatcher(rows, "is_top_skip_token", topskip_csv)
+    ap_emit_bool_dispatcher(rows, "is_block_skip_token", blkskip_csv)
+    ap_emit_bool_dispatcher(rows, "is_noop_rule", noop_csv)
+
+    rows.push("fn classify_top_item(kind int) int {\n")
+    ap_emit_pair_arms(rows, top_csv)
+    rows.push("    if is_top_skip_token(kind) { return 5 }\n    return 0\n}\n\n")
+
+    rows.push("fn classify_binop(tok int) int {\n")
+    ap_emit_pair_arms_named(rows, "tok", binop_csv)
+    rows.push("    return 0\n}\n\n")
+
+    rows.push("fn classify_unary(rule int) int {\n")
+    ap_emit_pair_arms_named(rows, "rule", unary_csv)
+    rows.push("    return 0\n}\n\n")
+
+    ap_push_wire_body(rows)
+
+    rows.push("\n// === Stage A: Real Auto AST/Diagnostic structs (auto-mode: ast) ===\n\n")
+    rows.push("type AutoSpan { start int; end int }\n")
+    rows.push("type AutoDiag { stage_id int; code_id int; span AutoSpan }\n")
+    rows.push("type AutoDiagQuad { stage_id int; code_id int; start int; end int; rule_id int }\n")
+    rows.push("type AutoWaveSummary { wave0_pilot_count int; wave1_decl_count int; wave2_stmt_count int; wave2_expr_count int; wave3_diag_rule_count int; wave4_domain_count int }\n")
+    rows.push("type AutoProgramSummary { fn_count int; record_count int; enum_count int; const_count int; decl_ext_count int; stmt_count int; expr_count int; checksum int; has_diag int; diag AutoDiag }\n\n")
+
+    ap_emit_bool_dispatcher(rows, "is_stmt_rule", stmt_csv)
+    ap_emit_bool_dispatcher(rows, "is_expr_kind", expr_csv)
+
+    rows.push("fn classify_pilot_decl(kind int) int {\n")
+    ap_emit_pair_arms(rows, pilot_csv)
+    rows.push("    return 0\n}\n\n")
+
+    rows.push("fn classify_wave1_decl(kind int) int {\n")
+    ap_emit_pair_arms(rows, wave1_csv)
+    rows.push("    return 0\n}\n\n")
+
+    rows.push("fn classify_domain_decl(kind int) int {\n")
+    ap_emit_pair_arms(rows, domain_csv)
+    rows.push("    return 0\n}\n\n")
+
+    rows.push("fn diag_rule_id_for_kind(kind int) int {\n")
+    var di = 0
+    for di < diag_ids.len() {
+        let did = diag_ids.get(di).clone()
+        let dr = diag_rules.get(di).clone()
+        let dt = diag_toks.get(di).clone()
+        if dr != "0" {
+            rows.push("    if kind == ")
+            rows.push(dr.move)
+            rows.push(" { return ")
+            rows.push(did.clone())
+            rows.push(" }\n")
+        }
+        if dt != "0" {
+            rows.push("    if kind == ")
+            rows.push(dt.move)
+            rows.push(" { return ")
+            rows.push(did.clone())
+            rows.push(" }\n")
+        }
+        di = di + 1
+    }
+    rows.push("    return 0\n}\n\n")
+
+    rows.push("fn diag_rule_stage_for_id(id int) int {\n")
+    di = 0
+    for di < diag_ids.len() {
+        rows.push("    if id == ")
+        rows.push(diag_ids.get(di).clone())
+        rows.push(" { return ")
+        rows.push(diag_stages.get(di).clone())
+        rows.push(" }\n")
+        di = di + 1
+    }
+    rows.push("    return 1\n}\n\n")
+
+    rows.push("fn diag_rule_code_str(id int) Str {\n")
+    di = 0
+    for di < diag_ids.len() {
+        rows.push("    if id == ")
+        rows.push(diag_ids.get(di).clone())
+        rows.push(" { return ")
+        rows.push(ap_unescape_pipe_and_quote(diag_codes.get(di).clone()))
+        rows.push(" }\n")
+        di = di + 1
+    }
+    rows.push("    return \"\"\n}\n\n")
+
+    rows.push("fn diag_rule_msg_str(id int) Str {\n")
+    di = 0
+    for di < diag_ids.len() {
+        rows.push("    if id == ")
+        rows.push(diag_ids.get(di).clone())
+        rows.push(" { return ")
+        rows.push(ap_unescape_pipe_and_quote(diag_msgs.get(di).clone()))
+        rows.push(" }\n")
+        di = di + 1
+    }
+    rows.push("    return \"\"\n}\n\n")
+
+    rows.push("fn diag_rule_count_const() int { return ")
+    rows.push(ap_int_to_str(diag_ids.len()))
+    rows.push(" }\n\n")
+
+    ap_push_ast_body(rows)
+    return ap_join_rows(rows, rows.len())
+}
+
+fn ap_digit_str(d int) Str {
+    if d == 0 { return "0" }
+    if d == 1 { return "1" }
+    if d == 2 { return "2" }
+    if d == 3 { return "3" }
+    if d == 4 { return "4" }
+    if d == 5 { return "5" }
+    if d == 6 { return "6" }
+    if d == 7 { return "7" }
+    if d == 8 { return "8" }
+    return "9"
+}
+
+fn ap_int_to_str(n int) Str {
+    if n == 0 { return "0" }
+    var v = n
+    var rev = List<Str>.new()
+    for v > 0 {
+        rev.push(ap_digit_str(v % 10))
+        v = v / 10
+    }
+    var rows = List<Str>.new()
+    var i = rev.len() - 1
+    for i >= 0 {
+        rows.push(rev.get(i).clone())
+        i = i - 1
+    }
+    return ap_join_rows(rows, rows.len())
+}
+
+fn ap_push_wire_body(rows List<Str>) int {
+    rows.push("\n")
+    rows.push("// Parse the next non-negative decimal integer starting at byte offset `pos`.\n")
+    rows.push("// Returns packed value in `parse_next_val` via helper pair (val / end_pos).\n")
+    rows.push("fn parse_int_from(s str, start int) int {\n")
+    rows.push("    let n = s.len_bytes()\n")
+    rows.push("    var i = start\n")
+    rows.push("    var acc = 0\n")
+    rows.push("    for i < n {\n")
+    rows.push("        let cp = s.char_at(i).to_codepoint()\n")
+    rows.push("        if cp < 48 || cp > 57 {\n")
+    rows.push("            return acc\n")
+    rows.push("        }\n")
+    rows.push("        acc = acc * 10 + (cp - 48)\n")
+    rows.push("        i = i + 1\n")
+    rows.push("    }\n")
+    rows.push("    return acc\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn next_sep_after(s str, start int) int {\n")
+    rows.push("    let n = s.len_bytes()\n")
+    rows.push("    var i = start\n")
+    rows.push("    for i < n {\n")
+    rows.push("        let cp = s.char_at(i).to_codepoint()\n")
+    rows.push("        if cp < 48 || cp > 57 {\n")
+    rows.push("            return i + 1\n")
+    rows.push("        }\n")
+    rows.push("        i = i + 1\n")
+    rows.push("    }\n")
+    rows.push("    return n\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn project_cst_wire_mode(wire str, mode int) int {\n")
+    rows.push("    // mode: 0 = checksum (or negative err code), 1 = error code, 2 = error start, 3 = error end\n")
+    rows.push("    var pos = 0\n")
+    rows.push("    let has_err = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("    let err_start = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("    let err_end = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("    let node_count = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("\n")
+    rows.push("    if has_err != 0 {\n")
+    rows.push("        if mode == 0 { return -1 }\n")
+    rows.push("        if mode == 1 { return -1 }\n")
+    rows.push("        if mode == 2 { return err_start }\n")
+    rows.push("        return err_end\n")
+    rows.push("    }\n")
+    rows.push("\n")
+    rows.push("    var idx = 0\n")
+    rows.push("    var acc = 17\n")
+    rows.push("    var top_unwrap_depth = 0\n")
+    rows.push("    for idx < node_count {\n")
+    rows.push("        let kind = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("        let nstart = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("        let nend = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("        let flags = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("        let depth = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("\n")
+    rows.push("        if flags == 0 {\n")
+    rows.push("            if depth == 1 {\n")
+    rows.push("                top_unwrap_depth = 0\n")
+    rows.push("            }\n")
+    rows.push("            if depth == 1 || (top_unwrap_depth > 0 && depth == top_unwrap_depth) {\n")
+    rows.push("                if is_unwrap_rule(kind) {\n")
+    rows.push("                    top_unwrap_depth = depth + 1\n")
+    rows.push("                } else if !is_top_skip_token(kind) {\n")
+    rows.push("                    top_unwrap_depth = 0\n")
+    rows.push("                    let cls = classify_top_item(kind)\n")
+    rows.push("                    if cls == 0 {\n")
+    rows.push("                        if mode == 0 { return -2 }\n")
+    rows.push("                        if mode == 1 { return -2 }\n")
+    rows.push("                        if mode == 2 { return nstart }\n")
+    rows.push("                        return nend\n")
+    rows.push("                    }\n")
+    rows.push("                    acc = (acc * 31 + cls * 1009 + kind + (nstart % 1000003) * 7 + (nend % 1000003) * 13) % 1000003\n")
+    rows.push("                } else {\n")
+    rows.push("                    top_unwrap_depth = 0\n")
+    rows.push("                }\n")
+    rows.push("            } else {\n")
+    rows.push("                if top_unwrap_depth > 0 && depth < top_unwrap_depth {\n")
+    rows.push("                    top_unwrap_depth = 0\n")
+    rows.push("                }\n")
+    rows.push("                let b = classify_binop(kind)\n")
+    rows.push("                let u = classify_unary(kind)\n")
+    rows.push("                let tag = b * 17 + u * 23\n")
+    rows.push("                if tag != 0 {\n")
+    rows.push("                    acc = (acc * 31 + tag + kind + (nstart % 1000003) + (nend % 1000003)) % 1000003\n")
+    rows.push("                }\n")
+    rows.push("            }\n")
+    rows.push("        }\n")
+    rows.push("        idx = idx + 1\n")
+    rows.push("    }\n")
+    rows.push("\n")
+    rows.push("    if mode == 0 { return acc }\n")
+    rows.push("    if mode == 1 { return 0 }\n")
+    rows.push("    if mode == 2 { return 0 }\n")
+    rows.push("    return 0\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn project_cst_wire(wire str) int {\n")
+    rows.push("    return project_cst_wire_mode(wire, 0)\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn project_cst_first_error_code(wire str) int {\n")
+    rows.push("    return project_cst_wire_mode(wire, 1)\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn project_cst_first_error_start(wire str) int {\n")
+    rows.push("    return project_cst_wire_mode(wire, 2)\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn project_cst_first_error_end(wire str) int {\n")
+    rows.push("    return project_cst_wire_mode(wire, 3)\n")
+    rows.push("}\n")
+    return 0
+}
+
+fn ap_push_ast_body(rows List<Str>) int {
+    rows.push("\n")
+    rows.push("fn ap_digit_str(d int) Str {\n")
+    rows.push("    if d == 0 { return \"0\" }\n")
+    rows.push("    if d == 1 { return \"1\" }\n")
+    rows.push("    if d == 2 { return \"2\" }\n")
+    rows.push("    if d == 3 { return \"3\" }\n")
+    rows.push("    if d == 4 { return \"4\" }\n")
+    rows.push("    if d == 5 { return \"5\" }\n")
+    rows.push("    if d == 6 { return \"6\" }\n")
+    rows.push("    if d == 7 { return \"7\" }\n")
+    rows.push("    if d == 8 { return \"8\" }\n")
+    rows.push("    return \"9\"\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn ap_int_to_str(n int) Str {\n")
+    rows.push("    if n == 0 { return \"0\" }\n")
+    rows.push("    var v = n\n")
+    rows.push("    var neg = 0\n")
+    rows.push("    if v < 0 {\n")
+    rows.push("        neg = 1\n")
+    rows.push("        v = 0 - v\n")
+    rows.push("    }\n")
+    rows.push("    var rev = List<Str>.new()\n")
+    rows.push("    for v > 0 {\n")
+    rows.push("        let d = v % 10\n")
+    rows.push("        rev.push(ap_digit_str(d))\n")
+    rows.push("        v = v / 10\n")
+    rows.push("    }\n")
+    rows.push("    if neg != 0 {\n")
+    rows.push("        rev.push(\"-\")\n")
+    rows.push("    }\n")
+    rows.push("    var out = \"\"\n")
+    rows.push("    var i = rev.len() - 1\n")
+    rows.push("    for i >= 0 {\n")
+    rows.push("        let part = rev.get(i).clone()\n")
+    rows.push("        out = out + part\n")
+    rows.push("        i = i - 1\n")
+    rows.push("    }\n")
+    rows.push("    return out\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn project_cst_to_ast(wire str) AutoProgramSummary {\n")
+    rows.push("    var pos = 0\n")
+    rows.push("    let has_err = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("    let err_start = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("    let err_end = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("    let node_count = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("\n")
+    rows.push("    var fn_count = 0\n")
+    rows.push("    var record_count = 0\n")
+    rows.push("    var enum_count = 0\n")
+    rows.push("    var const_count = 0\n")
+    rows.push("    var decl_ext_count = 0\n")
+    rows.push("    var stmt_count = 0\n")
+    rows.push("    var expr_count = 0\n")
+    rows.push("    var acc = 17\n")
+    rows.push("    var top_unwrap_depth = 0\n")
+    rows.push("    var matched_diag_id = 0\n")
+    rows.push("    var matched_diag_start = err_start\n")
+    rows.push("    var matched_diag_end = err_end\n")
+    rows.push("\n")
+    rows.push("    if has_err != 0 {\n")
+    rows.push("        var scan_idx = 0\n")
+    rows.push("        var scan_pos = pos\n")
+    rows.push("        for scan_idx < node_count {\n")
+    rows.push("            let skind = parse_int_from(wire, scan_pos)\n")
+    rows.push("            scan_pos = next_sep_after(wire, scan_pos)\n")
+    rows.push("            let sstart = parse_int_from(wire, scan_pos)\n")
+    rows.push("            scan_pos = next_sep_after(wire, scan_pos)\n")
+    rows.push("            let send = parse_int_from(wire, scan_pos)\n")
+    rows.push("            scan_pos = next_sep_after(wire, scan_pos)\n")
+    rows.push("            let sflags = parse_int_from(wire, scan_pos)\n")
+    rows.push("            scan_pos = next_sep_after(wire, scan_pos)\n")
+    rows.push("            let _sdepth = parse_int_from(wire, scan_pos)\n")
+    rows.push("            scan_pos = next_sep_after(wire, scan_pos)\n")
+    rows.push("\n")
+    rows.push("            if matched_diag_id == 0 && (sflags == 2 || sflags == 4 || sflags == 6) {\n")
+    rows.push("                let rid = diag_rule_id_for_kind(skind)\n")
+    rows.push("                if rid != 0 {\n")
+    rows.push("                    matched_diag_id = rid\n")
+    rows.push("                    matched_diag_start = sstart\n")
+    rows.push("                    matched_diag_end = send\n")
+    rows.push("                }\n")
+    rows.push("            }\n")
+    rows.push("            scan_idx = scan_idx + 1\n")
+    rows.push("        }\n")
+    rows.push("        var d_stage = 1\n")
+    rows.push("        var d_code = -1\n")
+    rows.push("        if matched_diag_id != 0 {\n")
+    rows.push("            d_stage = diag_rule_stage_for_id(matched_diag_id)\n")
+    rows.push("            d_code = matched_diag_id\n")
+    rows.push("        }\n")
+    rows.push("        let dspan = AutoSpan { start: matched_diag_start, end: matched_diag_end }\n")
+    rows.push("        let d = AutoDiag { stage_id: d_stage, code_id: d_code, span: dspan }\n")
+    rows.push("        return AutoProgramSummary {\n")
+    rows.push("            fn_count: 0,\n")
+    rows.push("            record_count: 0,\n")
+    rows.push("            enum_count: 0,\n")
+    rows.push("            const_count: 0,\n")
+    rows.push("            decl_ext_count: 0,\n")
+    rows.push("            stmt_count: 0,\n")
+    rows.push("            expr_count: 0,\n")
+    rows.push("            checksum: -1,\n")
+    rows.push("            has_diag: 1,\n")
+    rows.push("            diag: d\n")
+    rows.push("        }\n")
+    rows.push("    }\n")
+    rows.push("\n")
+    rows.push("    var idx = 0\n")
+    rows.push("    for idx < node_count {\n")
+    rows.push("        let kind = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("        let nstart = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("        let nend = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("        let flags = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("        let depth = parse_int_from(wire, pos)\n")
+    rows.push("        pos = next_sep_after(wire, pos)\n")
+    rows.push("\n")
+    rows.push("        if flags == 0 {\n")
+    rows.push("            if depth == 1 {\n")
+    rows.push("                top_unwrap_depth = 0\n")
+    rows.push("            }\n")
+    rows.push("            if depth == 1 || (top_unwrap_depth > 0 && depth == top_unwrap_depth) {\n")
+    rows.push("                if is_unwrap_rule(kind) {\n")
+    rows.push("                    top_unwrap_depth = depth + 1\n")
+    rows.push("                } else if !is_top_skip_token(kind) {\n")
+    rows.push("                    top_unwrap_depth = 0\n")
+    rows.push("                    var cls = classify_top_item(kind)\n")
+    rows.push("                    if cls == 0 && classify_wave1_decl(kind) != 0 {\n")
+    rows.push("                        cls = 6\n")
+    rows.push("                    }\n")
+    rows.push("                    if cls == 0 && classify_domain_decl(kind) != 0 {\n")
+    rows.push("                        cls = 7\n")
+    rows.push("                    }\n")
+    rows.push("                    if cls == 0 {\n")
+    rows.push("                        let dspan = AutoSpan { start: nstart, end: nend }\n")
+    rows.push("                        let d = AutoDiag { stage_id: 2, code_id: -2, span: dspan }\n")
+    rows.push("                        return AutoProgramSummary {\n")
+    rows.push("                            fn_count: fn_count,\n")
+    rows.push("                            record_count: record_count,\n")
+    rows.push("                            enum_count: enum_count,\n")
+    rows.push("                            const_count: const_count,\n")
+    rows.push("                            decl_ext_count: decl_ext_count,\n")
+    rows.push("                            stmt_count: stmt_count,\n")
+    rows.push("                            expr_count: expr_count,\n")
+    rows.push("                            checksum: -2,\n")
+    rows.push("                            has_diag: 1,\n")
+    rows.push("                            diag: d\n")
+    rows.push("                        }\n")
+    rows.push("                    }\n")
+    rows.push("                    if cls == 1 { fn_count = fn_count + 1 }\n")
+    rows.push("                    if cls == 2 { record_count = record_count + 1 }\n")
+    rows.push("                    if cls == 3 { enum_count = enum_count + 1 }\n")
+    rows.push("                    if cls == 4 { const_count = const_count + 1 }\n")
+    rows.push("                    if cls == 6 || cls == 7 { decl_ext_count = decl_ext_count + 1 }\n")
+    rows.push("                    acc = (acc * 31 + cls * 1009 + kind + (nstart % 1000003) * 7 + (nend % 1000003) * 13) % 1000003\n")
+    rows.push("                } else {\n")
+    rows.push("                    top_unwrap_depth = 0\n")
+    rows.push("                }\n")
+    rows.push("            } else {\n")
+    rows.push("                if top_unwrap_depth > 0 && depth < top_unwrap_depth {\n")
+    rows.push("                    top_unwrap_depth = 0\n")
+    rows.push("                }\n")
+    rows.push("                if is_stmt_rule(kind) { stmt_count = stmt_count + 1 }\n")
+    rows.push("                if is_expr_kind(kind) { expr_count = expr_count + 1 }\n")
+    rows.push("                let b = classify_binop(kind)\n")
+    rows.push("                let u = classify_unary(kind)\n")
+    rows.push("                let tag = b * 17 + u * 23\n")
+    rows.push("                if tag != 0 {\n")
+    rows.push("                    acc = (acc * 31 + tag + kind + (nstart % 1000003) + (nend % 1000003)) % 1000003\n")
+    rows.push("                }\n")
+    rows.push("            }\n")
+    rows.push("        }\n")
+    rows.push("        idx = idx + 1\n")
+    rows.push("    }\n")
+    rows.push("\n")
+    rows.push("    let ok_span = AutoSpan { start: 0, end: 0 }\n")
+    rows.push("    let ok_diag = AutoDiag { stage_id: 0, code_id: 0, span: ok_span }\n")
+    rows.push("    return AutoProgramSummary {\n")
+    rows.push("        fn_count: fn_count,\n")
+    rows.push("        record_count: record_count,\n")
+    rows.push("        enum_count: enum_count,\n")
+    rows.push("        const_count: const_count,\n")
+    rows.push("        decl_ext_count: decl_ext_count,\n")
+    rows.push("        stmt_count: stmt_count,\n")
+    rows.push("        expr_count: expr_count,\n")
+    rows.push("        checksum: acc,\n")
+    rows.push("        has_diag: 0,\n")
+    rows.push("        diag: ok_diag\n")
+    rows.push("    }\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn project_cst_waves(wire str) AutoWaveSummary {\n")
+    rows.push("    var pos = 0\n")
+    rows.push("    let has_err = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("    let _err_start = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("    let _err_end = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("    let node_count = parse_int_from(wire, pos)\n")
+    rows.push("    pos = next_sep_after(wire, pos)\n")
+    rows.push("\n")
+    rows.push("    var w0 = 0\n")
+    rows.push("    var w1 = 0\n")
+    rows.push("    var w2_stmt = 0\n")
+    rows.push("    var w2_expr = 0\n")
+    rows.push("    var w4 = 0\n")
+    rows.push("    if has_err == 0 {\n")
+    rows.push("        var idx = 0\n")
+    rows.push("        for idx < node_count {\n")
+    rows.push("            let kind = parse_int_from(wire, pos)\n")
+    rows.push("            pos = next_sep_after(wire, pos)\n")
+    rows.push("            let _nstart = parse_int_from(wire, pos)\n")
+    rows.push("            pos = next_sep_after(wire, pos)\n")
+    rows.push("            let _nend = parse_int_from(wire, pos)\n")
+    rows.push("            pos = next_sep_after(wire, pos)\n")
+    rows.push("            let flags = parse_int_from(wire, pos)\n")
+    rows.push("            pos = next_sep_after(wire, pos)\n")
+    rows.push("            let _depth = parse_int_from(wire, pos)\n")
+    rows.push("            pos = next_sep_after(wire, pos)\n")
+    rows.push("\n")
+    rows.push("            if flags == 0 {\n")
+    rows.push("                if classify_pilot_decl(kind) != 0 { w0 = w0 + 1 }\n")
+    rows.push("                if classify_wave1_decl(kind) != 0 { w1 = w1 + 1 }\n")
+    rows.push("                if is_stmt_rule(kind) { w2_stmt = w2_stmt + 1 }\n")
+    rows.push("                if is_expr_kind(kind) { w2_expr = w2_expr + 1 }\n")
+    rows.push("                if classify_domain_decl(kind) != 0 { w4 = w4 + 1 }\n")
+    rows.push("            }\n")
+    rows.push("            idx = idx + 1\n")
+    rows.push("        }\n")
+    rows.push("    }\n")
+    rows.push("    return AutoWaveSummary {\n")
+    rows.push("        wave0_pilot_count: w0,\n")
+    rows.push("        wave1_decl_count: w1,\n")
+    rows.push("        wave2_stmt_count: w2_stmt,\n")
+    rows.push("        wave2_expr_count: w2_expr,\n")
+    rows.push("        wave3_diag_rule_count: diag_rule_count_const(),\n")
+    rows.push("        wave4_domain_count: w4\n")
+    rows.push("    }\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn project_cst_canonical(wire str) Str {\n")
+    rows.push("    let s = project_cst_to_ast(wire)\n")
+    rows.push("    if s.has_diag != 0 {\n")
+    rows.push("        var code_text = diag_rule_code_str(s.diag.code_id)\n")
+    rows.push("        var msg_text = diag_rule_msg_str(s.diag.code_id)\n")
+    rows.push("        if code_text.len_bytes() == 0 {\n")
+    rows.push("            code_text = ap_int_to_str(s.diag.code_id)\n")
+    rows.push("        }\n")
+    rows.push("        return \"DIAG|stage=\" + ap_int_to_str(s.diag.stage_id) + \"|code=\" + code_text + \"|span=\" + ap_int_to_str(s.diag.span.start) + \"..\" + ap_int_to_str(s.diag.span.end) + \"|msg=\" + msg_text\n")
+    rows.push("    }\n")
+    rows.push("    let w = project_cst_waves(wire)\n")
+    rows.push("    return \"OK|fn=\" + ap_int_to_str(s.fn_count) + \"|rec=\" + ap_int_to_str(s.record_count) + \"|enum=\" + ap_int_to_str(s.enum_count) + \"|const=\" + ap_int_to_str(s.const_count) + \"|ext=\" + ap_int_to_str(s.decl_ext_count) + \"|stmt=\" + ap_int_to_str(s.stmt_count) + \"|expr=\" + ap_int_to_str(s.expr_count) + \"|w0=\" + ap_int_to_str(w.wave0_pilot_count) + \"|w1=\" + ap_int_to_str(w.wave1_decl_count) + \"|w4=\" + ap_int_to_str(w.wave4_domain_count) + \"|chk=\" + ap_int_to_str(s.checksum)\n")
+    rows.push("}\n")
+    rows.push("\n")
+    rows.push("fn ast_fn_count(wire str) int { let s = project_cst_to_ast(wire); return s.fn_count }\n")
+    rows.push("fn ast_record_count(wire str) int { let s = project_cst_to_ast(wire); return s.record_count }\n")
+    rows.push("fn ast_enum_count(wire str) int { let s = project_cst_to_ast(wire); return s.enum_count }\n")
+    rows.push("fn ast_const_count(wire str) int { let s = project_cst_to_ast(wire); return s.const_count }\n")
+    rows.push("fn ast_stmt_count(wire str) int { let s = project_cst_to_ast(wire); return s.stmt_count }\n")
+    rows.push("fn ast_expr_count(wire str) int { let s = project_cst_to_ast(wire); return s.expr_count }\n")
+    rows.push("fn ast_checksum(wire str) int { let s = project_cst_to_ast(wire); return s.checksum }\n")
+    rows.push("fn ast_has_diag(wire str) int { let s = project_cst_to_ast(wire); return s.has_diag }\n")
+    rows.push("fn ast_diag_stage(wire str) int { let s = project_cst_to_ast(wire); return s.diag.stage_id }\n")
+    rows.push("fn ast_diag_code(wire str) int { let s = project_cst_to_ast(wire); return s.diag.code_id }\n")
+    rows.push("fn ast_diag_start(wire str) int { let s = project_cst_to_ast(wire); return s.diag.span.start }\n")
+    rows.push("fn ast_diag_end(wire str) int { let s = project_cst_to_ast(wire); return s.diag.span.end }\n")
+    rows.push("fn ast_wave0_count(wire str) int { let w = project_cst_waves(wire); return w.wave0_pilot_count }\n")
+    rows.push("fn ast_wave1_count(wire str) int { let w = project_cst_waves(wire); return w.wave1_decl_count }\n")
+    rows.push("fn ast_wave4_count(wire str) int { let w = project_cst_waves(wire); return w.wave4_domain_count }\n")
+    rows.push("fn ast_diag_rule_count(_wire str) int { return diag_rule_count_const() }\n")
+    return 0
+}
