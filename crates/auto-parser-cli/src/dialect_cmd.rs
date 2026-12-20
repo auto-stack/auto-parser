@@ -7,10 +7,10 @@ use auto_parser_core::{CoreError, Result, TextEditSpec};
 use auto_parser_dialect::{
     check_dialect_files_with_overlays, codegen_bundle_from_manifest,
     codegen_from_files_with_options, compile_dialect, emit_target_with_options,
-    load_grammar_any_with_overlays, lower_to_hir_with_options, run_av_with_options,
-    run_dialect_test_path, run_differential_oracle_with_options, AutoCodegenMode, CodegenLang,
-    CodegenOptions, DialectDiagnostic, DialectError, DialectUnitSession, EmitTarget, ExecLimits,
-    OracleOptions, RustCodegenTarget,
+    generate_aace_frontend_from_files, load_grammar_any_with_overlays, lower_to_hir_with_options,
+    run_av_with_options, run_dialect_test_path, run_differential_oracle_with_options,
+    AutoCodegenMode, CodegenLang, CodegenOptions, DialectDiagnostic, DialectError,
+    DialectUnitSession, EmitTarget, ExecLimits, OracleOptions, RustCodegenTarget,
 };
 use serde::Serialize;
 
@@ -1051,6 +1051,7 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
     let mut lang_raw: Option<String> = None;
     let mut out_path: Option<PathBuf> = None;
     let mut check_only = false;
+    let mut aace_frontend = false;
     let mut options = CodegenOptions::default();
 
     let mut i = 0;
@@ -1058,9 +1059,10 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
         match args[i].as_str() {
             "-h" | "--help" => {
                 println!(
-                    "Generate deterministic AOT Rust or Auto projector code from `grammar.at + dialect.at`.\n\n\
+                    "Generate deterministic AOT Rust or Auto projector code from `grammar.at + dialect.at`, or a full pure-Auto AACE frontend bundle.\n\n\
                      USAGE:\n    \
-                         auto-parser codegen --grammar <g.at> [--overlay <o.at>...] [--profile <p>] --dialect <d.at> --lang rust|auto -o <out-file> [--target default|host-crate] [--ast-crate <path>] [--emit-shadow-diff] [--auto-mode wire-parity|ast] [--check] [--json]"
+                         auto-parser codegen --grammar <g.at> [--overlay <o.at>...] [--profile <p>] --dialect <d.at> --lang rust|auto -o <out-file> [--target default|host-crate] [--ast-crate <path>] [--emit-shadow-diff] [--auto-mode wire-parity|ast] [--check] [--json]\n    \
+                         auto-parser codegen --grammar <g.at|.apg> [--overlay <o.at>...] [--profile <p>] --target aace-frontend -o <out-dir> [--lang auto] [--check] [--json]"
                 );
                 return Ok(());
             }
@@ -1087,11 +1089,15 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
             "--target" => {
                 i += 1;
                 let raw = req_val(args, i, "--target")?;
-                options.rust_target = RustCodegenTarget::parse(&raw).ok_or_else(|| {
-                    DialectError::Core(CoreError::InvalidInput(format!(
-                        "unsupported `--target {raw}` (expected `default` or `host-crate`)"
-                    )))
-                })?;
+                if raw == "aace-frontend" {
+                    aace_frontend = true;
+                } else {
+                    options.rust_target = RustCodegenTarget::parse(&raw).ok_or_else(|| {
+                        DialectError::Core(CoreError::InvalidInput(format!(
+                            "unsupported `--target {raw}` (expected `default`, `host-crate`, or `aace-frontend`)"
+                        )))
+                    })?;
+                }
             }
             "--ast-crate" => {
                 i += 1;
@@ -1132,14 +1138,79 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
             "`codegen` requires `--grammar <g.at>`".into(),
         ))
     })?;
+    let opath = out_path.ok_or_else(|| {
+        DialectError::Core(CoreError::InvalidInput(
+            "`codegen` requires `-o <out-file|out-dir>`".into(),
+        ))
+    })?;
+
+    if aace_frontend {
+        if let Some(ref lang_s) = lang_raw {
+            match CodegenLang::parse(lang_s) {
+                Some(CodegenLang::Auto) => {}
+                _ => {
+                    return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                        "`--target aace-frontend` only emits pure Auto (got `--lang {lang_s}`)"
+                    ))));
+                }
+            }
+        }
+        let g_clone = gpath.clone();
+        let ov_clone = overlay_paths.clone();
+        let prof_clone = profile.clone();
+        let out_clone = opath.clone();
+        let handle = std::thread::Builder::new()
+            .name("aace-frontend-codegen".into())
+            .stack_size(32 * 1024 * 1024)
+            .spawn(move || {
+                generate_aace_frontend_from_files(
+                    &g_clone,
+                    &ov_clone,
+                    prof_clone.as_deref(),
+                    &out_clone,
+                    check_only,
+                )
+            })
+            .map_err(|e| DialectError::io("spawn aace-frontend-codegen thread".to_string(), e))?;
+        let report = handle.join().map_err(|_| {
+            DialectError::Core(CoreError::InvalidInput(
+                "aace-frontend codegen worker thread panicked".into(),
+            ))
+        })??;
+
+        #[derive(Serialize)]
+        struct JsonAaceCodegenEnvelope {
+            ok: bool,
+            #[serde(flatten)]
+            report: auto_parser_dialect::AaceFrontendCodegenReport,
+        }
+        if json {
+            print_dialect_json(&JsonAaceCodegenEnvelope { ok: true, report })?;
+        } else if report.checked {
+            println!(
+                "ok: `{}` matches generated aace-frontend ({} files, {} bytes, codec=v{}, source_hash={})",
+                report.output_dir,
+                report.files.len(),
+                report.total_bytes,
+                report.codec_version,
+                report.source_hash
+            );
+        } else {
+            println!(
+                "generated `{}` (aace-frontend, {} files, {} bytes, codec=v{}, source_hash={})",
+                report.output_dir,
+                report.files.len(),
+                report.total_bytes,
+                report.codec_version,
+                report.source_hash
+            );
+        }
+        return Ok(());
+    }
+
     let dpath = dialect_path.ok_or_else(|| {
         DialectError::Core(CoreError::InvalidInput(
             "`codegen` requires `--dialect <d.at>`".into(),
-        ))
-    })?;
-    let opath = out_path.ok_or_else(|| {
-        DialectError::Core(CoreError::InvalidInput(
-            "`codegen` requires `-o <out-file>`".into(),
         ))
     })?;
     let lang_s = lang_raw.ok_or_else(|| {

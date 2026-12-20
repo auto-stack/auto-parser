@@ -1,3 +1,4 @@
+pub mod aace_codegen;
 pub mod bootstrap;
 pub mod codegen;
 pub mod corpus;
@@ -17,6 +18,14 @@ use ace_syntax_runtime::program::GrammarProgram;
 use auto_parser_core::{compile_grammar, compile_grammar_with_overlays, ApgArtifact};
 
 pub use ace_av_core::ExecLimits;
+pub use crate::aace_codegen::{
+    assemble_aace_frontend_av_bundle, compile_aace_frontend_on_av, compute_aace_source_hash,
+    detect_codec_version, generate_aace_frontend, generate_aace_frontend_from_files,
+    run_aace_frontend_on_av, AaceAvVerifyStats, AaceFrontendBundle, AaceFrontendCodegenReport,
+    AaceFrontendFileDigest, AACE_FILE_AST, AACE_FILE_KINDS, AACE_FILE_LEXER, AACE_FILE_PARSER,
+    AACE_FILE_RT, AACE_FRONTEND_CONTRACT_VERSION, AACE_FRONTEND_FILES,
+    AACE_MAX_VERIFY_ANALYSIS_BYTES,
+};
 pub use crate::bootstrap::{
     encode_apir1_wire, load_bootstrap_specs_from_manifest, run_bootstrap_fixed_point, sha256_hex,
     validate_apir1_wire, Apir1Summary, BootstrapDialectReceipt, BootstrapFixedPointReport,
