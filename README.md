@@ -80,8 +80,8 @@ auto-parser/
 │   │   └── roadmap.md                       # Phase 1–8 分期实施路线
 │   └── plans/
 │       ├── 014-*.md                         # Phase 5A（reviewed，生成器已合入 main，旧轨已冻结）
-│       ├── 020..022-*.md                    # Phase 8 规划草案（drafting，未施工）
-│       └── archived/                        # 已归档计划 (PLAN-001 ~ PLAN-013, 015 ~ 019)
+│       ├── 021..022-*.md                    # Phase 8B/8C 规划草案（drafting，待 M3/M3.5 签收）
+│       └── archived/                        # 已归档计划 (PLAN-001 ~ PLAN-013, 015 ~ 020)
 ├── crates/
 │   ├── auto-parser-core/                    # .apg/.hlq/.fld/.inj/.out 编解码、CST 查询、Highlight/Fold/Outline/Injection、APE pack/pack-all/verify-dist、语料回归、Benchmark
 │   ├── auto-parser-dialect/                 # Layer B dialect.at 校验、CST -> HIR 投影、AV 执行、A2R/A2C/ABC 发射、三后端差分 Oracle 与 .dtest 运行器
@@ -120,7 +120,7 @@ auto-parser/
   - [PLAN-017: Phase 6B — `auto-lang` 双轨并行前端 crate 与 Wave 0 试点迁入（已归档）](docs/plans/archived/017-autolang-parallel-frontend-crate-and-wave0.md)
   - [PLAN-018: Phase 6C — 规则族分波迁移（Wave 1–4）、全生态门禁与默认切换（已归档）](docs/plans/archived/018-rule-family-cutover-waves-and-ecosystem-gate.md)
   - [PLAN-019: Phase 7 — Stage A 完整 AACE Auto 前端生成与 Stage B `auto-parser-auto` 自举不动点（已归档）](docs/plans/archived/019-stage-a-aace-auto-frontend-and-stage-b-bootstrap.md)
-- Phase 8 规划草案（`drafting`，对齐 `auto-lang` v0.6 M4→M5→M7→M8）：
-  - [PLAN-020: Phase 8A — 面向 AACE 的 AOT 纯 Auto 前端代码生成器（`--target aace-frontend`）](docs/plans/020-aace-aot-auto-frontend-codegen.md)
-  - [PLAN-021: Phase 8B — AACE 生成式前端接入、M4 全生态 0-Diff 对账与 M5 插件边界固化](docs/plans/021-aace-frontend-integration-and-m4-m5-parity.md)
-  - [PLAN-022: Phase 8C — 删除手写 AACE 前端、真纯 Auto 自举闭环与 M8 终局接管](docs/plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md)
+- Phase 8 计划（对齐 `auto-lang` v0.6 M4→M5→M7→M8）：
+  - [PLAN-020: Phase 8A — 面向 AACE 的 AOT 纯 Auto 前端代码生成器（`--target aace-frontend`，已归档）](docs/plans/archived/020-aace-aot-auto-frontend-codegen.md)
+  - [PLAN-021: Phase 8B — AACE 生成式前端接入、M4 全生态 0-Diff 对账与 M5 插件边界固化（`drafting`）](docs/plans/021-aace-frontend-integration-and-m4-m5-parity.md)
+  - [PLAN-022: Phase 8C — 删除手写 AACE 前端、真纯 Auto 自举闭环与 M8 终局接管（`drafting`）](docs/plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md)

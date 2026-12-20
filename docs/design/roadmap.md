@@ -20,7 +20,7 @@
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（✅ 已收口 / 旧轨冻结）** | 同源生成零开销 Rust/Auto 静态投影代码，并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态（注：`project.rs` 替换路线已随 [06](06-aace-generated-auto-frontend.md) 冻结） | Phase 4 完成 | `PLAN-014`（`reviewed`：生成器已合入 `main`，Wave 0 试点已并入 `PLAN-017/018` 合入 `master`）；`PLAN-015`（已归档） |
 | **Phase 6 · 双轨并行前端替换与生态收口（✅ 已完成 · 随 M8 RACE 退役）** | `auto-parser` 侧补齐 `host-crate`/Wave 1/`diag-rules`/Stage A Auto AST/`codegen-bundle`；`auto-lang` 抽离 `ace-source-ast` + 独立 `ace-frontend-autoparser` + feature flag 双轨分波迁移并通过 AutoUI/AGE/AutoOS 门禁与默认切换（不再继续扩展 `project.rs`） | Phase 5A 完成 | `PLAN-016`（已归档）；`PLAN-017`（已归档）；`PLAN-018`（已归档） |
 | **Phase 7 · Stage A AACE 前端与 Stage B 自举不动点（✅ 已完成）** | 同源 `--lang auto` 生成前端原型，冻结 schema 后实现纯 Auto `auto-parser-auto` 并验证 Gen1==Gen2==Gen3（0-Byte-Diff） | Phase 6C 完成 | `PLAN-019`（已归档） |
-| **Phase 8 · 面向 AACE 的全生成式 Auto 前端与终局自举替代（📝 规划中）** | 停止针对 Rust `project.rs`，改为 `--target aace-frontend` 生成纯 Auto 前端彻底取代手写 `aac/syntax/` 解释器与 390 KB hex 表；精确对齐 `auto-lang` v0.6 **M4 → M5 → M7 → M8** | Phase 7 完成；`PLAN-021` 另待 `auto-lang` M3/M3.5 签收 | `PLAN-020` ～ `PLAN-022`（规划草案） |
+| **Phase 8 · 面向 AACE 的全生成式 Auto 前端与终局自举替代（🚧 进行中）** | 停止针对 Rust `project.rs`，改为 `--target aace-frontend` 生成纯 Auto 前端彻底取代手写 `aac/syntax/` 解释器与 390 KB hex 表；精确对齐 `auto-lang` v0.6 **M4 → M5 → M7 → M8** | Phase 7 完成；`PLAN-021` 另待 `auto-lang` M3/M3.5 签收 | `PLAN-020`（已归档）；`PLAN-021` ～ `PLAN-022`（规划草案，待 M3/M3.5 签收） |
 
 ---
 
@@ -119,11 +119,11 @@
 
 ---
 
-## Phase 8：面向 AACE 的全生成式 Auto 前端与终局自举替代（📝 规划中 · 基准：[06-aace-generated-auto-frontend.md](06-aace-generated-auto-frontend.md)）
+## Phase 8：面向 AACE 的全生成式 Auto 前端与终局自举替代（🚧 进行中（PLAN-020 已归档） · 基准：[06-aace-generated-auto-frontend.md](06-aace-generated-auto-frontend.md)）
 
 终局目标：**AACE 完全替代 ACE，且其整个前端（Lexer + Parser + Pratt + 错误恢复 + CST/AST 投影 + 领域 Overlay）由 `auto-parser` 直接生成纯 Auto（`.at`）代码，彻底取代手写 `aac/syntax/` 解释器与 390 KB hex 裸表**。精准对齐 `auto-lang` v0.6 的 **M4 → M5 → M7 → M8**：
 
-- 1. 📝 **[PLAN-020 · Phase 8A：面向 AACE 的 AOT 纯 Auto 前端代码生成器（`--target aace-frontend`）](../plans/020-aace-aot-auto-frontend-codegen.md)**（`drafting`，M4 前置，纯 `auto-parser` 仓只读对接 `auto-lang/grammars/`，零侵入 `auto-lang` 主线；覆盖 Codec v6 全特性、4 大 Overlay、AV `verify_abc` ≤16 MiB 门禁与 100 步增量等价）
+- 1. ✅ **[PLAN-020 · Phase 8A：面向 AACE 的 AOT 纯 Auto 前端代码生成器（`--target aace-frontend`）](../plans/archived/020-aace-aot-auto-frontend-codegen.md)**（已交付并归档 2026-12-20，`auto-parser` `eeb5acd`，零侵入 `auto-lang` `0f7dfb336c`；纯 AOT 二分查找函数发射、`analysis_bytes = 1,755,104 B` ≤ 16 MiB、9 套语法/Overlay 100% 0-Diff、100 步增量 `scalar` `total_reused_decls=100` & `json @reuse` `total_reused_containers=600`、CLI `--check` 与 1 字节篡改拒收、工作区 108/108 + Layer A 全绿）
 - 2. 📝 **[PLAN-021 · Phase 8B：AACE 生成式前端接入、M4 全生态 0-Diff 对账与 M5 插件边界固化](../plans/021-aace-frontend-integration-and-m4-m5-parity.md)**（`drafting`，**M4 + M5**，须待 `auto-lang` M3/M3.5 签收并按 [Design 06 §4.2](06-aace-generated-auto-frontend.md#42-m3m35-完成后同步合入-auto-lang-路线文档的修订清单handoff-checklist) 完成路线文档同步后启动）
 - 3. 📝 **[PLAN-022 · Phase 8C：删除手写 AACE 前端、真纯 Auto 自举闭环与 M8 终局接管](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md)**（`drafting`，**M7 + M8**，删除手写 `syntax_program.at`/`syntax_lexer.at`/`syntax_parse.at`/`syntax_grammar_data.at`、清零前端语料缺口、`auto-parser-auto` 直读 `.at` 语法进入三代固定点与 AA2R 恢复、随 M8 RACE 退役旧 Rust `project.rs` 过渡桥）
 
