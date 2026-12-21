@@ -205,9 +205,12 @@ pub fn load_aace_domain_map_from_dialect(
     let mut roles = Vec::new();
     if let Some(dom) = dialect.domain {
         for row in dom.rows {
-            let rname = grammar
-                .rules
-                .get(row.rule_kind as usize)
+            let idx = row
+                .rule_kind
+                .checked_sub(RULE_KIND_BASE)
+                .map(|v| v as usize);
+            let rname = idx
+                .and_then(|i| grammar.rules.get(i))
                 .map(|r| r.name.clone())
                 .ok_or_else(|| {
                     DialectError::Schema(vec![DialectDiagnostic::unspanned(

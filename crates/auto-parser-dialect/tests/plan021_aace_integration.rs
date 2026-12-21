@@ -762,3 +762,113 @@ pub fn main(size str) Str {
         println!("PLAN-021 V-03 [CRLF/CJK/emoji + 60K/200K/512K boundaries]: PASS");
     });
 }
+
+#[test]
+fn t03_dialect_file_domain_map_and_codec_v6_negatives() {
+    run_on_big_stack(|| {
+        let root = repo_root();
+
+        // 1. Positive end-to-end `--dialect <dialect.at>` declarative domain-role generation
+        //    using `dialects/mini-age` (no `--domain-map`).
+        let age_g = root.join("dialects/mini-age/grammar.at");
+        let age_d = root.join("dialects/mini-age/dialect.at");
+        let age_sample = fs::read_to_string(root.join("dialects/mini-age/sample.age")).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let out_dir = tmp.path().join("mini-age-gen");
+        let report = generate_aace_frontend_from_files_with_domain(
+            &age_g,
+            &[],
+            None,
+            None,
+            Some(&age_d),
+            &out_dir,
+            false,
+        )
+        .expect("generate aace-frontend with --dialect mini-age/dialect.at");
+        assert!(report.total_bytes > 0);
+        // Verify --check passes on clean output generated via --dialect.
+        let chk = generate_aace_frontend_from_files_with_domain(
+            &age_g,
+            &[],
+            None,
+            None,
+            Some(&age_d),
+            &out_dir,
+            true,
+        )
+        .expect("--check must pass for --dialect bundle");
+        assert!(chk.checked);
+
+        let kinds_src = fs::read_to_string(out_dir.join(AACE_FILE_KINDS)).unwrap();
+        for role in ["node", "model", "field", "on", "view"] {
+            assert!(
+                kinds_src.contains(&format!("\"{role}\"")),
+                "expected dialect role `{role}` in emitted aace_gen_kinds.at"
+            );
+        }
+        // Compile & execute the generated bundle on AV against `mini-age/sample.age`.
+        let g_src = fs::read_to_string(&age_g).unwrap();
+        let prog = compile_grammar(&g_src, None).unwrap();
+        let dm = auto_parser_dialect::load_aace_domain_map_from_dialect(&age_d, &prog).unwrap();
+        let bundle = generate_aace_frontend_with_domain(&prog, &[], &dm).unwrap();
+        let (ast_loaded, ast_stats) =
+            compile_aace_frontend_on_av(&bundle, "aace_ast_report").unwrap();
+        assert!(ast_stats.analysis_bytes <= AACE_MAX_VERIFY_ANALYSIS_BYTES);
+        let ast_out = run_aace_frontend_on_av(&ast_loaded, &age_sample).unwrap();
+        assert!(
+            ast_out.contains("node-decl node ")
+                && ast_out.contains("model-block model ")
+                && ast_out.contains("model-field field "),
+            "expected mini-age dialect DOMAIN_ROLES rows, got:\n{ast_out}"
+        );
+
+        // 2. Codec v6 negative controls:
+        //    (a) TOML unclosed multiline delimited string `"""...` matches Rust 0-Diff and marks error token (`^`).
+        let toml_g = compile_grammar(
+            &fs::read_to_string(root.join("grammars/toml/grammar.at")).unwrap(),
+            None,
+        )
+        .unwrap();
+        let toml_bundle = generate_aace_frontend(&toml_g, &[]).unwrap();
+        let (toml_loaded, _) =
+            compile_aace_frontend_on_av(&toml_bundle, "aace_parse_report").unwrap();
+        let bad_toml = "desc = \"\"\"unclosed multiline\n";
+        let toml_ref = rust_reference_parse(&toml_g, bad_toml);
+        let toml_av = run_aace_frontend_on_av(&toml_loaded, bad_toml).unwrap();
+        assert_eq!(toml_av, format!("{toml_ref}LOSSLESS 1\n"));
+        assert!(
+            toml_ref.contains('^') || !toml_ref.ends_with("DIAGS\n"),
+            "unclosed delimited string must mark error token or diag: {toml_ref}"
+        );
+
+        //    (b) SQL mixed-case keyword syntax error recovery matches Rust 0-Diff.
+        let sql_g = compile_grammar(
+            &fs::read_to_string(root.join("grammars/sql/grammar.at")).unwrap(),
+            None,
+        )
+        .unwrap();
+        let sql_bundle = generate_aace_frontend(&sql_g, &[]).unwrap();
+        let (sql_loaded, _) =
+            compile_aace_frontend_on_av(&sql_bundle, "aace_parse_report").unwrap();
+        let bad_sql = "SeLeCt FrOm;\n";
+        let sql_ref = rust_reference_parse(&sql_g, bad_sql);
+        let sql_av = run_aace_frontend_on_av(&sql_loaded, bad_sql).unwrap();
+        assert_eq!(sql_av, format!("{sql_ref}LOSSLESS 1\n"));
+        assert!(!sql_ref.ends_with("DIAGS\n"), "malformed SQL must emit diag: {sql_ref}");
+
+        //    (c) PyMini bad unindent mismatch emits LEX diag.
+        let py_g = compile_grammar(
+            &fs::read_to_string(root.join("grammars/pymini/grammar.at")).unwrap(),
+            None,
+        )
+        .unwrap();
+        let py_bundle = generate_aace_frontend(&py_g, &[]).unwrap();
+        let (py_loaded, _) =
+            compile_aace_frontend_on_av(&py_bundle, "aace_parse_report").unwrap();
+        let bad_py = "def f(x):\n    y = x\n  z = 1\n";
+        let py_av = run_aace_frontend_on_av(&py_loaded, bad_py).unwrap();
+        assert!(py_av.contains("LEX "), "bad PyMini indent must emit LEX diag: {py_av}");
+
+        println!("PLAN-021 V-02/V-03 [--dialect mini-age + Codec v6 negatives]: PASS");
+    });
+}
