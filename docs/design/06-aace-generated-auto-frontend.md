@@ -137,7 +137,7 @@ grammar.at + overlays/*.at + dialect.at (Schema v2 / Codec v6)
 
 | 里程碑 | 解析器仓交付 | 语言仓验收 |
 |---|---|---|
-| M4 可配置生成式前端与共享语言语义统一 | Parser-021 先交冻结接口、五文件产物、配置和引入差异的正反例 | [首批 1422～1426](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 按同版输入装配并双路验证。后续补真实 AGE、AutoUI、LSP |
+| M4 可配置生成式前端与共享语言语义统一 | Parser-021 先交冻结接口、五文件产物、配置和引入差异的正反例 | [首批 1422～1426](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 按同版输入装配并双路验证。[第二批 1427～1432](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-second)验多配置、真实目录、领域与受检执行，向 AGE、AutoUI、LSP 交同源结果 |
 | M5 模块与 SDK | Parser-021 固化生成清单、离线重建、方言包和缓存身份。开始用 Auto 直读语法源并验证生成的一组模块 | 验独立消费、缺件、升级和回退。旧表重建与手写对照有可验证替代后，退役 `tests/aac-syntax/src/bin/generate-grammar.rs` |
 | M6 Rust 服务 | 列实际调用的加载、诊断、缓存、宿主与插件接口、版本及生命周期 | 按相应 ABI 验批量调用、双向错误、取消和恰好一次释放，按服务交付给 M7 |
 | M7 完整自举 | Parser-022 以 Auto 直读语法源和 Overlay，逐代重生成前端，核对独立预期 | 在 AACE 内默认使用生成版，隔离旧语法机和 Rust 生成器，验证原生三代与 AA2R 恢复。通过后再删旧实现并复建 |
@@ -152,6 +152,10 @@ grammar.at + overlays/*.at + dialect.at (Schema v2 / Codec v6)
 ### 4.2 已同步的语言仓入口
 
 [联合路线](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13) 管里程碑出口，[Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#generated-frontend) 管共享语义，[平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m4) 管双端迁移，[AAC 路线](../../../auto-lang/docs/design/strategy/aac-delivery-roadmap.md#frontend) 管自举交接。M4 联合签收仍须复核最终矩阵、宿主与目标差异。
+
+**2026-12-22 · 生成结果与使用证据。** [Parser-021 交接记录](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff)区分三类证据。生成器能输出模块后，还须由原始源码在生成路径产生捕获及角色行，再核语言仓消费者的实际结果。角色行按同版 AST 的行号、种类、角色、起点和终点解释，不能将字段名当作领域角色。宿主沿用原实现时只记参考结果。
+
+<a id="m4-integration"></a>
 
 ## 5. 从 Parser-020 到真实 AACE
 

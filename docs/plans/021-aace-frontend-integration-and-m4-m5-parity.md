@@ -4,7 +4,7 @@ status: executing
 feature_name: "Phase 8B · M4 生成式前端接入与 M5 工程交付"
 author: [Antigravity]
 created_at: 2026-12-20
-updated_at: 2026-12-21
+updated_at: 2026-12-22
 plan_revision: 2
 current_step: 3
 total_steps: 6
@@ -26,13 +26,13 @@ depends_on: [PLAN-020]
 - **分段交接**　T-02 先交可消费的固定提交给 1423。T-03 交领域配置与位置样本。T-04 消费语言仓实际结果，复审 M4 交付后可在同案继续 M5。独立方案无需互等归档。未交部分按责任与阶段单列，保留手写语法机作显式参考。
 - **基线**　`auto-parser@bd54c6a`、语言仓 [首批分配提交](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md) `14624ba70`。开工锁定实际输入，复核 [020 测试](../../crates/auto-parser-dialect/tests/plan020_aace_aot_frontend.rs) 的展平 AV 样本和签名检查范围。Windows 记录只覆盖当时样本。
 
-## 3. 验收标准（均未执行）
+## 3. 验收标准（已执行范围见 §5）
 
 | ID | 实际路径和输入 | 验收判据 |
 |---|---|---|
-| V-01 | 在 Spark 用 `codegen --target aace-frontend` 重生成五文件，再运行 `--check`。用真实模块导入装配，接 [1423](../../../auto-lang/docs/plans/1423-m4-aace-frontend.md) 的 `parse_semantic_source` | 两次产物相同，改一字节或去掉必需导入须失败。核 32 个函数的实际参数与行为，逐一处置 12 个参数数量差异。核 256/32768 两种页边界、预算、标志与错误码。AV 验证单函数不超过 16 MiB，真实语义入口有执行证据 |
+| V-01 | 在 Spark 用 `codegen --target aace-frontend` 重生成五文件，再运行 `--check`。用真实模块导入装配，接 [1423](../../../auto-lang/docs/plans/archive/1423-m4-aace-frontend.md) 的 `parse_semantic_source` | 两次产物相同，改一字节或去掉必需导入须失败。核 32 个函数的实际参数与行为，逐一处置 12 个参数数量差异。核 256/32768 两种页边界、预算、标志与错误码。AV 验证单函数不超过 16 MiB，真实语义入口有执行证据 |
 | V-02 | 普通 Auto、`auto-file-mode`、`auto-config`、`auto-age`、`auto-ui-component` 及 sql、yaml、pymini、tsmini、css、html、json、toml。核 Codec v6、大小写匹配、定界串、缩进与 `@reuse` | 共同能力按固定编码逐字节核无损 CST、10 列 AST、诊断和来源。新能力对独立预期和适用 Rust 参考。Config 的 `cfg-`、无前缀自定义角色及 AGE、UI 逐行核领域侧表。修改 Schema 映射只影响指定结果，缺失和冲突受控拒绝 |
-| V-03 | [1422](../../../auto-lang/docs/plans/1422-m4-aace-corpus.md) 夹具、[1424](../../../auto-lang/docs/plans/1424-m4-aace-source-map.md) 源码、[1425](../../../auto-lang/docs/plans/1425-m4-aace-domain-semantics.md) 事件、[1426](../../../auto-lang/docs/plans/1426-m4-aace-incremental-parity.md) 合流 | 真实格式捕获、中文与 CRLF、60,000 B 两侧、200～500 KiB、512 KiB 上限及超限、错误恢复和普通调用到 Checked HIR。scalar 与 JSON 各重放 100 步编辑，对照干净构建与复用，按同宿主报冷编译、增量及峰值内存 |
+| V-03 | [1422](../../../auto-lang/docs/plans/archive/1422-m4-aace-corpus.md) 夹具、[1424](../../../auto-lang/docs/plans/archive/1424-m4-aace-source-map.md) 源码、[1425](../../../auto-lang/docs/plans/archive/1425-m4-aace-domain-semantics.md) 事件、[1426](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 合流 | 真实格式捕获、中文与 CRLF、60,000 B 两侧、200～500 KiB、512 KiB 上限及超限、错误恢复和普通调用到 Checked HIR。scalar 与 JSON 各重放 100 步编辑，对照干净构建与复用，按同宿主报冷编译、增量及峰值内存 |
 | V-04 | M5 在干净消费工程重建，核工具版本、Schema、Overlay、映射与模块摘要。用 APG1/APG2 真实插件加载、更新、错误包拒绝和回滚 | 版本失配可检测，更新失败保留旧代。语言仓对应计划证明旧表可替代重建且手写对照仍可用后，退役 `tests/aac-syntax/src/bin/generate-grammar.rs`。纯 Auto 直接读最小语法与 Overlay，产出的模块可执行，修改输入可观察变化。记录 M7 尚缺能力 |
 | V-05 | M4、M5 分别冻结两仓版本和依赖，按 [双端分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m4) 交接 | Spark 分列发现、实际执行、跳过与首败。Windows 复验 `ace-aac-frontend`、`ace-aac-syntax`、`ace-aac-incremental` 和真实路径。Aunix x64 核 Linux 目标、真实 UI 与适用插件。各端独立交件，来源案登记责任后可复审，各期签收核齐必验结果 |
 
@@ -43,7 +43,7 @@ depends_on: [PLAN-020]
 - [x] T-01 · work · 与 1422 并行。在 Spark 核版本、锁与 `crates/auto-parser-dialect/src/aace_codegen.rs`，复建 020，交入口差异及对照清单。V-01。
 - [x] T-02 · work · 接 T-01。补全五模块导入、签名、跨页与捕获约定。在本仓真实装配并交 1423 固定提交、样本和摘要。跨仓验证在 T-04 收齐。V-01。
 - [x] T-03 · work · 接 T-02。在 `crates/auto-parser-cli/src/dialect_cmd.rs` 与生成器接入声明式领域映射，补齐格式串及 Codec v6 反例，交 1424、1425。V-02、V-03。
-- [ ] T-04 · work · 接 T-03 与 1422～1426 首批组合。双路核真实调用、增量及性能，独立复核本期差异后交 M4-W、M4-A。V-01、V-02、V-03、V-05。（**外部阻塞**：`auto-lang` 1422～1426 仍为 `drafting` `0/6`，尚未合入 `aace-dev`。）
+- [ ] T-04 · work · 接 T-03 与 1422～1426 首批组合。双路核真实调用、增量及性能，独立复核本期差异后交 M4-W、M4-A。V-01、V-02、V-03、V-05。（1422～1425 已合入，1426 在途。见[本次交接](#m4-handoff)。）
 - [ ] T-05 · work · M5 接 T-04 的接口。锁定 SDK、缓存和插件协议，复核旧工具退役条件。在 `bootstrap/auto-parser-auto/` 验直读原型，给 M6 服务清单及 022 复建输入。V-04、V-05。（**部分完成**：已完成纯 Auto 直读原型 `bootstrap/auto-parser-auto/direct_reader.at`、`APG2` 篡改拒收、SDK/M6/022 清单；退役 `generate-grammar.rs` 与跨端消费验待语言仓与 T-04。）
 - [ ] T-06 · review / merge · 独立逐项复核 V-01 至 V-05、未验项和回退。记录两仓版本、采用范围和警告，更新路线，归档后按守卫清理。
 
@@ -86,3 +86,12 @@ depends_on: [PLAN-020]
   - 修复独立复审 3 项发现及加固建议：`direct_reader.at` 全量 `len_bytes()` 改为 `len()`（补测 `// 中文注释 😀`、`你好`、`😀` 通过）；`dialect_cmd.rs` 拒绝非 `--target aace-frontend` 场景传入 `--domain-map`（`NEG_DM_RC=1`）；`handoff-1422-1426.md` 明确披露 `parse_cst_for_semantics` 暂不规整 `f"..."`、`parse_semantic_source` 6 参 vs 9 参签名差异及 `-1` 返回码；加固 `paged_from_host_checked`/`paged_to_host_checked` 空 `out` 校验、`project_format_text` 对齐与 `start < base` 校验、及 `aace_incremental_report` `payload.len()`。
   - 复跑 `plan021_aace_integration`（`--release` fast 7）：**7/7 PASS**（`9.32s`）。待独立复审员复核确认 `phase pass`。
 - 2026-12-21 · stage: review · PLAN-021 r2 · scope: phase (`T-01..T-03` + `T-05` auto-parser side) · outcome: pass · reviewed_commit: `e27a0a2` (base `a6832e3`, worktree `plan-021-dev`, readonly sibling `auto-lang@3e839ef02`) · reviewer: independent read-only research subagent (`70c0fe4d-640b-4254-880d-65fe9773895e`) · next: pause at `executing` (`3/6`) pending user decision on phase `--ff-only` merge to `auto-parser/main` and external execution of `auto-lang` `1422`–`1426` / `M4-W` / `M4-A`.
+
+<a id="m4-handoff"></a>
+
+### 2026-12-22 · T-04 当前交接
+
+- **基面**　`main@2f7175c` 已含 T-01～03 阶段复审结果。[语言仓首批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first)的 1422～1425 已合入 `aace-dev@5fd9e92e2`。1426 正在执行。T-04 复验时沿用 `plan-021-dev`，先核对只读语言检出的实际 HEAD，首批合流复验必须包含 1426 提交。
+- **可先复现的缺口**　V-03 的原文捕获仍待证明。当前 `aace_codegen.rs` 发射的 `parse_cst_for_semantics` 读取 `captures` 长度后直接调用 `parse_cst`。单测构造捕获后调用 `project_format_text` 只验证投影。按 [Design 06 §5](../design/06-aace-generated-auto-frontend.md#m4-integration) 从含中文、表情与插值的原文件取证，核生成来源、标志 8/16、手写同名调用和错误切片。大文件分别报告长度准入与完整解析。
+- **交给[语言仓第二批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-second)**　向 1427 提供 profile 与五模块摘要，向 1428 提供可重放的捕获输入和对应生成器版本，向 1429 提供 `extract_domain_role_rows` 与合法映射变化样本。语言仓回传实际调用结果。先交版本再收实测，按差额复验。T-04 可独立完成，1432 随后消费本案 M4 结论。
+- 本次只更新上游进度和交接位置，保留 r2 的 V-01～05、任务与历史复审，`executing` 3/6。T-04 未签，T-05 的 M5 义务及 Parser-022 时机不变。

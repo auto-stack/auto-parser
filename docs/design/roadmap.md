@@ -20,7 +20,7 @@
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（✅ 已收口 / 旧轨冻结）** | 同源生成零开销 Rust/Auto 静态投影代码，并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态（注：`project.rs` 替换路线已随 [06](06-aace-generated-auto-frontend.md) 冻结） | Phase 4 完成 | `PLAN-014`（`reviewed`：生成器已合入 `main`，Wave 0 试点已并入 `PLAN-017/018` 合入 `master`）；`PLAN-015`（已归档） |
 | **Phase 6 · 双轨并行前端替换与生态收口（✅ 已完成 · 随 M8 RACE 退役）** | `auto-parser` 侧补齐 `host-crate`/Wave 1/`diag-rules`/Stage A Auto AST/`codegen-bundle`；`auto-lang` 抽离 `ace-source-ast` + 独立 `ace-frontend-autoparser` + feature flag 双轨分波迁移并通过 AutoUI/AGE/AutoOS 门禁与默认切换（不再继续扩展 `project.rs`） | Phase 5A 完成 | `PLAN-016`（已归档）；`PLAN-017`（已归档）；`PLAN-018`（已归档） |
 | **Phase 7 · Stage A AACE 前端与 Stage B 自举不动点（✅ 已完成）** | 同源 `--lang auto` 生成前端原型，Auto 发射器读取 Rust 预处理的 APIR1，核对 Stage A 三份输出字节相同 | Phase 6C 完成 | `PLAN-019`（已归档） |
-| **[Phase 8 · 生成式 Auto 前端](#phase8)** | M4 提前接入，M5 固化生成并启动 Auto 直读，M6 交服务，M7 自举，M8 生产接管 | 生成器按 Parser-020 输入启动，真实消费按模块依赖接续 | Parser-020 已归档，021、022 均为 r2 草案 |
+| **[Phase 8 · 生成式 Auto 前端](#phase8)** | M4 提前接入，M5 固化生成并启动 Auto 直读，M6 交服务，M7 自举，M8 生产接管 | 生成器按 Parser-020 输入启动，真实消费按模块依赖接续 | Parser-020 已归档，021 r2 执行中，022 r2 仍为草案 |
 
 ---
 
@@ -128,7 +128,7 @@
 | 主责计划与状态 | 可开始的工作 | 下游接收 |
 |---|---|---|
 | [Parser-020](../plans/archived/020-aace-aot-auto-frontend-codegen.md) · 已归档 | `eeb5acd` 已交 `--target aace-frontend`，Windows 样本覆盖九种语法或配置、100 步增量、生成核验与 AV。最大单函数 1,755,104 B | 作为 Spark 复建输入。真实独立模块、完整映射及语义消费由 021 复验 |
-| [Parser-021 r2](../plans/021-aace-frontend-integration-and-m4-m5-parity.md) · drafting，0/6 | M4 先做 T-01～03，与语言仓 1422 并行。T-02 交版本即可供 1423 适配。T-03 交角色映射及格式串用例给 1424、1425 | T-04 接 [1422～1426](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 的冻结结果。M5 固化 SDK、实际插件装载与回退，启动 Auto 直读语法原型，交 M6 所需接口 |
+| [Parser-021 r2](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) · executing，3/6 | T-01～03 已通过阶段复审。T-04 接[首批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 1422～1425 已交成果，等 1426 合流复验。可先复现原文捕获缺口 | [第二批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-second) 1427～1429 消费配置、捕获与角色映射，1432 复核同版结论。T-05 已有 Auto 直读原型，M5 仍须验 SDK、实际插件装载与回退 |
 | [Parser-022 r2](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md) · drafting，0/6 | 接 021 和实际所需 M6 服务后进入 M7。独立验证生成器、前端和编译器三代及 AA2R 恢复，再删旧语法机 | M8 退役 Rust 过渡桥，重建 CLI、SDK、IDE、应用与安装包并恢复。产品验收后才切换 |
 
 **平台进度分列。** 普通研发在 Spark Linux ARM64 完成。Windows 和 Aunix x64 在各期迁移案接收对应版本，按 [M4～M13 平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#stage) 集中复验。M7 在 Spark、Windows 各自验宿主自举，Aunix 核实际输出和产品。未执行、排除、失败与通过分别记录。
