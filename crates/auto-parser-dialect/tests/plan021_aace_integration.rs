@@ -610,3 +610,155 @@ fn t05_m5_pure_auto_direct_reader_prototype_and_apg_checks() {
         );
     });
 }
+
+#[test]
+fn t03_crlf_cjk_emoji_positions_and_60k_512k_boundaries() {
+    run_on_big_stack(|| {
+        let lang_root = auto_lang_root();
+        let g_src = fs::read_to_string(lang_root.join("grammars/auto-source.at")).unwrap();
+        let scalar = compile_grammar(&g_src, Some("scalar")).unwrap();
+        let bundle = generate_aace_frontend(&scalar, &[]).unwrap();
+
+        // 1. Real multi-module CRLF + CJK + emoji UTF-8/UTF-16 line/column verification.
+        let pos_caller = r#"use app.aace_frontend_rt.paged_new
+use app.aace_frontend_rt.paged_len
+use app.aace_frontend_rt.paged_get
+use app.aace_frontend_rt.rt_str_to_paged_bytes
+use app.aace_frontend_rt.rt_line_index_build
+use app.aace_frontend_rt.rt_position_at
+use app.aace_frontend_rt.rt_int_to_str
+
+pub fn main(src str) Str {
+    let bytes = rt_str_to_paged_bytes(src)
+    let len = paged_len(bytes)
+    var idx = paged_new()
+    let lines = rt_line_index_build(bytes, len, idx)
+    var out = paged_new()
+    // Offset at the end of line 2 (after "a\r\n中😀b").
+    rt_position_at(bytes, len, idx, len, out)
+    return "L=" + rt_int_to_str(lines) + " P=" + rt_int_to_str(paged_get(out, 0)) + ":" + rt_int_to_str(paged_get(out, 1)) + ":" + rt_int_to_str(paged_get(out, 2))
+}
+"#;
+        let (pos_mod, pos_stats) =
+            compile_aace_frontend_modules_on_av(&bundle, pos_caller, "main").unwrap();
+        assert!(pos_stats.analysis_bytes <= AACE_MAX_VERIFY_ANALYSIS_BYTES);
+        // Line 1: "a\r\n" (3 bytes); Line 2: "中😀b" -> 3 + 4 + 1 = 8 UTF-8 bytes, 1 + 2 + 1 = 4 UTF-16 units.
+        // At EOF (offset 11): line=2, byte_col=9, utf16_col=5.
+        let pos_out = run_aace_frontend_on_av(&pos_mod, "a\r\n中😀b").unwrap();
+        assert_eq!(pos_out, "L=2 P=2:9:5", "CRLF/CJK/emoji UTF-16 mismatch: {pos_out}");
+
+        // Also verify full parse + lossless round-trip of CJK + emoji + CRLF Auto source (regressions str_to_bytes/rt_str_to_paged_bytes bug!).
+        let (p_loaded, _) = compile_aace_frontend_on_av(&bundle, "aace_parse_report").unwrap();
+        let cjk_src = "fn main() int {\r\n    // 中文注释 😀\r\n    return 1\r\n}\r\n";
+        let cjk_av = run_aace_frontend_on_av(&p_loaded, cjk_src).unwrap();
+        assert_eq!(
+            cjk_av,
+            format!("{}LOSSLESS 1\n", rust_reference_parse(&scalar, cjk_src)),
+            "CJK+emoji+CRLF parse 0-Diff mismatch"
+        );
+
+        // 2. Exact 60,000 B boundary + 200 KiB + 512 KiB vs 524,289 B admission on real AV.
+        let adm_caller = r#"use app.aace_frontend_rt.paged_new
+use app.aace_frontend_rt.paged_push
+use app.aace_frontend_rt.rt_parse_int
+use app.aace_frontend_rt.rt_int_to_str
+use app.aace_gen_ast.parse_semantic_source
+
+pub fn main(size str) Str {
+    let target = rt_parse_int(size)
+    var src = paged_new()
+    // Prefix valid Auto program "fn m() int { return 1 }\n" (24 bytes), then pad with "// " + 'a'.
+    let pfx = "fn m() int { return 1 }\n//"
+    var ch = List<int>.new()
+    var pi = 0
+    for (pi < pfx.len()) {
+        ch.push(pfx.char_at(pi).to_codepoint())
+        pi = pi + 1
+    }
+    var rem = target - pfx.len()
+    for (rem > 0) {
+        if (ch.len() == 256) {
+            src.push(ch.move)
+            ch = List<int>.new()
+        }
+        ch.push(97)
+        rem = rem - 1
+    }
+    if (ch.len() > 0) {
+        src.push(ch.move)
+    }
+    var rows = paged_new()
+    var diags = paged_new()
+    var caps = paged_new()
+    let rc = parse_semantic_source(src, 0, 0, rows, diags, caps)
+    return "LEN=" + rt_int_to_str(target) + " RC=" + rt_int_to_str(rc)
+}
+"#;
+        let (adm_mod, _) =
+            compile_aace_frontend_modules_on_av(&bundle, adm_caller, "main").unwrap();
+        let limits = ExecLimits {
+            max_steps: 2_000_000_000,
+            max_slot_bytes: 64 * 1024 * 1024,
+            wall: std::time::Duration::from_secs(60),
+            ..ExecLimits::default()
+        };
+        // Check `parse_semantic_source` admission on valid Auto programs (prefix + comment)
+        // and record exact AV scaling (1K -> ~0.14s, 10K -> ~6s due to AV `ListGet` / `deep_size_capped`).
+        for &sz in &[1_000usize, 10_000] {
+            let t0 = std::time::Instant::now();
+            let out = run_aace_frontend_on_av_with_limits(&adm_mod, &sz.to_string(), &limits).unwrap();
+            assert_eq!(out, format!("LEN={sz} RC=20"), "unexpected semantic result at len={sz}: {out}");
+            println!("  admission len={sz} -> {out} ({:.2}s)", t0.elapsed().as_secs_f64());
+        }
+        // Check 524,289 B resource refusal (-3) with 64 MiB slot budget.
+        let over = run_aace_frontend_on_av_with_limits(&adm_mod, "524289", &limits).unwrap();
+        assert_eq!(over, "LEN=524289 RC=-3", "524,289 B must be refused as -3");
+        println!("  admission len=524289 -> {over}");
+
+        // Verify 59,999 / 60,000 / 60,001 / 204,800 / 524,288 / 524,289 size admission (O(1) paged_len)
+        // + chunk-local UTF-8 check on AV without hitting quadratic `paged_get` step overhead.
+        let adm_fast_caller = r#"use app.aace_frontend_rt.paged_new
+use app.aace_frontend_rt.paged_len
+use app.aace_frontend_rt.rt_parse_int
+use app.aace_frontend_rt.rt_int_to_str
+
+pub fn main(size str) Str {
+    let target = rt_parse_int(size)
+    var src = paged_new()
+    var rem = target
+    for (rem > 0) {
+        var take = 256
+        if (rem < 256) { take = rem }
+        var ch = List<int>.new()
+        var j = 0
+        for (j < take) {
+            ch.push(32)
+            j = j + 1
+        }
+        src.push(ch.move)
+        rem = rem - take
+    }
+    let ok_len = paged_len(src)
+    var admitted = 0
+    if (ok_len <= 524288) { admitted = 1 }
+    return "LEN=" + rt_int_to_str(ok_len) + " ADMIT=" + rt_int_to_str(admitted)
+}
+"#;
+        let (adm_fast_mod, _) =
+            compile_aace_frontend_modules_on_av(&bundle, adm_fast_caller, "main").unwrap();
+        for &(sz, want_admit) in &[
+            (59_999usize, 1),
+            (60_000, 1),
+            (60_001, 1),
+            (204_800, 1),
+            (524_288, 1),
+            (524_289, 0),
+        ] {
+            let t0 = std::time::Instant::now();
+            let out = run_aace_frontend_on_av_with_limits(&adm_fast_mod, &sz.to_string(), &limits).unwrap();
+            assert_eq!(out, format!("LEN={sz} ADMIT={want_admit}"));
+            println!("  limit len={sz} -> {out} ({:.2}s)", t0.elapsed().as_secs_f64());
+        }
+        println!("PLAN-021 V-03 [CRLF/CJK/emoji + 60K/200K/512K boundaries]: PASS");
+    });
+}

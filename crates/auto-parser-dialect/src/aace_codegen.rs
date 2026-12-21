@@ -1641,24 +1641,24 @@ pub fn rt_push_cp_utf8_paged(out List<List<int>>, cp int) int {
 
 pub fn str_to_bytes(s str) List<int> {
     var out = List<int>.new()
-    let n = s.len_bytes()
+    let n = s.len()
     var i = 0
     for (i < n) {
         let cp = s.char_at(i).to_codepoint()
-        let step = rt_push_cp_utf8(out, cp)
-        i = i + step
+        let _step = rt_push_cp_utf8(out, cp)
+        i = i + 1
     }
     return out
 }
 
 pub fn rt_str_to_paged_bytes(s str) List<List<int>> {
     var out = paged_new()
-    let n = s.len_bytes()
+    let n = s.len()
     var i = 0
     for (i < n) {
         let cp = s.char_at(i).to_codepoint()
-        let step = rt_push_cp_utf8_paged(out, cp)
-        i = i + step
+        let _step = rt_push_cp_utf8_paged(out, cp)
+        i = i + 1
     }
     return out
 }
