@@ -574,6 +574,15 @@ fn t05_m5_pure_auto_direct_reader_prototype_and_apg_checks() {
         assert_eq!(run_auto_str_entry(&mod_b, "view"), "mini+ov_b:kw_view");
         assert_eq!(run_auto_str_entry(&mod_b, "var"), "mini+ov_b:UNKNOWN");
 
+        // 2b. Non-ASCII UTF-8 comment + Chinese/emoji literals (regression for scalar `len()` vs `len_bytes()`)
+        let spec_u = "// 中文注释 😀\ngrammar umini\nrule kw_cn 你好\n---OVERLAY---\noverlay ov_u\nadd kw_em 😀\n";
+        let emitted_u = run_auto_str_entry(&dr_mod, spec_u);
+        assert!(!emitted_u.starts_with("ERR "), "UTF-8 direct_compile failed: {emitted_u}");
+        let mod_u = compile_auto_str_entry(&emitted_u, "direct_main");
+        assert_eq!(run_auto_str_entry(&mod_u, "你好"), "umini+ov_u:kw_cn");
+        assert_eq!(run_auto_str_entry(&mod_u, "😀"), "umini+ov_u:kw_em");
+        assert_eq!(run_auto_str_entry(&mod_u, "中"), "umini+ov_u:UNKNOWN");
+
         // 3. Negative controls
         assert!(run_auto_str_entry(&dr_mod, "rule a x\n").contains("ERR_MISSING_GRAMMAR"));
         assert!(run_auto_str_entry(&dr_mod, "grammar m\nrule a x\n---OVERLAY---\nextend nope z\n")

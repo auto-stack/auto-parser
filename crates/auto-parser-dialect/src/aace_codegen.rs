@@ -1817,7 +1817,7 @@ pub fn paged_push_with(p List<List<int>>, page int, v int) int {
 }
 
 pub fn paged_from_host_checked(host List<List<int>>, out List<List<int>>) int {
-    if (paged_check_layout(host, 32768) != 0) { return -1 }
+    if (out.len() != 0 || paged_check_layout(host, 32768) != 0) { return -1 }
     let hpages = host.len()
     var total = 0
     var cur = List<int>.new()
@@ -1843,7 +1843,7 @@ pub fn paged_from_host_checked(host List<List<int>>, out List<List<int>>) int {
 }
 
 pub fn paged_to_host_checked(internal List<List<int>>, out List<List<int>>) int {
-    if (paged_check_layout(internal, 256) != 0) { return -1 }
+    if (out.len() != 0 || paged_check_layout(internal, 256) != 0) { return -1 }
     let ipages = internal.len()
     var total = 0
     var cur = List<int>.new()
@@ -5901,16 +5901,17 @@ pub fn project_format_text(nodes List<List<int>>, decls List<List<int>>, capture
         let node = paged_get(captures, at)
         let start = paged_get(captures, at + 1)
         let end = paged_get(captures, at + 2)
-        if (node < 0 || node + 7 >= node_len || start < 0 || end < start) {
+        if (node < 0 || node % 8 != 0 || node + 7 >= node_len || start < 0 || end < start) {
             return -1
         }
         let ordinal = paged_get(nodes, node + 7)
         var base = 0
         if (ordinal > 0) {
             let di = (ordinal - 1) * 3
-            if (di >= decl_len) { return -1 }
+            if (decl_len % 3 != 0 || di + 2 >= decl_len) { return -1 }
             base = decl_origin(decls, ordinal - 1)
         }
+        if (start < base) { return -1 }
         paged_set(nodes, node + 1, start - base)
         paged_set(nodes, node + 2, end - start)
         paged_set(nodes, node + 6, paged_get(nodes, node + 6) | format_text_flag())
@@ -6268,7 +6269,7 @@ fn inc_collect_reuse_cands(t List<List<int>>, ef List<List<int>>, decls List<Lis
 
 // Payload format: "<start>|<end>|<insert_len>|<old_len>\n<old_src><insert_text>"
 pub fn aace_incremental_report(payload str) Str {
-    let n = payload.len_bytes()
+    let n = payload.len()
     var nl = -1
     var i = 0
     for (i < n) {

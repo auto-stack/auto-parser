@@ -78,7 +78,10 @@ depends_on: [PLAN-020]
     - `plan021_aace_integration`（6 fast）：**6/6 PASS**（`9.34s`, peak RSS `731,040 kB`）。
     - `plan021_aace_integration::t02_cross_page_32767_32768_32769_host_boundary_full`：**1/1 PASS**（`47.84s`, peak RSS `153,612 kB`；`32767` `15.78s`, `32768` `15.76s`, `32769` `15.76s`）。
     - `plan020_aace_aot_frontend`（含 `v05`）：**5/5 PASS**（`288.01s`, peak RSS `534,420 kB`；`V-05 [scalar]: 100/100 MATCH, total_reused_decls=100`；`V-05 [json]: 100/100 MATCH, total_reused_containers=600`）。
-  - **剩余外部阻塞**：仅余跨仓 `auto-lang` `1422`～`1426`（均 `drafting` `0/6`）、`generate-grammar.rs` 退役前置证明、及 Windows `M4-W` / Aunix x64 `M4-A` 独立复验；`auto-parser` 侧全部可验证项已闭环。
+  - **剩余外部阻塞**：仅余跨仓 `auto-lang` `1422`～`1426`（均 `drafting` `0/6`）、`generate-grammar.rs` 退役前置证明、及 Windows `M4-W` / Aunix x64 `M4-A` 独立复验。（注：`parse_cst_for_semantics` 目前不自行规整 `f"..."` 插值并暂忽略 `captures`，调用方需预先填入 `captures` 后再调 `project_format_text`。）
 - 2026-12-21 · stage: work · PLAN-021 r2 (`--dialect` `RULE_KIND_BASE` fix + Codec v6 negatives) · worktree: `~/.codex/worktrees/parser-021/auto-parser` (`plan-021-dev`):
   - **发现并修复 `load_aace_domain_map_from_dialect` 规则编号偏移 Bug**：`row.rule_kind` 携带 `RULE_KIND_BASE`（`2,097,152`），原实现未减去 `RULE_KIND_BASE` 直接索引 `grammar.rules`，导致所有 `--dialect` 路径必报 `aace.domain.unknown-rule`。修复后通过 `t03_dialect_file_domain_map_and_codec_v6_negatives`（`mini-age/dialect.at` 导出 `node`/`model`/`field`/`on`/`view` 并通过 AV `DOMAIN_ROLES` 实跑；CLI `--dialect` 生成 `203,644 B`、`source_hash=d18e4d8c9839523d...`、`--check` 退出码 `0`）及三项 Codec v6 反例（TOML 未闭合多行定界串 0-Diff 与 `^` 标记、SQL 大小写混写语法错 0-Diff、PyMini 错误反缩进 `LEX` 诊断）。
   - `plan021_aace_integration`（`--release` fast 7）：**7/7 PASS**（`9.24s`）。
+- 2026-12-21 · stage: review & fix · PLAN-021 r2 (independent phase review on `7c5ca7a` -> `needs_fix` -> repaired):
+  - 修复独立复审 3 项发现及加固建议：`direct_reader.at` 全量 `len_bytes()` 改为 `len()`（补测 `// 中文注释 😀`、`你好`、`😀` 通过）；`dialect_cmd.rs` 拒绝非 `--target aace-frontend` 场景传入 `--domain-map`（`NEG_DM_RC=1`）；`handoff-1422-1426.md` 明确披露 `parse_cst_for_semantics` 暂不规整 `f"..."`、`parse_semantic_source` 6 参 vs 9 参签名差异及 `-1` 返回码；加固 `paged_from_host_checked`/`paged_to_host_checked` 空 `out` 校验、`project_format_text` 对齐与 `start < base` 校验、及 `aace_incremental_report` `payload.len()`。
+  - 复跑 `plan021_aace_integration`（`--release` fast 7）：**7/7 PASS**（`9.32s`）。待独立复审员复核确认 `phase pass`。

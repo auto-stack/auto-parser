@@ -1218,6 +1218,12 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
         return Ok(());
     }
 
+    if domain_map_path.is_some() {
+        return Err(DialectError::Core(CoreError::InvalidInput(
+            "`--domain-map` is only valid with `--target aace-frontend`".into(),
+        )));
+    }
+
     let dpath = dialect_path.ok_or_else(|| {
         DialectError::Core(CoreError::InvalidInput(
             "`codegen` requires `--dialect <d.at>`".into(),
