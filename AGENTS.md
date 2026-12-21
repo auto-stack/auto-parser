@@ -2,13 +2,16 @@
 
 ## Standard (Design + Plan + Worktree) Workflow
 
-All AI coding assistants working in `D:\autostack\auto-parser` must follow AutoStack repository discipline:
+All AI coding assistants working in `auto-parser` follow AutoStack repository discipline.
+
+**Spark 路径**　主检出为 `~/autostack/auto-parser`。下文 D 盘示例用于 Windows。Spark 专树按 `~/.codex/worktrees/parser-<NNN>/auto-parser` 同组平铺，材料登记到 `~/autostack/plan-artifacts/parser-plan-<NNN>/`。先核 `git worktree list`，在途计划沿用原树。Bash 用 `export RUSTC_WRAPPER=""`，Cargo 保留 `--offline -j 4`。
 
 > **Worktree 布局与红线（Plan 529）**：
 > - `main` 分支保持零代码 WIP，仅允许计划簿记类改动（`docs/plans/**`、`.next-id`、`docs/design/**`）；
 > - 特性开发与 Bug 修复使用独立 sibling-group worktree：
 >   `D:/autostack/.wt/parser-<NNN>/auto-parser`（分支 `plan-<NNN>-dev`，基面钉 `main`），
 >   若跨仓依赖 `auto-lang` 开发则在同一组目录下检出兄弟仓 `D:/autostack/.wt/parser-<NNN>/auto-lang`；
+> - AACE 生成器工作仍从本仓 `main` 分出，Spark 上按同组布局使用独立专树。语言仓实施归已分配的语言计划，以 `auto-lang/aace-dev` 为基面和合入目标。本仓专树只读指定语言仓提交，按 [Design 06](docs/design/06-aace-generated-auto-frontend.md#handoff) 交接。
 > - **禁止在 worktree 内创建任何 junction/symlink**；
 > - 移除任何 worktree 前**必须**先执行：
 >   `pwsh -NoProfile -File D:/autostack/wt-guard.ps1 D:/autostack/.wt/parser-<NNN>/auto-parser`
@@ -21,7 +24,7 @@ All AI coding assistants working in `D:\autostack\auto-parser` must follow AutoS
 
 - **L0（轻微修正）**：拼写/注释/1-2 行小修仍走轻量 worktree `D:/autostack/.wt/fix-<slug>/auto-parser`，验证并提交后合回 `main`。
 - **L1（特性/模块任务）**：
-  1. 在 `main` 从 `docs/plans/.next-id` 读取下一个 `<NNN>` 编号并原子递推 `.next-id`；
+  1. 按 2026-12-21 用户裁定，各仓新计划只在 Spark 主检出分配。auto-parser 在 Spark 的 `main` 从 `docs/plans/.next-id` 取号，核在途和 `archived/` 后原子递推，计划与取号簿一起提交。Windows 及其他检出沿用 Spark 的提交、编号和文件名。auto-lang 由 Spark 的 `master` 运行 `bash scripts/new-plan.sh <slug>`，按各仓编号互引。
   2. 编写 `docs/plans/<NNN>-<slug>.md`（`status: drafting` → 确认后 `executing`）；
   3. 在 `D:/autostack/.wt/parser-<NNN>/auto-parser`（分支 `plan-<NNN>-dev`）完成全部代码实现、构建与测试；
   4. **环境变量纪律**：Cargo 命令统一设置 `$env:RUSTC_WRAPPER=""` 且使用 `--offline -j 4`；若路径依赖导致 `Cargo.lock` 被意外改动且非本计划意图，提交前恢复之。

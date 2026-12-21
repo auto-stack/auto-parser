@@ -1,8 +1,8 @@
 # 06 · 面向 AACE 的全生成式 Auto 前端架构与 v0.6 M4～M8 对齐
 
-> **日期**：2026-12-20 · **状态**：设计定稿（待 `auto-lang` M3/M3.5 签收后同步写入其 M4～M8 路线） · **前序基准**：[04-overlay-dialect-v2-and-codegen.md](04-overlay-dialect-v2-and-codegen.md) · [05-parallel-frontend-cutover-and-auto-bootstrap.md](05-parallel-frontend-cutover-and-auto-bootstrap.md) · [phase7-frozen-contracts.md](../specs/phase7-frozen-contracts.md)
+> **2026-12-21 · r2 · 设计已确认**　[前序设计 04](04-overlay-dialect-v2-and-codegen.md) · [设计 05](05-parallel-frontend-cutover-and-auto-bootstrap.md) · [Phase 7 合同](../specs/phase7-frozen-contracts.md) · [Phase 8 进度](roadmap.md#phase8)
 
-本文正式记录 `auto-parser` 自 `PLAN-019` 归档后的战略转向：**停止在手写 Rust `project.rs` 上继续推进前端替换，将全部重心转向由 `auto-parser` 直接生成纯 Auto（`.at`）代码，彻底取代 AACE（`auto-lang/aac/`）的手写语法前端**，并与 `auto-lang` v0.6 的 **M4 → M5 → M7 → M8** 联合里程碑精确对齐。
+**M4 与 M3、M3.5 并行。** Spark 可提前把生成式 Auto 前端接入 `auto-lang/aace-dev`。`auto-lang/master` 继续承担产品和平台候选。Parser-021 按已交能力和指定输入开工，正式签收时再核对 M3、M3.5 最终差异。本修订取代 r1 的整期等待和仅限解析器仓研发的约束。
 
 ---
 
@@ -24,7 +24,7 @@
 
 ### 1.2 AACE 前端实测审计：为何它是理想终局目标
 
-对 `auto-lang/aac/` 的只读审计显示，AACE 已经具备干净的分层，完全没有 `project.rs` 的历史包袱：
+以下为 2026-12-20 的架构调查，文件规模只作当时的参考。
 
 | 分层 | 文件范围 | 实测规模 | 现状 |
 |---|---|---|---|
@@ -32,7 +32,7 @@
 | 极薄 AST 与源目录 | `aac/source/*.at`（3 文件） | **705 行**（`source_ast.at` **200 行**、`source_catalog.at` 374 行、`source_position.at` 131 行） | `source_ast.at` 跳过 `FLAG_TRIVIA`，直接投影出 10 列前序扁平表（`parent/field/kind/flags/start/end/source/origin/expected/decl`） |
 | 语义 / 领域 / 脱糖 | `aac/semantics/` 等 | ~25 文件 | 已将属性校验、领域节点（`age-node-*`）、`#in sys` 裁剪、枚举/生成器/调度器脱糖、泛型与类型检查拆离在前端之后 |
 
-更关键的是，整个 AACE 下游（`aac/semantics/`、`aac/hir/`、`aac/mir/`、`aac/driver/`、`aac/host/`）对 `aac/syntax/` 和 `aac/source/` 的依赖**总共只有 28 行 `use` 语句**，绝大部分收口在唯一门面文件 `aac/semantics/semantic_tree.at`（约 20 个契约函数）：
+[semantic_tree.at](../../../auto-lang/aac/semantics/semantic_tree.at) 是主要适配入口。领域模块、源码目录、HIR 与宿主也直接引用旧函数。实施时按冻结提交核所有导入、签名和实际使用点。
 
 - **解析与投影入口**：`parse_cst_for_semantics`、`project_ast`、`project_format_text`、`assert_lossless`、`has_error_nodes`
 - **10 列扁平 AST 访问**：`ast_stride`、`ast_parent`、`ast_field`、`ast_kind`、`ast_flags`、`ast_start`、`ast_end`、`ast_source`、`ast_origin`
@@ -43,14 +43,14 @@
 
 > **终局效果**：**AACE 完全替代 ACE，且 AACE 的整个前端（Lexer + Parser + Pratt + 错误恢复 + CST/AST 投影 + 领域 Overlay）由 `auto-parser` 从语法配置直接生成纯 Auto（`.at`）代码，彻底取代手写 `aac/syntax/` 解释器与 390 KB hex 裸表。**
 
-- **冻结范围**：不再继续扩展 Rust `project.rs` 替换路径；Rust 版 `auto-parser` 及 `auto-lang` 中 `PLAN-016..018` 落地的 `ace-frontend-autoparser` 过渡层仅维持维护/离线 Oracle，随 M8 手写 RACE 一并退役。
-- **唯一主攻方向**：`auto-parser` 新增 `--target aace-frontend` AOT Auto 前端代码生成器，直接产出供 `aac/semantics/semantic_tree.at` 消费的 `.at` 前端模块组。
+- **生产与工具分开管理**　Rust `project.rs` 的替换工作已停止扩面。M4～M6 保留 Rust 生成器作离线制备和参考，保留现有 RACE 产品入口。M7 从 AACE 日常生成和自举链中隔离 Rust 生成器，M8 再退役产品中的 Rust 前端与过渡桥。
+- **当前实现**　[Parser-020](../plans/archived/020-aace-aot-auto-frontend-codegen.md) 已实现 `--target aace-frontend` 的五文件输出，完成指定 Windows AV 样本。M4 的真实模块接入和 M7 纯 Auto 生成闭环仍待验证。
 
 ---
 
-## 2. AACE 前端现状四大缺口（审计实证）
+## 2. 手写 AACE 前端与迁移目标的差距
 
-在将 `auto-parser` 生成版前端接入 AACE 之前，必须正视并闭环以下四个经代码核实的缺口：
+下列数据来自手写版与历史语料。先在当前输入重放，按首次出错的层次交给相应负责人。生成器交付范围见 §5。
 
 ### 缺口 1 · Codec / ABI 停留在 v5，缺少 `PROGRAM_CODEC_VERSION_V2 = 6`
 - `aac/syntax/syntax_program.at` L1088 硬编码 `if (ver != 5) { err.set(0, e_version()); return false }`。
@@ -59,7 +59,7 @@
   1. `LiteralIgnoreCase`（SQL / HTML 等大小写无关关键字）
   2. `DelimitedString`（多字符开闭定界跨行字符串，如 `"""..."""`）
   3. `@reuse` 容器规则（Parser v4）
-  4. `INDENT` / `DEDENT` 缩进栈（直接阻塞 YAML、PyMini 及 AACE 认证矩阵中的 **67 条 `AC-SCOPE-PYTHON`**）
+  4. `INDENT` / `DEDENT` 缩进栈（用于 YAML、PyMini 等缩进语法）
 
 ### 缺口 2 · Profile / Overlay 覆盖不全，缺少动态 `.apg` 方言装载
 - `aac/syntax/syntax_frontend.at` 与 `tests/aac-syntax/src/bin/generate-grammar.rs` 仅硬编码 8 个 profile（`auto`、`age-package`、`packages-ct`、`packages-modules`、`text-record-instances`、`scalar`、`scheduler`、`aac`），且仅叠加 `overlays/auto-file-mode.at`。
@@ -74,7 +74,7 @@
   - `source.syntax`（7 `named_gap`）
   - `array-type-syntax`（9 `FAIL`）、`array-slice`（9 `FAIL`）、`syntax-bindings`（8 `FAIL`）、`source-change`（3 `FAIL`）
   - `objects-null`（7 `FAIL` + 19 `named_gap`，部分涉及语法与绑定交界）
-  - `AC-SCOPE-PYTHON`（67 `named_gap`，依赖缩进栈与 Python 语法面）
+  - 另有 67 条 `AC-SCOPE-PYTHON`。依据 [Gen1 判定](../../../auto-lang/crates/auto-test-cases/src/ac_gen1.rs)，它们涉及 `use.py` 外部服务和直接 AC 的支持范围，按 PLAN-1164 的责任与裁定单列。缩进栈测试不抵扣这些行。
 - `aac/source/source_catalog.at` L274 仍硬编码 `if (paged_len(src) > 60000)` 拒绝大文件（而分页底座 `paged.at` 已支持 512 KiB / 524,288 B）。
 - `aac/source/` 与 `aac/semantics/` 大量依赖运行时 UTF-8 字符串比对（如 `ast_kind_name(pg, k) == "fn-tail"`、`row_role(...) == "body"`），缺乏编译期生成的整型常量与快速分发器。
 
@@ -91,9 +91,9 @@
 ```text
 grammar.at + overlays/*.at + dialect.at (Schema v2 / Codec v6)
         │
-        ├──[AOT 主路径 · 零解释开销]──────────────────────────────┐
+        ├──[AOT 主路径 · 内置方言]──────────────────────────────┐
         │   auto-parser codegen --target aace-frontend             │
-        │   （M7 起可由纯 Auto auto-parser-auto 同源生成）          │
+        │   （M5 验直读，M7 由 auto-parser-auto 逐代生成）          │
         │       ├── aace_gen_kinds.at   (KIND/FIELD/TOK/OVERLAY)   │
         │       ├── aace_gen_lexer.at   (Scanner v3 状态机)        │
         │       ├── aace_gen_parser.at  (预计算 FIRST/NULLABLE+Pratt)│
@@ -123,7 +123,7 @@ grammar.at + overlays/*.at + dialect.at (Schema v2 / Codec v6)
 
 ### 3.3 必须遵守的 AACE / AV 硬约束
 
-1. **分页 Arena 契约**：严格复用 `paged.at`，遵循冻结上限 `MAX_LIST_ELEMS = 65,536`（≤32K 行分页），支持 512 KiB（524,288 B）及以上源码输入，消除 `source_catalog.at` 的 60,000 B 旧硬拒。
+1. **分页 Arena 契约**：跨模块统一分页访问或显式转换，遵循冻结上限 `MAX_LIST_ELEMS = 65,536`（≤32K 行分页），支持 512 KiB（524,288 B）及以上源码输入，消除 `source_catalog.at` 的 60,000 B 旧硬拒。
 2. **显式工作栈**：所有规则递归与树遍历使用显式分页/平面栈，严禁原生递归导致栈溢出。
 3. **AV Ownership 验证墙预算**：生成代码必须按规则族/分半派发切分函数，确保编译后单函数 `analysis_bytes` 远低于 `MAX_VERIFY_ANALYSIS_BYTES = 16,777,216 B`，并把真实 `verify_abc` 作为 `PLAN-020` 的硬门禁。
 4. **纯确定性纯 Auto 输出**：UTF-8、纯 LF 行尾、零绝对路径、零保留字冲突、零 Rust 运行时依赖；同一输入重复生成必须逐字节相同。
@@ -131,52 +131,41 @@ grammar.at + overlays/*.at + dialect.at (Schema v2 / Codec v6)
 
 ---
 
-## 4. 与 `auto-lang` v0.6 M4～M8 联合里程碑的精确对齐
+<a id="handoff"></a>
 
-### 4.1 里程碑映射
+## 4. 接入顺序与双仓职责
 
-`auto-lang` v0.6 并非等到 M13 才用 AACE 替代 ACE，而是规划在 **M7 完成自举、M8 主力接管**（M9～M13 均基于接管后的 AACE 演进）。因此 `auto-parser` 的 Phase 8 工作精准落位如下：
-
-| `auto-lang` 里程碑 | `auto-parser` 对应阶段 / 计划 | 核心交付与退出标志 |
+| 里程碑 | 解析器仓交付 | 语言仓验收 |
 |---|---|---|
-| **M3 / M3.5 收尾（当前）** | Design 06 定稿 + `PLAN-020` 独立开发（仅 `auto-parser` 仓，**零侵入 `auto-lang`**） | `auto-parser` 实现 `--target aace-frontend`，以只读方式对接 `auto-lang/grammars/auto-source.at` + 4 个 Overlay 与本仓多语言语法包，在 AV 上通过验证 |
-| **M4 · 前端与语义统一** | **`PLAN-021` 前半（核心落位）** | M3/M3.5 签收后先把本设计写入 `auto-lang` M4～M8 路线；在 `auto-lang/aac/` `semantic_tree.at` 之下挂载生成式前端，与手写 `aac/syntax/` 完成逐字节 CST/AST/诊断 0-Diff 对账，覆盖 Auto / AGE / AutoUI / AutoOS Config 与 8 门多语言语法包，并启用 Codec v6 全特性 |
-| **M5 · 模块化与工程治理** | **`PLAN-021` 后半** | 将生成式前端模块依赖图、`auto-parser` 代码生成工具链与动态 `.apg` 插件边界固化进 M5 SDK/依赖清单；退役临时工具 `tests/aac-syntax/src/bin/generate-grammar.rs` |
-| **M7 · AACE 完整自举** | **`PLAN-022` 主体（正式替代 + 真自举）** | AACE 默认切换为生成式 Auto 前端并**物理删除手写 `syntax_program.at` / `syntax_lexer.at` / `syntax_parse.at` / `syntax_grammar_data.at`**；协同 M7 共享层清零剩余前端/源层语料缺口（含借 `INDENT`/`DEDENT` 解决的 67 条 Python）；复用 `aac/support/atom_data.at` 升级纯 Auto `auto-parser-auto` 直接读 `.at` 语法源码生成 AACE 前端 `.at`，一并纳入 `Gen1 == Gen2 == Gen3` 固定点与 AA2R Rust 快照恢复 |
-| **M8 · AACE 主力替换** | **`PLAN-022` 收官** | 随手写 RACE 冻结退役旧 Rust `project.rs` 及 `PLAN-016..018` 的 `ace-frontend-autoparser` 过渡桥；生产 ACE = **100% Auto AACE + 100% `auto-parser` 生成式前端** |
+| M4 可配置生成式前端与共享语言语义统一 | Parser-021 先交冻结接口、五文件产物、配置和引入差异的正反例 | [首批 1422～1426](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 按同版输入装配并双路验证。后续补真实 AGE、AutoUI、LSP |
+| M5 模块与 SDK | Parser-021 固化生成清单、离线重建、方言包和缓存身份。开始用 Auto 直读语法源并验证生成的一组模块 | 验独立消费、缺件、升级和回退。旧表重建与手写对照有可验证替代后，退役 `tests/aac-syntax/src/bin/generate-grammar.rs` |
+| M6 Rust 服务 | 列实际调用的加载、诊断、缓存、宿主与插件接口、版本及生命周期 | 按相应 ABI 验批量调用、双向错误、取消和恰好一次释放，按服务交付给 M7 |
+| M7 完整自举 | Parser-022 以 Auto 直读语法源和 Overlay，逐代重生成前端，核对独立预期 | 在 AACE 内默认使用生成版，隔离旧语法机和 Rust 生成器，验证原生三代与 AA2R 恢复。通过后再删旧实现并复建 |
+| M8 生产接管 | Parser-022 交独立重建与恢复清单 | 生产 ACE 移除 Rust `project.rs` 和 `ace-frontend-autoparser` 依赖，复验真实产品，冻结 RACE。获准原生服务按合同保留 |
 
-### 4.2 M3/M3.5 完成后同步合入 `auto-lang` 路线文档的修订清单（Handoff Checklist）
+### 4.1 实施分支与版本交接
 
-等待 `auto-lang` M3（`1418`/`1419`）与 M3.5（W1～W4/`1420`）冻结签收完成后、**M4 开工之前**，按以下清单把 `auto-parser` 戏份正式合入 `auto-lang` 主线文档：
+在 Spark 的 `auto-parser/main` 维护计划簿记，实施在各计划专树，复审后回 `main`。只读指定版本的同组语言仓。写入语言仓由对应语言计划从 `aace-dev` 分出，复审后合回该线。统一按 [Design 78 的分支规则](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#aace-dev) 处理主线同步、原实现缺陷、候选冻结和失败恢复。各仓按各自取号簿只在 Spark 主检出分配计划，验证端沿用原号。
 
-1. **`auto-lang/docs/roadmap-v0.6.md`**：
-   - 在 `M4` 行补充“接收 `auto-parser` 生成式 AACE 前端并在 `semantic_tree.at` 下完成并行 0-Diff 对账（补齐 Codec v6 与 4 大 Overlay）”。
-   - 在 `M5` 行补充“固化生成式前端与 `.apg` 动态方言插件依赖边界，退役 `generate-grammar.rs`”。
-   - 在 `M7` 行补充“默认切换生成式 Auto 前端、删除手写 `aac/syntax/` 解释器，`auto-parser-auto` 纳入三代固定点与 AA2R 快照恢复”。
-   - 在 `M8` 行补充“随 RACE 冻结退役 `project.rs` 与 `ace-frontend-autoparser` 过渡层”。
-2. **`auto-lang/docs/design/78-v06-aace-and-product-architecture.md`**：
-   - 在 §2（哪些模块必须接管）明确 AACE 共享语法层前端产物由 `auto-parser` 从语法配置生成 Auto 代码，而非长期维护手写 `aac/syntax/` 解释器。
-   - 在 §4（M7 两条构建路径）把 `auto-parser-auto` 源码与生成前端产物纳入代际种子和 Rust 快照绑定清单。
-3. **`auto-lang/docs/design/strategy/v06-m4-m13-platforms.md`**：
-   - 在 `M4` / `M5` / `M7` / `M8` 行将早期 `Parser-012~015` 引用更新为指向 `auto-parser` Design 06 与 `PLAN-020..022`，列明 Spark / Windows / Aunix 各端验证重点。
-4. **`auto-lang/docs/design/strategy/aac-delivery-roadmap.md`**：
-   - 在 `联合 M7` 表格的“共享层”与“合流”行登记前端由手写解释器切换为 `auto-parser` 生成式 Auto 前端的退出判据（0-Diff + 删手写代码 + 纯 Auto 源码编译闭环）。
+每批交换两仓提交、工具与依赖锁、配置、生成模块摘要、测试输入和实际执行者。Parser-021 先交可消费的中间版本，语言仓再交真实集成结果。双方无需互等对方整案归档。共用文件只设一名写入方。未通过时保留上一组已验组合。
 
----
+### 4.2 已同步的语言仓入口
 
-## 5. Phase 8 分期计划总览（`PLAN-020` ～ `PLAN-022`）
+[联合路线](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13) 管里程碑出口，[Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#generated-frontend) 管共享语义，[平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m4) 管双端迁移，[AAC 路线](../../../auto-lang/docs/design/strategy/aac-delivery-roadmap.md#frontend) 管自举交接。M4 联合签收仍须复核最终矩阵、宿主与目标差异。
 
-| 计划 | 归属仓 | 对应 v0.6 里程碑 | 核心目标 | 前置依赖 |
-|---|---|---|---|---|
-| **[PLAN-020](../plans/020-aace-aot-auto-frontend-codegen.md)** | 纯 `auto-parser`（`auto-lang` 只读） | M4 前置（M3/M3.5 收尾期可立即启动） | 实现 `--target aace-frontend` AOT Auto 前端生成器，产出 4 个生成模块 + 极薄底座，通过 Codec v6 全特性、`auto-source` + 4 Overlays 0-Diff 与 AV `verify_abc` 验证 | `PLAN-019` |
-| **[PLAN-021](../plans/021-aace-frontend-integration-and-m4-m5-parity.md)** | 跨仓 `auto-parser` + `auto-lang` | **M4 + M5** | 接入 `auto-lang/aac/` 并行对账（`semantic_tree.at` 零破坏）、放开 `source_catalog.at` 60KB 限制至 512 KiB、固化 M5 模块依赖与 `.apg` 插件边界、退役 `generate-grammar.rs` | `PLAN-020` + M3/M3.5 签收并完成 §4.2 文档同步 |
-| **[PLAN-022](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md)** | 跨仓 `auto-parser` + `auto-lang` | **M7 + M8** | 默认切换生成式前端并物理删除手写 `aac/syntax/` 解释器与 390 KB hex 表、清零前端语料缺口、纯 Auto `auto-parser-auto` 直读 `.at` 语法进入三代固定点与 AA2R 恢复、M8 退役 Rust 过渡桥 | `PLAN-021` + M6 服务就绪 |
+## 5. 从 Parser-020 到真实 AACE
 
----
+静态核查基线为 `auto-parser@bd54c6a` 与 `auto-lang@35630cceb`。下表区分现有证据和接入要求。
 
-## 6. 风险与防走偏护栏
+| 现有观察 | Parser-021 的交付条件 |
+|---|---|
+| [V-01](../../crates/auto-parser-dialect/tests/plan020_aace_aot_frontend.rs) 查 32 个函数名，12 个同名函数参数数量与手写版不同。AV 测试将模块展平 | 在真实模块装配下核签名与行为。AOT 可省去运行期表参数，明确适配 `parse_cst_for_semantics` 等调用。移除必要导入必须失败 |
+| [生成底座](../../crates/auto-parser-dialect/src/aace_codegen.rs) 每页 256 项，[语言仓底座](../../../auto-lang/aac/support/paged.at) 为 32768 项。生成的 `project_format_text` 直接返回 0，格式文本与生成节点标志均为 8 | 跨页读写不混布局，按原捕获回填插值范围。核语言仓的 generated 位 8、format-text 位 16 及手写同名调用 |
+| [生成命令](../../crates/auto-parser-cli/src/dialect_cmd.rs) 传 grammar、profile 和 Overlay。领域识别按名称判定，未列 `cfg-`。原样本没有逐列核对全部 AST 和领域表 | 接入并验证声明式角色映射。更改合法映射须改变对应结果，未知角色、冲突及无效引用要诊断。核真实 Config 与任意规则名，禁止仅扩大前缀表 |
+| [Parser-019](../specs/phase7-frozen-contracts.md) 的 Auto 发射器读取 Rust 准备的 APIR1 | M5 证明 Auto 直接读源可行，M7 由 Parser-022 重建本设计的五模块，独立核前端源码、编译器代际和恢复路径 |
 
-1. **护栏 1 · 绝不重演 `project.rs` 膨胀**：生成式 AACE 前端严格止步于「无损 CST + 10 列扁平 `source_ast` + `DomainRow`/Overlay 侧表 + 语法/结构诊断」。所有名称绑定、类型检查、单态化、`#in sys` 裁剪与脱糖永久留在 `aac/semantics/`。
-2. **护栏 2 · AV 所有权验证墙护栏**：生成器内置单函数规模切分策略（状态机按规则族分段、名表分半派发），每次变更均以真实 `verify_abc`（≤16 MiB）和 AV 执行作为硬门禁，防止生成巨型函数击穿验证墙。
-3. **护栏 3 · 同源 0-Diff 门禁**：在 `PLAN-022` 物理删除手写 `aac/syntax/` 前，所有 `ace-aac-frontend`、`ace-aac-syntax`、`ace-aac-incremental` 与 4 大 Overlay + 多语言语料必须在生成版前端上通过逐字节 CST/AST/诊断对账；任何差异均视为阻断。
-4. **护栏 4 · 不干扰在途 M3 / M3.5 冻结候选**：在 M3 / M3.5 正式签收前，所有 `auto-parser` Phase 8 开发严格限制在 `auto-parser` 仓内（以只读方式引用 `auto-lang/grammars/`），绝不向 `auto-lang` 主线写入代码。
+## 6. 验收约束
+
+1. 生成层负责无损 CST、10 列 AST、领域结构侧表、源码位置和语法诊断。领域映射保留作用域与展开来源。绑定、类型、所有权、单态化、`#in sys` 裁剪、脱糖及 Checked HIR 归共享语义。
+2. 保留真实 `verify_abc`、单函数 16 MiB 上限、无损重建、增量和篡改负控。共同能力逐字节对照，有争议的旧输出用独立预期裁定。新增能力须有真实样本和参考依据，缺执行者单列。
+3. M4、M5 保留显式手写对照。M7 先在隔离构建中禁用旧实现。通过同源对照、三代及恢复验证后才物理删除。M8 才改变生产采用，禁止静默回退。
