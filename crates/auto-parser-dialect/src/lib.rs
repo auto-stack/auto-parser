@@ -19,12 +19,18 @@ use auto_parser_core::{compile_grammar, compile_grammar_with_overlays, ApgArtifa
 
 pub use ace_av_core::ExecLimits;
 pub use crate::aace_codegen::{
-    assemble_aace_frontend_av_bundle, compile_aace_frontend_on_av, compute_aace_source_hash,
+    assemble_aace_frontend_av_bundle, compile_aace_frontend_modules_on_av,
+    compile_aace_frontend_on_av, compile_package_modules_on_av, compute_aace_source_hash,
+    compute_aace_source_hash_with_domain, default_aace_domain_map_for_program,
     detect_codec_version, generate_aace_frontend, generate_aace_frontend_from_files,
-    run_aace_frontend_on_av, AaceAvVerifyStats, AaceFrontendBundle, AaceFrontendCodegenReport,
-    AaceFrontendFileDigest, AACE_FILE_AST, AACE_FILE_KINDS, AACE_FILE_LEXER, AACE_FILE_PARSER,
-    AACE_FILE_RT, AACE_FRONTEND_CONTRACT_VERSION, AACE_FRONTEND_FILES,
-    AACE_MAX_VERIFY_ANALYSIS_BYTES,
+    generate_aace_frontend_from_files_with_domain, generate_aace_frontend_with_domain,
+    load_aace_domain_map_from_dialect, load_aace_domain_map_from_file, run_aace_frontend_on_av,
+    run_aace_frontend_on_av_with_limits, run_aace_frontend_on_av_with_steps,
+    AaceAvVerifyStats, AaceDomainRoleEntry, AaceDomainRoleMap, AaceFrontendBundle,
+    AaceFrontendCodegenReport, AaceFrontendFileDigest, AACE_DOMAIN_MAP_SCHEMA, AACE_FILE_AST,
+    AACE_FILE_KINDS, AACE_FILE_LEXER, AACE_FILE_PARSER, AACE_FILE_RT,
+    AACE_FRONTEND_CONTRACT_VERSION, AACE_FRONTEND_FILES, AACE_HOST_PAGE_ELEMS,
+    AACE_INTERNAL_PAGE_ELEMS, AACE_MAX_SOURCE_BYTES, AACE_MAX_VERIFY_ANALYSIS_BYTES,
 };
 pub use crate::bootstrap::{
     encode_apir1_wire, load_bootstrap_specs_from_manifest, run_bootstrap_fixed_point, sha256_hex,

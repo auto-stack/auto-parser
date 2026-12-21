@@ -26,8 +26,14 @@ use ace_av_core::abc_verify::LoadedModule;
 use ace_av_core::av::execute_entry_text;
 use ace_av_core::contract::{ExecOutcome, Value, TEXT_STR_ENTRY_CAPABILITY};
 use ace_av_core::{decode_abc, encode_abc, verify_abc, verify_mir, CancelFlag, ExecLimits};
-use ace_core::source::adapter::{compile_program_parts, RUNTIME_TEXT_CAPABILITY};
+use ace_core::source::adapter::{
+    compile_program_parts, emit_resolved_packages_parts_profile, RUNTIME_TEXT_CAPABILITY,
+};
+use ace_core::source::cst::FrontBudget;
+use ace_core::source::packages::{bind_packages_auto, PackageModuleInput, PACKAGES_CAPABILITY};
 use ace_core::source::parse_program_with;
+use ace_core::source::resolve::resolve_with;
+use ace_core::source::typecheck::typecheck_with;
 use ace_core::source::SourceProfile;
 use ace_core::verify::verify_auto_language;
 use ace_syntax_runtime::program::{
@@ -35,14 +41,353 @@ use ace_syntax_runtime::program::{
     PROGRAM_CODEC_VERSION_V2, RULE_KIND_BASE, TOKEN_KIND_BASE,
 };
 use auto_parser_core::{compile_grammar, compile_grammar_with_overlays, ApgArtifact};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::bootstrap::sha256_hex;
 use crate::codegen::{make_auto_fn_ident, GENERATOR_VERSION};
 use crate::error::{DialectDiagnostic, DialectError, Result};
+use crate::schema::compile_dialect;
 
 /// Frozen contract version for `--target aace-frontend`.
-pub const AACE_FRONTEND_CONTRACT_VERSION: u32 = 1;
+/// v2 (PLAN-021): real 3-arg `project_format_text`, `format_text_flag() == 16`,
+/// declarative domain role mappings, cross-page 256/32768 interop, and `parse_semantic_source`.
+pub const AACE_FRONTEND_CONTRACT_VERSION: u32 = 2;
+
+/// Schema identifier for standalone declarative domain-role JSON files.
+pub const AACE_DOMAIN_MAP_SCHEMA: &str = "aace-domain-roles/1";
+
+/// Per-module source admission limit aligned with `auto-lang/aac/semantics/semantic_tree.at` (512 KiB).
+pub const AACE_MAX_SOURCE_BYTES: usize = 524_288;
+
+/// Internal page size (small to keep AV ownership `check_container_cycle` well under 16 MiB).
+pub const AACE_INTERNAL_PAGE_ELEMS: usize = 256;
+
+/// Host `auto-lang/aac/support/paged.at` page size.
+pub const AACE_HOST_PAGE_ELEMS: usize = 32_768;
+
+/// One declarative exact mapping from a grammar rule name to an explicit domain role.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AaceDomainRoleEntry {
+    pub rule: String,
+    pub role: String,
+}
+
+/// Declarative domain role mapping replacing legacy rule-name prefix heuristics.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AaceDomainRoleMap {
+    /// Optional schema version string (must equal `AACE_DOMAIN_MAP_SCHEMA` when present).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
+    /// Optional explicit allowlist of valid role names. When non-empty, any role not listed
+    /// is rejected with `aace.domain.unknown-role`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed_roles: Vec<String>,
+    /// Exact `(rule -> role)` entries (no prefix matching).
+    pub roles: Vec<AaceDomainRoleEntry>,
+}
+
+/// Resolved & validated domain role table bound to concrete rule IDs in one `GrammarProgram`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ResolvedDomainMap {
+    /// Distinct sorted role names (`role_id = index`).
+    role_names: Vec<String>,
+    /// Sorted `(rule_id, role_id)` pairs.
+    rule_roles: Vec<(usize, usize)>,
+    /// Deterministic SHA-256 digest of the canonical mapping.
+    digest: String,
+}
+
+fn is_valid_role_ident(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() {
+        return false;
+    }
+    for (i, &b) in bytes.iter().enumerate() {
+        let alpha = b.is_ascii_alphabetic() || b == b'_';
+        let ok = alpha || (i > 0 && (b.is_ascii_digit() || b == b'-'));
+        if !ok {
+            return false;
+        }
+    }
+    true
+}
+
+/// Exact-match legacy compatibility list for built-in Auto overlays when the caller does
+/// not supply an explicit `--domain-map` or `--dialect`. Contains NO prefix wildcards.
+const BUILTIN_EXACT_OVERLAY_RULES: &[(&str, &str)] = &[
+    // auto-age overlay & AGE H0 / AGE component (exact rule names, no prefix wildcards)
+    ("age-overlay-meta", "overlay-meta"),
+    ("age-node-item", "age-node"),
+    ("age-node-c-item", "age-node"),
+    ("age-node-c-body", "age-node-body"),
+    ("age-node-head", "age-node-head"),
+    ("age-node-member", "age-node-member"),
+    ("age-node-decl", "age-node"),
+    ("age-model-block", "age-model"),
+    ("age-model-field", "age-field"),
+    ("age-on-item", "age-handler"),
+    ("age-view-block", "age-view"),
+    ("age-view-member", "age-view-member"),
+    ("age-view-item", "age-view-item"),
+    ("age-text-item", "age-text"),
+    ("age-let-item", "age-let"),
+    ("age-use-sym-item", "age-use-sym"),
+    ("age-use-module-item", "age-use-module"),
+    // auto-ui-component overlay
+    ("ui-component-overlay-meta", "overlay-meta"),
+    // auto-config overlay (cfg- rules)
+    ("cfg-document-item", "cfg-document"),
+    ("cfg-json-document", "cfg-json-document"),
+    ("cfg-pair", "cfg-pair"),
+    ("cfg-node", "cfg-node"),
+    ("cfg-value-node", "cfg-value-node"),
+    ("cfg-var", "cfg-var"),
+    ("cfg-if", "cfg-if"),
+    ("cfg-for", "cfg-for"),
+    ("cfg-object-block", "cfg-object-block"),
+];
+
+/// Build the default exact-name domain role map containing only built-in rules that actually
+/// exist in `program`. No prefix matching is performed.
+pub fn default_aace_domain_map_for_program(program: &GrammarProgram) -> AaceDomainRoleMap {
+    let present: BTreeSet<&str> = program.rules.iter().map(|r| r.name.as_str()).collect();
+    let mut roles = Vec::new();
+    for &(rule, role) in BUILTIN_EXACT_OVERLAY_RULES {
+        if present.contains(rule) {
+            roles.push(AaceDomainRoleEntry {
+                rule: rule.to_string(),
+                role: role.to_string(),
+            });
+        }
+    }
+    AaceDomainRoleMap {
+        schema: Some(AACE_DOMAIN_MAP_SCHEMA.to_string()),
+        allowed_roles: Vec::new(),
+        roles,
+    }
+}
+
+/// Load a strict `aace-domain-roles/1` JSON domain mapping file.
+pub fn load_aace_domain_map_from_file(path: &Path) -> Result<AaceDomainRoleMap> {
+    let text = fs::read_to_string(path)
+        .map_err(|e| DialectError::io(path.display().to_string(), e))?;
+    let map: AaceDomainRoleMap = serde_json::from_str(&text).map_err(|e| {
+        DialectError::Schema(vec![DialectDiagnostic::unspanned(
+            "aace.domain.bad-json",
+            "domain",
+            format!("invalid domain role map `{}`: {e}", path.display()),
+        )])
+    })?;
+    if let Some(ref s) = map.schema {
+        if s != AACE_DOMAIN_MAP_SCHEMA {
+            return Err(DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                "aace.domain.bad-schema",
+                "domain",
+                format!(
+                    "unsupported domain role map schema `{s}` (expected `{AACE_DOMAIN_MAP_SCHEMA}`)"
+                ),
+            )]));
+        }
+    }
+    Ok(map)
+}
+
+/// Extract a declarative `AaceDomainRoleMap` from a `dialect-schema/2` `.at` file.
+pub fn load_aace_domain_map_from_dialect(
+    dialect_path: &Path,
+    grammar: &GrammarProgram,
+) -> Result<AaceDomainRoleMap> {
+    let src = fs::read_to_string(dialect_path)
+        .map_err(|e| DialectError::io(dialect_path.display().to_string(), e))?;
+    let dialect = compile_dialect(&src, grammar)?;
+    let mut roles = Vec::new();
+    if let Some(dom) = dialect.domain {
+        for row in dom.rows {
+            let rname = grammar
+                .rules
+                .get(row.rule_kind as usize)
+                .map(|r| r.name.clone())
+                .ok_or_else(|| {
+                    DialectError::Schema(vec![DialectDiagnostic::unspanned(
+                        "aace.domain.unknown-rule",
+                        "domain",
+                        format!("dialect domain row references unknown rule kind {}", row.rule_kind),
+                    )])
+                })?;
+            roles.push(AaceDomainRoleEntry {
+                rule: rname,
+                role: row.role,
+            });
+        }
+    }
+    Ok(AaceDomainRoleMap {
+        schema: Some(AACE_DOMAIN_MAP_SCHEMA.to_string()),
+        allowed_roles: Vec::new(),
+        roles,
+    })
+}
+
+/// Validate a declarative `AaceDomainRoleMap` against `program` and produce a canonical
+/// `ResolvedDomainMap`. Fails closed on unknown rules, unknown roles, invalid role names,
+/// duplicate rules, or case/whitespace-conflicting role names.
+fn resolve_domain_map(
+    program: &GrammarProgram,
+    map: &AaceDomainRoleMap,
+) -> Result<ResolvedDomainMap> {
+    let mut diags = Vec::new();
+    if let Some(ref s) = map.schema {
+        if s != AACE_DOMAIN_MAP_SCHEMA {
+            diags.push(DialectDiagnostic::unspanned(
+                "aace.domain.bad-schema",
+                "domain",
+                format!(
+                    "unsupported domain role map schema `{s}` (expected `{AACE_DOMAIN_MAP_SCHEMA}`)"
+                ),
+            ));
+        }
+    }
+    let mut allowed: BTreeSet<String> = BTreeSet::new();
+    let mut allowed_fold: BTreeMap<String, String> = BTreeMap::new();
+    for ar in &map.allowed_roles {
+        if !is_valid_role_ident(ar) {
+            diags.push(DialectDiagnostic::unspanned(
+                "aace.domain.invalid-role",
+                "domain",
+                format!("invalid role identifier `{ar}` in `allowed_roles`"),
+            ));
+            continue;
+        }
+        let fold = ar.to_ascii_lowercase();
+        if let Some(prev) = allowed_fold.insert(fold, ar.clone()) {
+            if prev != *ar {
+                diags.push(DialectDiagnostic::unspanned(
+                    "aace.domain.conflicting-role",
+                    "domain",
+                    format!("conflicting role names `{prev}` and `{ar}` differ only by case"),
+                ));
+            }
+        }
+        allowed.insert(ar.clone());
+    }
+
+    let rule_index: BTreeMap<&str, usize> = program
+        .rules
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (r.name.as_str(), i))
+        .collect();
+
+    let mut seen_rules: BTreeMap<String, String> = BTreeMap::new();
+    let mut role_set: BTreeSet<String> = BTreeSet::new();
+    let mut role_fold: BTreeMap<String, String> = BTreeMap::new();
+    let mut resolved_pairs: Vec<(usize, String)> = Vec::new();
+
+    for entry in &map.roles {
+        if entry.rule.trim().is_empty() {
+            diags.push(DialectDiagnostic::unspanned(
+                "aace.domain.unknown-rule",
+                "domain",
+                "domain role mapping has empty `rule` name",
+            ));
+            continue;
+        }
+        if !is_valid_role_ident(&entry.role) {
+            diags.push(DialectDiagnostic::unspanned(
+                "aace.domain.invalid-role",
+                "domain",
+                format!(
+                    "invalid role identifier `{}` for rule `{}`",
+                    entry.role, entry.rule
+                ),
+            ));
+            continue;
+        }
+        if !allowed.is_empty() && !allowed.contains(&entry.role) {
+            diags.push(DialectDiagnostic::unspanned(
+                "aace.domain.unknown-role",
+                "domain",
+                format!(
+                    "unknown role `{}` for rule `{}` (not in declared `allowed_roles`)",
+                    entry.role, entry.rule
+                ),
+            ));
+            continue;
+        }
+        let fold = entry.role.to_ascii_lowercase();
+        if let Some(prev) = role_fold.insert(fold, entry.role.clone()) {
+            if prev != entry.role {
+                diags.push(DialectDiagnostic::unspanned(
+                    "aace.domain.conflicting-role",
+                    "domain",
+                    format!(
+                        "conflicting role names `{prev}` and `{}` differ only by case",
+                        entry.role
+                    ),
+                ));
+                continue;
+            }
+        }
+        let Some(&rid) = rule_index.get(entry.rule.as_str()) else {
+            diags.push(DialectDiagnostic::unspanned(
+                "aace.domain.unknown-rule",
+                "domain",
+                format!(
+                    "domain role mapping references unknown rule `{}` (not present in grammar `{}`)",
+                    entry.rule, program.name
+                ),
+            ));
+            continue;
+        };
+        if let Some(prev_role) = seen_rules.insert(entry.rule.clone(), entry.role.clone()) {
+            diags.push(DialectDiagnostic::unspanned(
+                "aace.domain.duplicate-rule",
+                "domain",
+                format!(
+                    "duplicate domain role mapping for rule `{}` (previously `{prev_role}`, now `{}`)",
+                    entry.rule, entry.role
+                ),
+            ));
+            continue;
+        }
+        role_set.insert(entry.role.clone());
+        resolved_pairs.push((rid, entry.role.clone()));
+    }
+
+    if !diags.is_empty() {
+        return Err(DialectError::Schema(diags));
+    }
+
+    let role_names: Vec<String> = role_set.into_iter().collect();
+    let role_ids: BTreeMap<&str, usize> = role_names
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.as_str(), i))
+        .collect();
+    resolved_pairs.sort_by_key(|(rid, _)| *rid);
+    let rule_roles: Vec<(usize, usize)> = resolved_pairs
+        .into_iter()
+        .map(|(rid, rname)| (rid, role_ids[rname.as_str()]))
+        .collect();
+
+    let mut hbuf = String::with_capacity(256);
+    hbuf.push_str(AACE_DOMAIN_MAP_SCHEMA);
+    hbuf.push('\n');
+    for ar in &allowed {
+        let _ = writeln!(hbuf, "A {ar}");
+    }
+    for &(rid, role_id) in &rule_roles {
+        let _ = writeln!(hbuf, "R {} {}", program.rules[rid].name, role_names[role_id]);
+    }
+    let digest = sha256_hex(hbuf.as_bytes());
+
+    Ok(ResolvedDomainMap {
+        role_names,
+        rule_roles,
+        digest,
+    })
+}
 
 /// Frozen AV MIR ownership verification budget (`16 MiB`).
 pub const AACE_MAX_VERIFY_ANALYSIS_BYTES: u64 = 16 * 1024 * 1024;
@@ -123,6 +468,26 @@ pub fn detect_codec_version(program: &GrammarProgram) -> u16 {
 
 /// Compute deterministic FIPS 180-4 SHA-256 over the grammar canonical bytes, overlays, and contract.
 pub fn compute_aace_source_hash(program: &GrammarProgram, overlays: &[String]) -> String {
+    let dm = default_aace_domain_map_for_program(program);
+    let resolved = resolve_domain_map(program, &dm).expect("default exact domain map must be valid");
+    compute_aace_source_hash_internal(program, overlays, &resolved.digest)
+}
+
+/// Compute deterministic SHA-256 including an explicit declarative domain role map digest.
+pub fn compute_aace_source_hash_with_domain(
+    program: &GrammarProgram,
+    overlays: &[String],
+    domain_map: &AaceDomainRoleMap,
+) -> Result<String> {
+    let resolved = resolve_domain_map(program, domain_map)?;
+    Ok(compute_aace_source_hash_internal(program, overlays, &resolved.digest))
+}
+
+fn compute_aace_source_hash_internal(
+    program: &GrammarProgram,
+    overlays: &[String],
+    domain_map_digest: &str,
+) -> String {
     let mut buf = Vec::with_capacity(4096);
     buf.extend_from_slice(b"AACE-FRONTEND-V");
     buf.extend_from_slice(&AACE_FRONTEND_CONTRACT_VERSION.to_le_bytes());
@@ -135,29 +500,43 @@ pub fn compute_aace_source_hash(program: &GrammarProgram, overlays: &[String]) -
         buf.extend_from_slice(&(ov.len() as u32).to_le_bytes());
         buf.extend_from_slice(ov.as_bytes());
     }
+    buf.extend_from_slice(domain_map_digest.as_bytes());
+    buf.push(0);
     let canon = program.canonical_bytes();
     buf.extend_from_slice(&(canon.len() as u32).to_le_bytes());
     buf.extend_from_slice(&canon);
     sha256_hex(&buf)
 }
 
-/// Generate the 5-file pure-Auto AACE frontend bundle from a compiled `GrammarProgram`.
+/// Generate the 5-file pure-Auto AACE frontend bundle using default exact-match overlay rules.
 pub fn generate_aace_frontend(
     program: &GrammarProgram,
     overlays: &[String],
 ) -> Result<AaceFrontendBundle> {
+    let dm = default_aace_domain_map_for_program(program);
+    generate_aace_frontend_with_domain(program, overlays, &dm)
+}
+
+/// Generate the 5-file pure-Auto AACE frontend bundle with an explicit declarative domain role map.
+pub fn generate_aace_frontend_with_domain(
+    program: &GrammarProgram,
+    overlays: &[String],
+    domain_map: &AaceDomainRoleMap,
+) -> Result<AaceFrontendBundle> {
+    let resolved_domain = resolve_domain_map(program, domain_map)?;
     let codec_version = detect_codec_version(program);
-    let source_hash = compute_aace_source_hash(program, overlays);
+    let source_hash = compute_aace_source_hash_internal(program, overlays, &resolved_domain.digest);
     let header_meta = MetaHeader {
         grammar_name: &program.name,
         grammar_id: program.grammar_id().as_str(),
         codec_version,
         overlays,
         source_hash: &source_hash,
+        domain_map_hash: &resolved_domain.digest,
     };
 
     let rt_src = emit_rt_module(&header_meta);
-    let kinds_src = emit_kinds_module(program, &header_meta);
+    let kinds_src = emit_kinds_module(program, &resolved_domain, &header_meta);
     let lexer_src = emit_lexer_module(program, &header_meta);
     let parser_src = emit_parser_module(program, &header_meta);
     let ast_src = emit_ast_module(program, &header_meta);
@@ -187,6 +566,34 @@ pub fn generate_aace_frontend_from_files(
     out_dir: &Path,
     check_only: bool,
 ) -> Result<AaceFrontendCodegenReport> {
+    generate_aace_frontend_from_files_with_domain(
+        grammar_path,
+        overlay_paths,
+        profile,
+        None,
+        None,
+        out_dir,
+        check_only,
+    )
+}
+
+/// Generate (or `--check`) an AACE frontend bundle with an optional declarative `--domain-map`
+/// JSON (`aace-domain-roles/1`) or `--dialect` `.at` (`dialect-schema/2`) file.
+pub fn generate_aace_frontend_from_files_with_domain(
+    grammar_path: &Path,
+    overlay_paths: &[PathBuf],
+    profile: Option<&str>,
+    domain_map_path: Option<&Path>,
+    dialect_path: Option<&Path>,
+    out_dir: &Path,
+    check_only: bool,
+) -> Result<AaceFrontendCodegenReport> {
+    if domain_map_path.is_some() && dialect_path.is_some() {
+        return Err(DialectError::Core(auto_parser_core::CoreError::InvalidInput(
+            "`--domain-map` and `--dialect` are mutually exclusive for `--target aace-frontend`"
+                .into(),
+        )));
+    }
     let is_apg = grammar_path
         .extension()
         .and_then(|e| e.to_str())
@@ -233,7 +640,15 @@ pub fn generate_aace_frontend_from_files(
         }
     };
 
-    let bundle = generate_aace_frontend(&program, &overlay_names)?;
+    let bundle = if let Some(dmp) = domain_map_path {
+        let dm = load_aace_domain_map_from_file(dmp)?;
+        generate_aace_frontend_with_domain(&program, &overlay_names, &dm)?
+    } else if let Some(dp) = dialect_path {
+        let dm = load_aace_domain_map_from_dialect(dp, &program)?;
+        generate_aace_frontend_with_domain(&program, &overlay_names, &dm)?
+    } else {
+        generate_aace_frontend(&program, &overlay_names)?
+    };
     let mut digests = Vec::with_capacity(AACE_FRONTEND_FILES.len());
     let mut total_bytes = 0usize;
 
@@ -299,6 +714,205 @@ pub fn generate_aace_frontend_from_files(
     })
 }
 
+// Compile the 5 SEPARATE generated modules through real `use app.aace_*` imports
+// (no flattening, no `pub fn` stripping) via `ace_core::source::packages::bind_packages_auto`.
+pub fn compile_aace_frontend_modules_on_av(
+    bundle: &AaceFrontendBundle,
+    caller_src: &str,
+    entry_name: &str,
+) -> Result<(LoadedModule, AaceAvVerifyStats)> {
+    let mut inputs: Vec<PackageModuleInput> = AACE_FRONTEND_FILES
+        .iter()
+        .map(|fname| {
+            let mod_id = fname.strip_suffix(".at").unwrap_or(fname).to_string();
+            let source = bundle
+                .files
+                .get(*fname)
+                .expect("bundle contains fixed file")
+                .clone();
+            PackageModuleInput {
+                package: "app".to_string(),
+                version: "0.1.0".to_string(),
+                id: mod_id,
+                source,
+                provider: None,
+            }
+        })
+        .collect();
+    inputs.push(PackageModuleInput {
+        package: "app".to_string(),
+        version: "0.1.0".to_string(),
+        id: "main".to_string(),
+        source: caller_src.to_string(),
+        provider: None,
+    });
+    compile_package_modules_on_av(&inputs, "app::main", entry_name)
+}
+
+/// Compile a caller-provided set of `PackageModuleInput` modules via real multi-module binding
+/// (`bind_packages_auto` -> `resolve_with` -> `typecheck_with` -> `verify_auto_language`
+/// -> `lower_checked_ac_auto_package_with_init` -> `verify_mir` -> `encode_abc` -> `verify_abc`).
+pub fn compile_package_modules_on_av(
+    inputs: &[PackageModuleInput],
+    entry_mod: &str,
+    entry_fn: &str,
+) -> Result<(LoadedModule, AaceAvVerifyStats)> {
+    let caps = vec![
+        PACKAGES_CAPABILITY.to_string(),
+        RUNTIME_TEXT_CAPABILITY.to_string(),
+    ];
+    let bound = bind_packages_auto(inputs, entry_mod, &caps, FrontBudget::WORK_OWNED_64MIB).map_err(
+        |d| {
+            DialectError::Hir(vec![DialectDiagnostic::unspanned(
+                "aace.modules.bind",
+                "codegen",
+                format!("multi-module bind failed: {}: {}", d.diagnostic.code, d.diagnostic.message),
+            )])
+        },
+    )?;
+    let resolved = resolve_with(&bound.program, &caps, SourceProfile::Auto).map_err(|ds| {
+        DialectError::Hir(
+            ds.into_iter()
+                .map(|d| {
+                    DialectDiagnostic::unspanned(
+                        "aace.modules.resolve",
+                        "codegen",
+                        format!("multi-module resolve failed: {}: {}", d.code, d.message),
+                    )
+                })
+                .collect(),
+        )
+    })?;
+    typecheck_with(&resolved, SourceProfile::Auto).map_err(|ds| {
+        DialectError::Hir(
+            ds.into_iter()
+                .map(|d| {
+                    DialectDiagnostic::unspanned(
+                        "aace.modules.typecheck",
+                        "codegen",
+                        format!("multi-module typecheck failed: {}: {}", d.code, d.message),
+                    )
+                })
+                .collect(),
+        )
+    })?;
+    let parts = emit_resolved_packages_parts_profile(
+        &resolved,
+        &bound,
+        "aace_modules",
+        SourceProfile::Auto,
+    )
+    .map_err(|ds| {
+        DialectError::Hir(
+            ds.into_iter()
+                .map(|d| {
+                    DialectDiagnostic::unspanned(
+                        "aace.modules.emit",
+                        "codegen",
+                        format!("multi-module HIR emit failed: {}: {}", d.code, d.message),
+                    )
+                })
+                .collect(),
+        )
+    })?;
+    let mut checked = verify_auto_language(parts.bundle).map_err(|ds| {
+        DialectError::Hir(
+            ds.into_iter()
+                .map(|d| {
+                    DialectDiagnostic::unspanned(
+                        "aace.modules.verify",
+                        "codegen",
+                        format!("multi-module HIR verify failed: {}: {}", d.code, d.message),
+                    )
+                })
+                .collect(),
+        )
+    })?;
+    checked.require_capability(TEXT_STR_ENTRY_CAPABILITY);
+    let mir_entry = checked
+        .bundle()
+        .modules
+        .first()
+        .and_then(|m| {
+            let pref = format!("d_{entry_fn}");
+            m.defs
+                .iter()
+                .find(|d| d.id_text == pref || d.id_text == entry_fn)
+                .map(|d| d.id_text.clone())
+        })
+        .unwrap_or_else(|| entry_fn.to_string());
+    let init_names: Vec<String> = bound
+        .module_init_order
+        .iter()
+        .filter_map(|k| bound.module_init_fns.get(k).cloned())
+        .collect();
+    let mut mir =
+        ace_lowering::lower_checked_ac_auto_package_with_init(&checked, &mir_entry, 1, &init_names)
+            .map_err(|e| {
+                DialectError::Hir(vec![DialectDiagnostic::unspanned(
+                    "aace.modules.lower",
+                    "codegen",
+                    format!("lower_checked_ac_auto_package_with_init failed for `{entry_fn}`: {e:?}"),
+                )])
+            })?;
+    for cap in [RUNTIME_TEXT_CAPABILITY, TEXT_STR_ENTRY_CAPABILITY] {
+        if !mir.capabilities.iter().any(|c| c == cap) {
+            mir.capabilities.push(cap.to_string());
+        }
+    }
+    let verified = verify_mir(&mir).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "aace.modules.mir-verify",
+            "codegen",
+            format!("MIR verify failed for `{entry_fn}`: {e:?}"),
+        )])
+    })?;
+    let stats_raw = *verified.stats();
+    if stats_raw.analysis_bytes > AACE_MAX_VERIFY_ANALYSIS_BYTES {
+        return Err(DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "aace.modules.verify-wall",
+            "codegen",
+            format!(
+                "MIR ownership analysis_bytes {} exceeded 16 MiB budget {}",
+                stats_raw.analysis_bytes, AACE_MAX_VERIFY_ANALYSIS_BYTES
+            ),
+        )]));
+    }
+    let abc = encode_abc(verified.module()).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "aace.modules.abc-encode",
+            "codegen",
+            format!("ABC encode failed: {e:?}"),
+        )])
+    })?;
+    let abc_flat = abc.to_flat();
+    let abc_bytes = abc_flat.len();
+    let decoded = decode_abc(&abc_flat).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "aace.modules.abc-decode",
+            "codegen",
+            format!("ABC decode failed: {e:?}"),
+        )])
+    })?;
+    let loaded = verify_abc(decoded, &verified.module().owner).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "aace.modules.abc-verify",
+            "codegen",
+            format!("ABC verify failed: {e:?}"),
+        )])
+    })?;
+    Ok((
+        loaded,
+        AaceAvVerifyStats {
+            analysis_bytes: stats_raw.analysis_bytes,
+            max_budget_bytes: AACE_MAX_VERIFY_ANALYSIS_BYTES,
+            abc_bytes,
+            total_blocks: stats_raw.total_blocks,
+            reachable_blocks: stats_raw.reachable_blocks,
+        },
+    ))
+}
+
 /// Flatten the 5 generated modules into one self-contained `SourceProfile::Auto` source unit
 /// (strips internal `use app.aace_*` lines; zero external `std.*` imports).
 pub fn assemble_aace_frontend_av_bundle(bundle: &AaceFrontendBundle) -> String {
@@ -346,7 +960,10 @@ pub fn compile_aace_frontend_on_av(
             d.span.end as u64,
         )])
     })?;
-    let caps = vec![RUNTIME_TEXT_CAPABILITY.to_string()];
+    let caps = vec![
+        PACKAGES_CAPABILITY.to_string(),
+        RUNTIME_TEXT_CAPABILITY.to_string(),
+    ];
     let parts = compile_program_parts(
         &prog,
         &auto_src,
@@ -469,13 +1086,31 @@ pub fn compile_aace_frontend_on_av(
 
 /// Run one compiled AACE frontend entry `(input str) Str` on the real AV VM.
 pub fn run_aace_frontend_on_av(loaded: &LoadedModule, input: &str) -> Result<String> {
+    run_aace_frontend_on_av_with_steps(loaded, input, 400_000_000)
+}
+
+/// Run one compiled AACE frontend entry `(input str) Str` on AV with an explicit step budget.
+pub fn run_aace_frontend_on_av_with_steps(
+    loaded: &LoadedModule,
+    input: &str,
+    max_steps: u64,
+) -> Result<String> {
     let limits = ExecLimits {
-        max_steps: 400_000_000,
+        max_steps,
         wall: std::time::Duration::from_secs(120),
         ..ExecLimits::default()
     };
+    run_aace_frontend_on_av_with_limits(loaded, input, &limits)
+}
+
+/// Run one compiled AACE frontend entry `(input str) Str` on AV with explicit `ExecLimits`.
+pub fn run_aace_frontend_on_av_with_limits(
+    loaded: &LoadedModule,
+    input: &str,
+    limits: &ExecLimits,
+) -> Result<String> {
     let cancel = CancelFlag::new(false);
-    let (outcome, _trace) = execute_entry_text(loaded, &limits, &cancel, &[input.as_bytes()]);
+    let (outcome, _trace) = execute_entry_text(loaded, limits, &cancel, &[input.as_bytes()]);
     match outcome {
         ExecOutcome::Success {
             value: Value::Str(handle),
@@ -512,6 +1147,7 @@ struct MetaHeader<'a> {
     codec_version: u16,
     overlays: &'a [String],
     source_hash: &'a str,
+    domain_map_hash: &'a str,
 }
 
 fn write_banner(out: &mut String, file_name: &str, meta: &MetaHeader<'_>) {
@@ -528,8 +1164,8 @@ fn write_banner(out: &mut String, file_name: &str, meta: &MetaHeader<'_>) {
     );
     let _ = writeln!(
         out,
-        "// grammar_id={} overlays=[{overlays}] source_hash={}",
-        meta.grammar_id, meta.source_hash
+        "// grammar_id={} overlays=[{overlays}] domain_hash={} source_hash={}",
+        meta.grammar_id, meta.domain_map_hash, meta.source_hash
     );
     out.push('\n');
 }
@@ -553,14 +1189,6 @@ fn auto_str(s: &str) -> String {
     }
     out.push('"');
     out
-}
-
-fn is_domain_rule_name(name: &str) -> bool {
-    name.starts_with("age-")
-        || name.starts_with("ui-")
-        || name.starts_with("config-")
-        || name.starts_with("pac-")
-        || name.ends_with("-overlay-meta")
 }
 
 /// Emit a binary-split dispatcher returning `Str` for an integer key in `0..items.len()`.
@@ -1127,12 +1755,155 @@ pub fn identifier(name str) bool {
 }
 
 // CST flags & accessors (stride 8 node, stride 2 edge, stride 3 decl).
+// Exact parity with `auto-lang/aac/syntax/syntax_cst.at` & `syntax_fstr.at`.
 pub fn flag_missing() int { return 1 }
 pub fn flag_error() int { return 2 }
 pub fn flag_trivia() int { return 4 }
 pub fn flag_generated() int { return 8 }
-pub fn format_text_flag() int { return 8 }
+pub fn format_text_flag() int { return 16 }
 pub fn node_stride() int { return 8 }
+
+// Cross-page layout interoperability helpers (internal 256 vs host `aac/support/paged.at` 32768).
+pub fn host_page_elems() int { return 32768 }
+
+pub fn paged_check_layout(p List<List<int>>, expected_page int) int {
+    if (expected_page <= 0 || expected_page > 65536) { return -1 }
+    let pages = p.len()
+    var i = 0
+    for (i < pages) {
+        let clen = p.get(i).len()
+        if (i + 1 < pages) {
+            if (clen != expected_page) { return -1 }
+        } else {
+            if (clen == 0 || clen > expected_page) { return -1 }
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+pub fn paged_len_with(p List<List<int>>, page int) int {
+    let pages = p.len()
+    if (pages == 0) { return 0 }
+    return (pages - 1) * page + p.get(pages - 1).len()
+}
+
+pub fn paged_get_with(p List<List<int>>, page int, i int) int {
+    return p.get(i / page).get(i % page)
+}
+
+pub fn paged_push_with(p List<List<int>>, page int, v int) int {
+    let pages = p.len()
+    if (pages == 0) {
+        var first = List<int>.new()
+        first.push(v)
+        p.push(first.move)
+        return 0
+    }
+    var tail = p.remove(pages - 1)
+    if (tail.len() == page) {
+        p.push(tail.move)
+        var fresh = List<int>.new()
+        fresh.push(v)
+        p.push(fresh.move)
+        return 0
+    }
+    tail.push(v)
+    p.push(tail.move)
+    return 0
+}
+
+pub fn paged_from_host_checked(host List<List<int>>, out List<List<int>>) int {
+    if (paged_check_layout(host, 32768) != 0) { return -1 }
+    let hpages = host.len()
+    var total = 0
+    var cur = List<int>.new()
+    var p = 0
+    for (p < hpages) {
+        let clen = host.get(p).len()
+        var j = 0
+        for (j < clen) {
+            cur.push(host.get(p).get(j))
+            if (cur.len() == 256) {
+                out.push(cur.move)
+                cur = List<int>.new()
+            }
+            j = j + 1
+        }
+        total = total + clen
+        p = p + 1
+    }
+    if (cur.len() > 0) {
+        out.push(cur.move)
+    }
+    return total
+}
+
+pub fn paged_to_host_checked(internal List<List<int>>, out List<List<int>>) int {
+    if (paged_check_layout(internal, 256) != 0) { return -1 }
+    let ipages = internal.len()
+    var total = 0
+    var cur = List<int>.new()
+    var p = 0
+    for (p < ipages) {
+        let clen = internal.get(p).len()
+        var j = 0
+        for (j < clen) {
+            cur.push(internal.get(p).get(j))
+            if (cur.len() == 32768) {
+                out.push(cur.move)
+                cur = List<int>.new()
+            }
+            j = j + 1
+        }
+        total = total + clen
+        p = p + 1
+    }
+    if (cur.len() > 0) {
+        out.push(cur.move)
+    }
+    return total
+}
+
+// Streaming UTF-8 validator over a paged byte store (no flat copy; supports 512 KiB+).
+pub fn paged_utf8_valid(bs List<List<int>>) bool {
+    let n = paged_len(bs)
+    var i = 0
+    for (i < n) {
+        let b0 = paged_get(bs, i)
+        if (b0 < 0 || b0 > 255) { return false }
+        if (b0 < 128) {
+            i = i + 1
+        } else {
+            if (b0 < 194) { return false }
+            var extra = 1
+            var lowest = 128
+            var highest = 191
+            if (b0 < 224) {
+                extra = 1
+            } else if (b0 < 240) {
+                extra = 2
+                if (b0 == 224) { lowest = 160 }
+                if (b0 == 237) { highest = 159 }
+            } else {
+                if (b0 > 244) { return false }
+                extra = 3
+                if (b0 == 240) { lowest = 144 }
+                if (b0 == 244) { highest = 143 }
+            }
+            if (i + extra >= n) { return false }
+            var k = 1
+            for (k <= extra) {
+                let bk = paged_get(bs, i + k)
+                if (k == 1 && (bk < lowest || bk > highest)) { return false }
+                if (k > 1 && (bk < 128 || bk > 191)) { return false }
+                k = k + 1
+            }
+            i = i + extra + 1
+        }
+    }
+    return true
+}
 
 pub fn nk(t List<List<int>>, n int) int { return paged_get(t, n * 8) }
 pub fn nstart(t List<List<int>>, n int) int { return paged_get(t, n * 8 + 1) }
@@ -1435,7 +2206,11 @@ pub fn rt_validate_apg_header(bytes List<int>) int {
 // Module 2: aace_gen_kinds.at (AOT constants + binary-split lookups)
 // ============================================================================
 
-fn emit_kinds_module(program: &GrammarProgram, meta: &MetaHeader<'_>) -> String {
+fn emit_kinds_module(
+    program: &GrammarProgram,
+    resolved_domain: &ResolvedDomainMap,
+    meta: &MetaHeader<'_>,
+) -> String {
     let mut out = String::with_capacity(16_000);
     write_banner(&mut out, AACE_FILE_KINDS, meta);
     out.push_str("use app.aace_frontend_rt.rt_bit\n\n");
@@ -1593,12 +2368,11 @@ fn emit_kinds_module(program: &GrammarProgram, meta: &MetaHeader<'_>) -> String 
         .filter(|(_, r)| r.reuse)
         .map(|(i, _)| i)
         .collect();
-    let domain_ids: Vec<usize> = program
-        .rules
+    let domain_ids: Vec<usize> = resolved_domain.rule_roles.iter().map(|&(rid, _)| rid).collect();
+    let domain_role_pairs: Vec<(usize, i64)> = resolved_domain
+        .rule_roles
         .iter()
-        .enumerate()
-        .filter(|(_, r)| is_domain_rule_name(&r.name))
-        .map(|(i, _)| i)
+        .map(|&(rid, role_id)| (rid, role_id as i64))
         .collect();
     emit_bin_str_table(&mut out, "rule_name", &rule_names, "");
     emit_bin_int_table(&mut out, "rule_name_len", &rule_lens, 0);
@@ -1609,6 +2383,21 @@ fn emit_kinds_module(program: &GrammarProgram, meta: &MetaHeader<'_>) -> String 
     emit_bin_bool_set(&mut out, "rule_is_recover", &recover_ids);
     emit_bin_bool_set(&mut out, "rule_is_reuse", &reuse_ids);
     emit_bin_bool_set(&mut out, "is_domain_rule", &domain_ids);
+    let _ = writeln!(
+        out,
+        "pub fn n_domain_roles() int {{ return {} }}",
+        resolved_domain.role_names.len()
+    );
+    let _ = writeln!(
+        out,
+        "pub fn domain_map_hash() Str {{ return {} }}",
+        auto_str(&resolved_domain.digest)
+    );
+    emit_bin_str_table(&mut out, "domain_role_name", &resolved_domain.role_names, "");
+    emit_bin_sparse_int_table(&mut out, "domain_role_id", &domain_role_pairs, -1, true);
+    out.push_str(
+        "pub fn domain_role_of_rule(rule_id int) Str { let rid = domain_role_id(rule_id); if (rid < 0) { return \"\" }; return domain_role_name(rid) }\n",
+    );
     out.push('\n');
 
     // Field name / len / lookup tables.
@@ -4895,6 +5684,16 @@ use app.aace_frontend_rt.abs_range
 use app.aace_frontend_rt.has_error_nodes
 use app.aace_frontend_rt.assert_lossless
 use app.aace_frontend_rt.cst_canonical
+use app.aace_frontend_rt.page_elems
+use app.aace_frontend_rt.host_page_elems
+use app.aace_frontend_rt.paged_check_layout
+use app.aace_frontend_rt.paged_from_host_checked
+use app.aace_frontend_rt.paged_to_host_checked
+use app.aace_frontend_rt.paged_utf8_valid
+use app.aace_frontend_rt.paged_push_with
+use app.aace_frontend_rt.paged_len_with
+use app.aace_frontend_rt.paged_get_with
+use app.aace_frontend_rt.decl_origin
 use app.aace_frontend_rt.rt_validate_apg_header
 use app.aace_gen_kinds.rule_kind_base
 use app.aace_gen_kinds.token_kind_base
@@ -4902,9 +5701,15 @@ use app.aace_gen_kinds.n_rules
 use app.aace_gen_kinds.rule_kind
 use app.aace_gen_kinds.rule_name
 use app.aace_gen_kinds.rule_expect
+use app.aace_gen_kinds.rule_is_reuse
 use app.aace_gen_kinds.ctx_spelling
 use app.aace_gen_kinds.ctx_role
 use app.aace_gen_kinds.is_domain_rule
+use app.aace_gen_kinds.domain_role_id
+use app.aace_gen_kinds.domain_role_name
+use app.aace_gen_kinds.domain_role_of_rule
+use app.aace_gen_kinds.n_domain_roles
+use app.aace_gen_kinds.domain_map_hash
 use app.aace_gen_kinds.ast_kind_name
 use app.aace_gen_kinds.ast_kind_name_len
 use app.aace_gen_kinds.ast_kind_is
@@ -4994,7 +5799,14 @@ pub fn project_ast(t List<List<int>>, edges List<List<int>>, decls List<List<int
     return paged_len(out) / 10
 }
 
-// Domain side-table extraction: stride 4 [row, kind_id, start, end].
+// Contract constants exported for multi-module consumers (`PLAN-021`).
+pub fn aace_frontend_contract_version() int { return 2 }
+pub fn aace_max_source_bytes() int { return 524288 }
+pub fn aace_max_list_elems() int { return 65536 }
+pub fn aace_layout_page_elems() int { return page_elems() }
+pub fn aace_host_page_elems() int { return host_page_elems() }
+
+// Domain side-table extraction (legacy stride 4: [row, kind_id, start, end]).
 pub fn extract_domain_rows(ast List<List<int>>, out List<List<int>>) int {
     let n = paged_len(ast) / 10
     var row = 0
@@ -5010,6 +5822,45 @@ pub fn extract_domain_rows(ast List<List<int>>, out List<List<int>>) int {
         row = row + 1
     }
     return count
+}
+
+// Declarative domain role side-table extraction (stride 5: [row, kind_id, role_id, start, end]).
+pub fn extract_domain_role_rows(ast List<List<int>>, out List<List<int>>) int {
+    let n = paged_len(ast) / 10
+    var row = 0
+    var count = 0
+    for (row < n) {
+        let base = row * 10
+        let k = paged_get(ast, base + 2)
+        if (k >= rule_kind_base()) {
+            let role_id = domain_role_id(k - rule_kind_base())
+            if (role_id >= 0) {
+                paged_push2(out, row, k)
+                paged_push2(out, role_id, paged_get(ast, base + 4))
+                paged_push(out, paged_get(ast, base + 5))
+                count = count + 1
+            }
+        }
+        row = row + 1
+    }
+    return count
+}
+
+pub fn domain_roles_canonical(drows List<List<int>>) Str {
+    var rows = List<Str>.new()
+    let total = paged_len(drows) / 5
+    var i = 0
+    for (i < total) {
+        let b = i * 5
+        let row_idx = paged_get(drows, b)
+        let kind_id = paged_get(drows, b + 1)
+        let role_id = paged_get(drows, b + 2)
+        let st = paged_get(drows, b + 3)
+        let en = paged_get(drows, b + 4)
+        rows.push(rt_int_to_str(row_idx) + " " + ast_kind_name(kind_id) + " " + domain_role_name(role_id) + " " + rt_int_to_str(st) + ".." + rt_int_to_str(en) + "\n")
+        i = i + 1
+    }
+    return join_rows(rows, rows.len())
 }
 
 pub fn ast_canonical(ast List<List<int>>) Str {
@@ -5034,10 +5885,65 @@ pub fn ast_canonical(ast List<List<int>>) Str {
     return join_rows(rows, rows.len())
 }
 
-// semantic_tree.at facade compatibility helpers.
-pub fn project_format_text(srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, root int) int {
-    let _u = paged_len(srcb) + paged_len(t) + paged_len(ef) + paged_len(decls) + root
+// semantic_tree.at facade parity: exact 3-arg `project_format_text` matching `aac/syntax/syntax_fstr.at`.
+// Captures layout: stride 3 [node_arena_offset, raw_start, raw_end].
+// Sets `format_text_flag()` (16) without disturbing `flag_generated()` (8).
+pub fn project_format_text(nodes List<List<int>>, decls List<List<int>>, captures List<List<int>>) int {
+    let n = paged_len(captures)
+    if (n % 3 != 0) { return -1 }
+    let node_len = paged_len(nodes)
+    let decl_len = paged_len(decls)
+    var at = 0
+    for (at < n) {
+        let node = paged_get(captures, at)
+        let start = paged_get(captures, at + 1)
+        let end = paged_get(captures, at + 2)
+        if (node < 0 || node + 7 >= node_len || start < 0 || end < start) {
+            return -1
+        }
+        let ordinal = paged_get(nodes, node + 7)
+        var base = 0
+        if (ordinal > 0) {
+            let di = (ordinal - 1) * 3
+            if (di >= decl_len) { return -1 }
+            base = decl_origin(decls, ordinal - 1)
+        }
+        paged_set(nodes, node + 1, start - base)
+        paged_set(nodes, node + 2, end - start)
+        paged_set(nodes, node + 6, paged_get(nodes, node + 6) | format_text_flag())
+        at = at + 3
+    }
     return 0
+}
+
+// Standalone semantic admission matching `aac/semantics/semantic_tree.at::parse_semantic_source`.
+// Returns row count (>= 0) on success, or negative stage code:
+//   -3 = resource refusal (> 512 KiB or parser step/cap refusal)
+//   -4 = malformed UTF-8
+//   -7 = syntax error / error nodes
+//   -8 = losslessness check failed
+//   -9 = incompatible page layout (expected 256 internal / 32768 host)
+pub fn parse_semantic_source(src List<List<int>>, id int, origin int, rows List<List<int>>, diagnostic List<List<int>>, captures List<List<int>>) int {
+    if (paged_check_layout(src, 256) != 0) { return -9 }
+    let src_len = paged_len(src)
+    if (src_len > 67108864 || src_len > 524288) { return -3 }
+    if (!paged_utf8_valid(src)) { return -4 }
+    var tree = paged_new()
+    var edges = paged_new()
+    var decls = paged_new()
+    let root = parse_cst_for_semantics(src, tree, edges, decls, diagnostic, 1048576, 1073741824, captures)
+    if (root == -4 || root == -5) { return -3 }
+    if (root < 0) { return root }
+    if (paged_len(diagnostic) != 0 || has_error_nodes(tree, edges, root)) { return -7 }
+    if (assert_lossless(tree, edges, decls, root, src_len) != 0) { return -8 }
+    if (project_format_text(tree, decls, captures) != 0) { return -1 }
+    return project_ast(tree, edges, decls, root, src_len, id, origin, rows)
+}
+
+pub fn parse_semantic_source_host(host_src List<List<int>>, id int, origin int, rows List<List<int>>, diagnostic List<List<int>>, captures List<List<int>>) int {
+    var internal = paged_new()
+    if (paged_from_host_checked(host_src, internal) < 0) { return -9 }
+    return parse_semantic_source(internal, id, origin, rows, diagnostic, captures)
 }
 
 fn insert_lt_slot(slots List<List<int>>, at int, tok int) bool {
@@ -5176,7 +6082,130 @@ pub fn aace_ast_report(src str) Str {
     if (nrows < 0) { return "AST_ERR\n" }
     var dows = paged_new()
     let nd = extract_domain_rows(ast, dows)
-    return ast_canonical(ast) + "DOMAINS " + rt_int_to_str(nd) + "\n"
+    var rrows = paged_new()
+    let nr = extract_domain_role_rows(ast, rrows)
+    return ast_canonical(ast) + "DOMAINS " + rt_int_to_str(nd) + "\nDOMAIN_ROLES " + rt_int_to_str(nr) + "\n" + domain_roles_canonical(rrows)
+}
+
+// AV verification endpoint for cross-page 256/32768 conversion, layout checks, and UTF-8.
+pub fn aace_cross_page_report(mode str) Str {
+    var count = rt_parse_int(mode)
+    if (count < 0) {
+        // Negative-control mode: intentionally corrupted 256-page layout (short non-tail chunk).
+        var bad = paged_new()
+        var c0 = List<int>.new()
+        c0.push(1)
+        bad.push(c0.move)
+        var c1 = List<int>.new()
+        c1.push(2)
+        bad.push(c1.move)
+        var out = paged_new()
+        let rc = paged_to_host_checked(bad, out)
+        return "LAYOUT_ERR " + rt_int_to_str(rc) + "\n"
+    }
+    var src = paged_new()
+    var cur = List<int>.new()
+    var i = 0
+    for (i < count) {
+        cur.push(i % 127)
+        if (cur.len() == 256) {
+            src.push(cur.move)
+            cur = List<int>.new()
+        }
+        i = i + 1
+    }
+    if (cur.len() > 0) {
+        src.push(cur.move)
+    }
+    var host = paged_new()
+    let n_host = paged_to_host_checked(src, host)
+    var back = paged_new()
+    let n_back = paged_from_host_checked(host, back)
+    var ok = 1
+    if (n_host != count || n_back != count || paged_len(back) != count) { ok = 0 }
+    if (ok == 1) {
+        let bp = back.len()
+        var idx = 0
+        var p = 0
+        for (p < bp) {
+            let clen = back.get(p).len()
+            var j = 0
+            for (j < clen) {
+                if (back.get(p).get(j) != (idx % 127)) {
+                    ok = 0
+                    break
+                }
+                idx = idx + 1
+                j = j + 1
+            }
+            if (ok == 0) { break }
+            p = p + 1
+        }
+    }
+    return "OK " + rt_int_to_str(ok) + " LEN " + rt_int_to_str(count) + " INT_PAGES " + rt_int_to_str(src.len()) + " HOST_PAGES " + rt_int_to_str(host.len()) + "\n"
+}
+
+// AV verification endpoint for `project_format_text`, `flag_generated` (8), `format_text_flag` (16).
+pub fn aace_format_text_report(mode str) Str {
+    var nodes = paged_new()
+    // One synthetic CST node at offset 0: [kind=0, start=0, len=10, fc=0, cc=0, exp=0, flags=8, decl=1]
+    paged_push2(nodes, 0, 0)
+    paged_push2(nodes, 10, 0)
+    paged_push2(nodes, 0, 0)
+    paged_push2(nodes, flag_generated(), 1)
+    var decls = paged_new()
+    paged_push2(decls, 5, 0)
+    paged_push(decls, 0)
+    var captures = paged_new()
+    if (mode == "bad_stride") {
+        paged_push(captures, 0)
+    } else if (mode == "bad_range") {
+        paged_push2(captures, 0, 12)
+        paged_push(captures, 8)
+    } else if (mode == "bad_node") {
+        paged_push2(captures, 99, 7)
+        paged_push(captures, 11)
+    } else {
+        paged_push2(captures, 0, 7)
+        paged_push(captures, 11)
+    }
+    let rc = project_format_text(nodes, decls, captures)
+    if (rc != 0) {
+        return "FMT_ERR " + rt_int_to_str(rc) + " GEN " + rt_int_to_str(flag_generated()) + " FMT " + rt_int_to_str(format_text_flag()) + "\n"
+    }
+    return "FMT_OK GEN " + rt_int_to_str(flag_generated()) + " FMT " + rt_int_to_str(format_text_flag()) + " START " + rt_int_to_str(paged_get(nodes, 1)) + " LEN " + rt_int_to_str(paged_get(nodes, 2)) + " FLAGS " + rt_int_to_str(paged_get(nodes, 6)) + "\n"
+}
+
+// AV verification endpoint for `parse_semantic_source` admission codes (-3/-4/-7/-8/-9).
+pub fn aace_semantic_source_report(payload str) Str {
+    var src = paged_new()
+    if (payload == "BAD_UTF8") {
+        paged_push(src, 255)
+        paged_push(src, 254)
+    } else if (payload == "OVER_512K") {
+        // Build 524,289 bytes as 2,048 full 256-byte chunks + 1 trailing byte (no list clone).
+        var pi = 0
+        for (pi < 2048) {
+            var ch = List<int>.new()
+            var fi = 0
+            for (fi < 256) {
+                ch.push(32)
+                fi = fi + 1
+            }
+            src.push(ch.move)
+            pi = pi + 1
+        }
+        var last = List<int>.new()
+        last.push(32)
+        src.push(last.move)
+    } else {
+        src = rt_str_to_paged_bytes(payload)
+    }
+    var rows = paged_new()
+    var diags = paged_new()
+    var caps = paged_new()
+    let rc = parse_semantic_source(src, 0, 0, rows, diags, caps)
+    return "SEM " + rt_int_to_str(rc) + " DIAGS " + rt_int_to_str(paged_len(diags) / 4) + "\n"
 }
 
 fn inc_find_tok_range(toks List<List<int>>, start int, end int, out List<int>) int {

@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-021
-status: drafting
+status: executing
 feature_name: "Phase 8B · M4 生成式前端接入与 M5 工程交付"
 author: [Antigravity]
 created_at: 2026-12-20
 updated_at: 2026-12-21
 plan_revision: 2
-current_step: 0
+current_step: 3
 total_steps: 6
 depends_on: [PLAN-020]
 ---
@@ -40,11 +40,11 @@ depends_on: [PLAN-020]
 
 ## 4. 任务清单
 
-- [ ] T-01 · work · 与 1422 并行。在 Spark 核版本、锁与 `crates/auto-parser-dialect/src/aace_codegen.rs`，复建 020，交入口差异及对照清单。V-01。
-- [ ] T-02 · work · 接 T-01。补全五模块导入、签名、跨页与捕获约定。在本仓真实装配并交 1423 固定提交、样本和摘要。跨仓验证在 T-04 收齐。V-01。
-- [ ] T-03 · work · 接 T-02。在 `crates/auto-parser-cli/src/dialect_cmd.rs` 与生成器接入声明式领域映射，补齐格式串及 Codec v6 反例，交 1424、1425。V-02、V-03。
-- [ ] T-04 · work · 接 T-03 与 1422～1426 首批组合。双路核真实调用、增量及性能，独立复核本期差异后交 M4-W、M4-A。V-01、V-02、V-03、V-05。
-- [ ] T-05 · work · M5 接 T-04 的接口。锁定 SDK、缓存和插件协议，复核旧工具退役条件。在 `bootstrap/auto-parser-auto/` 验直读原型，给 M6 服务清单及 022 复建输入。V-04、V-05。
+- [x] T-01 · work · 与 1422 并行。在 Spark 核版本、锁与 `crates/auto-parser-dialect/src/aace_codegen.rs`，复建 020，交入口差异及对照清单。V-01。
+- [x] T-02 · work · 接 T-01。补全五模块导入、签名、跨页与捕获约定。在本仓真实装配并交 1423 固定提交、样本和摘要。跨仓验证在 T-04 收齐。V-01。
+- [x] T-03 · work · 接 T-02。在 `crates/auto-parser-cli/src/dialect_cmd.rs` 与生成器接入声明式领域映射，补齐格式串及 Codec v6 反例，交 1424、1425。V-02、V-03。
+- [ ] T-04 · work · 接 T-03 与 1422～1426 首批组合。双路核真实调用、增量及性能，独立复核本期差异后交 M4-W、M4-A。V-01、V-02、V-03、V-05。（**外部阻塞**：`auto-lang` 1422～1426 仍为 `drafting` `0/6`，尚未合入 `aace-dev`。）
+- [ ] T-05 · work · M5 接 T-04 的接口。锁定 SDK、缓存和插件协议，复核旧工具退役条件。在 `bootstrap/auto-parser-auto/` 验直读原型，给 M6 服务清单及 022 复建输入。V-04、V-05。（**部分完成**：已完成纯 Auto 直读原型 `bootstrap/auto-parser-auto/direct_reader.at`、`APG2` 篡改拒收、SDK/M6/022 清单；退役 `generate-grammar.rs` 与跨端消费验待语言仓与 T-04。）
 - [ ] T-06 · review / merge · 独立逐项复核 V-01 至 V-05、未验项和回退。记录两仓版本、采用范围和警告，更新路线，归档后按守卫清理。
 
 ## 5. 复审记录
@@ -53,4 +53,21 @@ depends_on: [PLAN-020]
 
 - 2026-12-20 · stage: new · PLAN-021 r1 · 规划草案落盘（`status: drafting`, `0/6`）。当时依赖 M3、M3.5 联签及 PLAN-020 交付，r2 已调整前置条件。
 
-2026-12-21 · stage: new · PLAN-021 r2 · outcome: pass · next: work / T-01（按草案确认流程）。取消整期等待，按可用输入提前接入。r1 无已执行证据，仍为 drafting，0/6。
+- 2026-12-21 · stage: new · PLAN-021 r2 · outcome: pass · next: work / T-01（按草案确认流程）。取消整期等待，按可用输入提前接入。r1 无已执行证据，仍为 drafting，0/6。
+- 2026-12-21 · stage: work · PLAN-021 r2 · outcome: partial (3/6 + M5 prototype; T-04 blocked on `auto-lang` 1422–1426 & V-05 on M4-W/M4-A) · worktree: `~/.codex/worktrees/parser-021/auto-parser` (`plan-021-dev`, base `a6832e3`) · readonly sibling: `~/.codex/worktrees/parser-021/auto-lang` (`3e839ef02`, clean) · artifacts: `~/autostack/plan-artifacts/parser-plan-021/` (`facade-audit.md`, `handoff-1422-1426.md`, `m5-m6-handoff.md`):
+  - **T-01（32 函数门面核查 + 020 复建）**：完成全部 32 项签名对照（12 项参数数量差异已逐一记录于 `facade-audit.md`）；复建 `plan020_aace_aot_frontend`（`--skip v05`）：4/4 PASS（`58.48s`，最大 `analysis_bytes = 1,755,104 B` / 16 MiB 上限 10.4%）。
+  - **T-02（真五模块装配 / 标志 / 格式文本 / 跨页 / 准入）**：合同升为 `aace-frontend/v2`：
+    - 新增 `compile_aace_frontend_modules_on_av` / `compile_package_modules_on_av`（真实 `bind_packages_auto` + `PACKAGES_CAPABILITY`，零展平）。发现并修复 `aace_gen_ast.at` 缺失 `use app.aace_gen_kinds.rule_is_reuse` 与 `domain_role_id` 私有可见性 bug。移除调用方 `format_text_flag` 或内部 `is_domain_rule` 导入均在绑定阶段受控拒绝（`source.module-symbol`）。
+    - 修复 `format_text_flag()` `8 -> 16`（与 `flag_generated() == 8` 分离），将 `project_format_text` 桩改为与 `syntax_fstr.at` 一致的 3 参数实现并带边界拒收（`FMT_OK GEN 8 FMT 16 START 2 LEN 4 FLAGS 24`，三种坏输入均 `FMT_ERR -1`）。
+    - 保留内部 `page_elems() == 256`（实测 AV `ListPush` 对 32,768 元素单块会触发 `deep_size_capped` 二次开销；`255/256/257/513/1025` 全往返 `0.02s..0.14s`，坏布局 `LAYOUT_ERR -1`），新增 `host_page_elems() == 32768` 与 `paged_check_layout` / `paged_from_host_checked` / `paged_to_host_checked` / `paged_utf8_valid`。
+    - 新增 `parse_semantic_source` / `parse_semantic_source_host`。**跨仓重要发现（交 1424）**：`524,289 B` 存于 `List<List<int>>` 占 `~8.39 MiB` AV slot data，超过默认 `8 MiB` `ExecLimits::max_slot_bytes`；设 `64 MiB` 后 `OVER_512K` 正确返回 `SEM -3`、`BAD_UTF8` 返回 `SEM -4`、语法错返回 `SEM -7`。
+  - **T-03（声明式领域映射 / CLI / 8 门示范语法）**：移除前缀猜测 `is_domain_rule_name`，接入严格 `AaceDomainRoleMap`（`--domain-map <roles.json>` `aace-domain-roles/1` 与 `--dialect <d.at>` `dialect-schema/2` 互斥），产出 `n_domain_roles` / `domain_map_hash` / `domain_role_name` / `pub fn domain_role_id` / `domain_role_of_rule` / `extract_domain_role_rows` / `domain_roles_canonical`，并将映射摘要纳入 `source_hash`。覆盖真实 `auto-config`（`cfg-pair`、`cfg-node`）与无前缀规则 `widget_box`（改映射仅影响目标行并变更 `source_hash`），7 类反例（未知规则/未知角色/重复/大小写冲突/非法标识/错 schema/未知 JSON 字段）全部受控拒绝。CLI `codegen --target aace-frontend --domain-map`、`--check` 及 1 字节篡改拒收（`TAMPER_RC=1`, `aace.codegen.drift`）实测通过。全部 8 门示范语法（`sql`/`toml`/`pymini`/`json` 于 `plan020`，`yaml`/`tsmini`/`css`/`html` 于 `plan021`）AV 编译与 Rust 0-Diff 全绿。
+  - **T-05（M5 提前完成部分）**：新增纯 Auto 直读原型 `bootstrap/auto-parser-auto/direct_reader.at`（零 `std.*`、零 `APIR1` 预处理），AV 编译并直读最小语法+Overlay 产出可执行 `.at` 模块（`sha_a=90945bf3792b54d6` vs `sha_b=c43bfe868ac29d4f`，修改输入产出不同分类结果与摘要，4 类反例拒收）；`APG2` 编码/解码与尾部篡改拒收通过；SDK/缓存/插件/M6/022 缺口清单已登记 `m5-m6-handoff.md`。
+  - **Spark 工作区回归与基线事实**：
+    - `auto-parser` 三 crate 零新增编译警告；`Cargo.lock` 已恢复零改动；`git diff --check` 零输出。
+    - `cargo check -p auto-parser-cli --no-default-features --offline -j 4`：PASS。
+    - `plan020_aace_aot_frontend`（`--skip v05`）：4/4 PASS（`58.48s`）。
+    - `plan021_aace_integration`（`--skip t02_cross_page_32767_32768_32769_host_boundary_full`）：5/5 PASS（`15.14s`）。
+    - `auto-parser-core` lib 23/23、`auto-parser-dialect` lib 2/2、`plan001..009/011..013/015/019`、`plan009_dialect`、`plan013_unit_session` 全 PASS；`plan014_codegen`（4/4）与 `plan016_host_codegen_and_auto_ast`（5/5）在 `RUST_MIN_STACK=33554432` 下全 PASS（Linux ARM64 默认 2 MiB debug 线程栈基线限制）。
+    - **基线失败（上游 `auto-lang/crates/a2x-c` 在 Linux 发射 Windows 专用 `<io.h>` / `<intrin.h>`，共 5 例，与本案无关）**：`plan010_cli`（1）、`plan010_rich_profiles_and_oracle`（3）、`plan012_auto_and_domain::p012_v01_v1_compat_regression`（1）。
+    - **未执行项（保留待后续）**：`plan020::v05_incremental_100_step_edit_sequences_and_reuse`（`--release` 长跑）、`plan021::t02_cross_page_32767_32768_32769_host_boundary_full`（debug AV >2B 步，待 `--release` 或宿主分层测）；T-04（待 `auto-lang` 1422～1426 合入 `aace-dev`）；`generate-grammar.rs` 退役与 M5 干净消费重建（待语言仓对应计划证明）；V-05 Windows `M4-W` 与 Aunix x64 `M4-A` 独立复验。

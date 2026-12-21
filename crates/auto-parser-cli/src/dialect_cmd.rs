@@ -7,10 +7,11 @@ use auto_parser_core::{CoreError, Result, TextEditSpec};
 use auto_parser_dialect::{
     check_dialect_files_with_overlays, codegen_bundle_from_manifest,
     codegen_from_files_with_options, compile_dialect, emit_target_with_options,
-    generate_aace_frontend_from_files, load_grammar_any_with_overlays, lower_to_hir_with_options,
-    run_av_with_options, run_dialect_test_path, run_differential_oracle_with_options,
-    AutoCodegenMode, CodegenLang, CodegenOptions, DialectDiagnostic, DialectError,
-    DialectUnitSession, EmitTarget, ExecLimits, OracleOptions, RustCodegenTarget,
+    generate_aace_frontend_from_files_with_domain, load_grammar_any_with_overlays,
+    lower_to_hir_with_options, run_av_with_options, run_dialect_test_path,
+    run_differential_oracle_with_options, AutoCodegenMode, CodegenLang, CodegenOptions,
+    DialectDiagnostic, DialectError, DialectUnitSession, EmitTarget, ExecLimits, OracleOptions,
+    RustCodegenTarget,
 };
 use serde::Serialize;
 
@@ -1047,6 +1048,7 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
     let mut grammar_path: Option<PathBuf> = None;
     let mut overlay_paths: Vec<PathBuf> = Vec::new();
     let mut dialect_path: Option<PathBuf> = None;
+    let mut domain_map_path: Option<PathBuf> = None;
     let mut profile: Option<String> = None;
     let mut lang_raw: Option<String> = None;
     let mut out_path: Option<PathBuf> = None;
@@ -1062,7 +1064,7 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
                     "Generate deterministic AOT Rust or Auto projector code from `grammar.at + dialect.at`, or a full pure-Auto AACE frontend bundle.\n\n\
                      USAGE:\n    \
                          auto-parser codegen --grammar <g.at> [--overlay <o.at>...] [--profile <p>] --dialect <d.at> --lang rust|auto -o <out-file> [--target default|host-crate] [--ast-crate <path>] [--emit-shadow-diff] [--auto-mode wire-parity|ast] [--check] [--json]\n    \
-                         auto-parser codegen --grammar <g.at|.apg> [--overlay <o.at>...] [--profile <p>] --target aace-frontend -o <out-dir> [--lang auto] [--check] [--json]"
+                         auto-parser codegen --grammar <g.at|.apg> [--overlay <o.at>...] [--profile <p>] [--domain-map <roles.json> | --dialect <d.at>] --target aace-frontend -o <out-dir> [--lang auto] [--check] [--json]"
                 );
                 return Ok(());
             }
@@ -1081,6 +1083,10 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
             "--dialect" | "-d" => {
                 i += 1;
                 dialect_path = Some(PathBuf::from(req_val(args, i, "--dialect")?));
+            }
+            "--domain-map" => {
+                i += 1;
+                domain_map_path = Some(PathBuf::from(req_val(args, i, "--domain-map")?));
             }
             "--lang" => {
                 i += 1;
@@ -1158,15 +1164,19 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
         let g_clone = gpath.clone();
         let ov_clone = overlay_paths.clone();
         let prof_clone = profile.clone();
+        let dm_clone = domain_map_path.clone();
+        let dp_clone = dialect_path.clone();
         let out_clone = opath.clone();
         let handle = std::thread::Builder::new()
             .name("aace-frontend-codegen".into())
             .stack_size(32 * 1024 * 1024)
             .spawn(move || {
-                generate_aace_frontend_from_files(
+                generate_aace_frontend_from_files_with_domain(
                     &g_clone,
                     &ov_clone,
                     prof_clone.as_deref(),
+                    dm_clone.as_deref(),
+                    dp_clone.as_deref(),
                     &out_clone,
                     check_only,
                 )
