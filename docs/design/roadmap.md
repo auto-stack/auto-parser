@@ -141,8 +141,8 @@
 
 - 1. ✅ **[PLAN-023](../plans/archived/023-ape-editor-parser-v1-pack-and-runtime.md) · Phase 9A（APE Wave VII-A）· `editor.parser/v1` 增量 CST 插件契约与 AutoEdit 宿主打通**（`archived` @ `1236a83`，配对 `auto-lang/PLAN-1433` @ `82c84e35b1` / `auto-ui` @ `e7b1f140f`）
   - 已交付零权限 `editor.parser/v1` 双轨发射与校验（`parser_manifest.json` + `grammar.apg` `APG1`/`APG2`，保留旧静态 JSON 兼容投影）；`auto-ui-runtime` CodeEditor 挂载每缓冲区增量 `ParserSession`/`InjectionSession`，实现真 CST 视口高亮、`INJ1` 混合注入、语法折叠、嵌套大纲与 `ERROR`/`MISSING` 诊断。
-- 2. 📝 **[PLAN-024](../plans/024-layer-a-symbols-at-and-workspace-index.md) · Phase 9B（APE Wave VII-B）· Layer A `symbols.at`（`SYM1`）与进程内 Tier A 轻量符号导航**（`drafting`，依赖 `PLAN-023`，配对 `auto-lang/PLAN-1434`）
-  - 在不引入 `ace-core` HIR 依赖的前提下，泛化纯 CST 声明骨架抽取与有界进程内 `WorkspaceSymbolIndex`，接入 AutoEdit 现有 `code_editor_ape_lsp_symbols`（`source: "tier_a" | "apg_cst"`）与 `navigate`（`definition`/`references`）作为默认主轨，外部 LSP 退居按需重轨并自动优雅降级。
+- 2. ✅ **[PLAN-024](../plans/archived/024-layer-a-symbols-at-and-workspace-index.md) · Phase 9B（APE Wave VII-B）· Layer A `symbols.at`（`SYM1`）与进程内 Tier A 轻量符号导航**（`archived` @ `07ce49c`，配对 `auto-lang/PLAN-1434` @ `1e3d1afe64` / `auto-ui` @ `bf82ca836`）
+  - 已交付纯 Layer A `symbols.at`（`SYM1`）、`APG1`/`APG2` `FLAG_HAS_SYMBOLS`、有界进程内 `WorkspaceSymbolIndex` 及 `code_editor_ape_lsp_symbols`/`navigate`（`source: "tier_a"`）默认主轨与外部 LSP 撤权无缝降级。
 - 3. 📝 **[PLAN-025](../plans/025-mainstream-language-apepkg-matrix.md) · Phase 9C（APE Wave VII-C）· 主流编程语言 `.apepkg` 矩阵与资源基准门禁**（`drafting`，依赖 `PLAN-024`，配对 `auto-lang/PLAN-1435`）
   - 基于 `grammar-schema/2` 补齐 **P0**（Python 3、C99/C11、Shell/Bash）与 **P1**（JS/TS、Lua、Go、Rust 轻量符号版）生产级语言包，通过 `pack-all`/`verify-dist` 并在 AutoEdit 真窗完成对比外部 LSP 的内存/延迟/卸载归零实测。
 

@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-024
-status: drafting
+status: archived
 feature_name: Phase 9B：Layer A 声明式 symbols.at（SYM1）与进程内 WorkspaceSymbolIndex
 author: [Antigravity]
 created_at: 2026-12-22
 updated_at: 2026-12-22
 plan_revision: 1
-current_step: 0
+current_step: 5
 total_steps: 5
 depends_on: [PLAN-023]
 paired_with: auto-lang/PLAN-1434
@@ -32,12 +32,17 @@ paired_with: auto-lang/PLAN-1434
 
 ## 3. 任务清单
 
-- [ ] **T-01**：设计并冻结 `symbols.at` Schema 与 `SYM1` 二进制段格式
-- [ ] **T-02**：实现 `crates/auto-parser-core/src/symbols.rs` 与 `apg.rs` `FLAG_HAS_SYMBOLS` 扩展
-- [ ] **T-03**：实现有界进程内 `WorkspaceSymbolIndex` 与增量失效逻辑
-- [ ] **T-04**：接入 `pack`（`parser_manifest.json` `symbols_entry`）并与 `auto-lang/PLAN-1434` / `auto-ui-runtime` 完成端到端联调
-- [ ] **T-05**：独立复审、合入 `main` 并归档清理
+- [x] **T-01**：设计并冻结 `symbols.at` Schema 与 `SYM1` 二进制段格式
+- [x] **T-02**：实现 `crates/auto-parser-core/src/symbols.rs` 与 `apg.rs` `FLAG_HAS_SYMBOLS` 扩展
+- [x] **T-03**：实现有界进程内 `WorkspaceSymbolIndex` 与增量失效逻辑
+- [x] **T-04**：接入 `pack`（`parser_manifest.json` `symbols_entry`）并与 `auto-lang/PLAN-1434` / `auto-ui-runtime` 完成端到端联调
+- [x] **T-05**：独立复审、合入 `main` 并归档清理
 
 ## 4. 复审记录
 
 - 2026-12-22 · stage: drafting · PLAN-024 r1 · 分配编号并立项，依赖 `PLAN-023` 完成后启动。
+- 2026-12-22 · stage: review & archive · `auto-parser` `main` 已 fast-forward 合入 `07ce49c`（配对 `auto-lang@1e3d1afe64` / `auto-ui@bf82ca836`）。验证结果：
+  - **V-01**：`plan024_symbols_and_workspace_index`（3/3 PASS）覆盖 `SYM1` 往返、1 字节篡改/尾字节拒收、未知 rule/field/attr 负控及旧 `APG1` 兼容；`auto-ape` `editor_parser_v1_symbols_asset_tamper_and_gc` PASS。
+  - **V-02**：冷函数体修改保持 `interface_hash` 与 `cross_file_rebuilds` 不变；签名/参数修改精准增量刷新并联动 `DocumentEventDispatcher`。
+  - **V-03**：`cargo tree` 证实 `auto-parser-core` / `auto-parser-cli --no-default-features` / `auto-ape` 默认特征均零 HIR 依赖；`auto-ui-runtime` `plan1434` 测试验证无外部 LSP 嵌套符号、跨文件 `definition`/`references`/`hover` 及 mock LSP 撤权无缝退回 `tier_a`。
+  - **V-04**：`WorkspaceIndexBudget` 与 `CancelFlag` 负控通过；`cargo test --offline -j 4 --workspace`（`RUST_MIN_STACK=16777216`）**100% PASS**（含 `plan020_aace_aot_frontend` 5/5），`auto-parser-*` 零警告。
