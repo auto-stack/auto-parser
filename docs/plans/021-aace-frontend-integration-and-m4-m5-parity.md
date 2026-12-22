@@ -106,7 +106,7 @@ depends_on: [PLAN-020]
   - `rt_fstr_remap_format_nodes` 只遍历自根可达节点（原整 arena 扫描会因回溯残留节点产生重复捕获）。
   - `AACE_GENERATOR_REVISION = "v2-fstr-capture"` 折入 `source_hash`；contract 保持 v2。
 - **双路实测**　`plan021_aace_integration`：
-  - `t04_real_format_capture_and_handwritten_parity`：1424 原样本（含中文/表情/CRLF/`f"中文😀${name}尾"`/手写 `__fstr("手写")`）实测 `RC 111 ROWS 111 CAPS 2 DIAGS 0`，捕获 `140..150`、`157..160`，标志 16/8/0 与手写语义移植预期一致（未运行手写前端差分）；坏插值 `f"abc ${name"` 严格准入 `-7` + kind 10 诊断 `36..37`；`f"${1}"` 0 捕获、无 `f"` 源 0 捕获、未闭合源报 kind 11。
+  - `t04_real_format_capture_flags_and_negative_controls`：1424 原样本（含中文/表情/CRLF/`f"中文😀${name}尾"`/手写 `__fstr("手写")`）实测 `RC 111 ROWS 111 CAPS 2 DIAGS 0`，捕获 `140..150`、`157..160`，标志 16/8/0 与手写语义移植预期一致（未运行手写前端差分）；坏插值 `f"abc ${name"` 严格准入 `-7` + kind 10 诊断 `36..37`；`f"${1}"` 0 捕获、无 `f"` 源 0 捕获、未闭合源报 kind 11。
   - `t04_real_auto_lang_adapter_dual_path`：以 `auto-lang/aace-dev@434d6f74e` 的 `tests/aac-syntax/aace_generated_frontend.at` 装配真实五模块，config-document 样本 `STRICT=26 SROWS=26 OBS=26 ROLES=3`（`cfg-document-item` + 2×`cfg-pair`）；`mode=1` → `-10`；坏源 `-7` 且 `SROWS=0`；auto profile 格式样本经适配器观测 `OBS=111 CAPS=2`、标志 16/8 正确。
   - **跨仓发现（交 1428 / 适配器属主）**　1427 适配器 `frontend_parse_semantic_source` 在 `assert_lossless` 之前调用 `project_format_text`；真实非空捕获下 CST 片段缩到正文范围，严格断言失败返回 `STRICT=-8 SROWS=0 OBS=111 CAPS=2`（手写 `semantic_frontend.at` 顺序为 `assert_lossless` → `project_format_text`）。旧捕获恒空时潜伏；须由 1428/适配器属主调序。
 - **独立复核**　只读子代理（`agent_8f652d45-a2b7-4806-af14-e81da4820868`）复核 `288c0bc`：代码与测试 **pass**（无正确性缺陷；`rt_fstr_*` 与 `syntax_fstr.at` 逻辑一致，可达性遍历/捕获/诊断/标志正确）。注记：V-05 双端未验；不是手写差分测试；1427 适配器顺序问题已记录；死 arena 节点保留虚拟偏移（根遍历不受影响）。据此补充了 kind 11 / 无文本 f-string / 无 `f"` 源 / 坏字节切片 / 死节点重复捕获断言。
