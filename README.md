@@ -15,7 +15,7 @@
 
 > **[Phase 8 · 生成式 Auto 前端](docs/design/roadmap.md#phase8)**　Parser-020 已实现 `--target aace-frontend`。Spark 可在 M3 和 M3.5 期间提前开展 M4，向 `auto-lang/aace-dev` 交付生成模块。M5 开始 Auto 直读语法源，M6 验所需服务，M7 自举，M8 生产接管。详见 [Design 06](docs/design/06-aace-generated-auto-frontend.md#handoff)。
 >
-> **[Phase 9 · APE Wave VII 编辑器增量 CST 与轻量符号引擎](docs/design/07-ape-editor-cst-and-lightweight-language-intelligence.md)**　并行于 Phase 8，纯 Layer A 路线：打通 `editor.parser/v1` 增量 CST 运行时与进程内 Tier A 轻量符号索引（默认替代重型外部 LSP），并交付 Python 3 / C / Shell / JS-TS / Lua / Go / Rust 生产级 `.apepkg` 语言包矩阵。
+> **[Phase 9 · APE Wave VII 编辑器增量 CST 与轻量符号引擎](docs/design/07-ape-editor-cst-and-lightweight-language-intelligence.md)**　并行于 Phase 8，纯 Layer A 路线（`PLAN-023`～`025`）：打通 `editor.parser/v1` 增量 CST 运行时与进程内 Tier A 轻量符号索引（默认替代重型外部 LSP），并交付 Python 3 / C / Shell / JS-TS / Lua / Go / Rust 生产级 `.apepkg` 语言包矩阵。
 
 ## 通用多语言注入与宿主打包（`parse --inject` / `highlight --inject` / `pack`）
 
@@ -84,6 +84,7 @@ auto-parser/
 │   └── plans/
 │       ├── 014-*.md                         # Phase 5A（reviewed，生成器已合入 main，旧轨已冻结）
 │       ├── 021..022-*.md                    # Phase 8B/8C r2 草案，021 可先做 Spark 接入
+│       ├── 023..025-*.md                    # Phase 9（APE Wave VII）草案，配对 auto-lang PLAN-1433..1435
 │       └── archived/                        # 已归档计划 (PLAN-001 ~ PLAN-013, 015 ~ 020)
 ├── crates/
 │   ├── auto-parser-core/                    # .apg/.hlq/.fld/.inj/.out 编解码、CST 查询、Highlight/Fold/Outline/Injection、APE pack/pack-all/verify-dist、语料回归、Benchmark
