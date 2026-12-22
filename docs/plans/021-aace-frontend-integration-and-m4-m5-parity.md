@@ -89,7 +89,7 @@ depends_on: [PLAN-020]
 
 <a id="m4-handoff"></a>
 
-### 2026-12-22 · T-04 当前交接
+### 2026-12-22 · T-04 开工交接快照（已由下方执行记录取代）
 
 - **基面**　`main@2f7175c` 已含 T-01～03 阶段复审结果。[语言仓首批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first)的 1422～1425 已合入 `aace-dev@5fd9e92e2`。1426 正在执行。T-04 复验时沿用 `plan-021-dev`，先核对只读语言检出的实际 HEAD，首批合流复验必须包含 1426 提交。
 - **可先复现的缺口**　V-03 的原文捕获仍待证明。当前 `aace_codegen.rs` 发射的 `parse_cst_for_semantics` 读取 `captures` 长度后直接调用 `parse_cst`。单测构造捕获后调用 `project_format_text` 只验证投影。按 [Design 06 §5](../design/06-aace-generated-auto-frontend.md#m4-integration) 从含中文、表情与插值的原文件取证，核生成来源、标志 8/16、手写同名调用和错误切片。大文件分别报告长度准入与完整解析。
