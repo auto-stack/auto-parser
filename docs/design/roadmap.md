@@ -133,6 +133,21 @@
 
 **平台进度分列。** 普通研发在 Spark Linux ARM64 完成。Windows 和 Aunix x64 在各期迁移案接收对应版本，按 [M4～M13 平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#stage) 集中复验。M7 在 Spark、Windows 各自验宿主自举，Aunix 核实际输出和产品。未执行、排除、失败与通过分别记录。
 
+---
+
+## Phase 9：APE + AutoEdit 增量 CST、Tier A 轻量符号引擎与主流语言包生态（规划中 · 对应 APE Wave VII · 基准：[07-ape-editor-cst-and-lightweight-language-intelligence.md](07-ape-editor-cst-and-lightweight-language-intelligence.md)）
+
+与 `auto-lang` [Design 70 §13](../../../auto-lang/docs/design/70-auto-plugin-engine.md#13-wave-vii-parsergen-增量-csttier-a-轻量符号引擎与三层语言智能架构ape--autoedit--可选-lsp) 及 [APE 交付路线 Wave VII](../../../auto-lang/docs/design/strategy/ape-delivery-roadmap.md) 严格对齐。目标是以 **ParserGen `.apg` 增量 CST + 进程内 Tier A 轻量符号索引** 作为默认第一轨，将外部重型 LSP（`rust-analyzer`/`clangd`/`pyright`）降级为按需选配，执行顺序为 **9A → 9B → 9C（先底座、后语言包）**：
+
+- 1. 📝 **Phase 9A（APE Wave VII-A）· `editor.parser/v1` 增量 CST 插件契约与 AutoEdit 宿主打通**（规划中）
+  - 新增零权限 `editor.parser/v1`（`parser_manifest.json` + `grammar.apg` `APG1`/`APG2`，保留旧静态 JSON 兼容投影）；`auto-ui-runtime` CodeEditor 挂载每缓冲区增量 `ParserSession`，实现真 CST 视口高亮、混合注入、语法折叠、嵌套大纲与 `ERROR`/`MISSING` 诊断。
+- 2. 📝 **Phase 9B（APE Wave VII-B）· Layer A `symbols.at`（`SYM1`）与进程内 Tier A 轻量符号导航**（规划中，依赖 9A）
+  - 在不引入 `ace-core` HIR 依赖的前提下，泛化纯 CST 声明骨架抽取与有界进程内 `WorkspaceSymbolIndex`，接入 AutoEdit 现有 `code_editor_ape_lsp_symbols`（`source: "tier_a" | "apg_cst"`）与 `navigate`（`definition`/`references`）作为默认主轨，外部 LSP 退居按需重轨并自动优雅降级。
+- 3. 📝 **Phase 9C（APE Wave VII-C）· 主流编程语言 `.apepkg` 矩阵与资源基准门禁**（规划中，依赖 9B）
+  - 基于 `grammar-schema/2` 补齐 **P0**（Python 3、C99/C11、Shell/Bash）与 **P1**（JS/TS、Lua、Go、Rust 轻量符号版）生产级语言包，通过 `pack-all`/`verify-dist` 并在 AutoEdit 真窗完成对比外部 LSP 的内存/延迟/卸载归零实测。
+
+> **并行边界**：Phase 9 全程位于 Layer A（`auto-parser-core` + `auto-ape` + `auto-ui-runtime` + `auto-edit`），与 Phase 8（AACE 生成式纯 Auto 前端）职责正交、互不阻塞。
+
 <a id="spark-4-5"></a>
 
 ## Phase 4B 至 5B 的开工与交接

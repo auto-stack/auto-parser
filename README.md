@@ -14,6 +14,8 @@
   - **Phase 4–7（PLAN-014 已复审，其余已归档）**：完成可组合 Overlay、`dialect-schema/2`、增量单元投影、双模 AOT Codegen、`compiler.dialect/v1` `.apepkg` 插件、`auto-lang` 默认轨切换（`PLAN-018`，`auto-lang` `32913f2c1b`），以及纯 Auto `auto-parser-auto`（`bootstrap/auto-parser-auto/auto_parser_auto.at`）在全部 7/7 方言上的 `Gen1 == Gen2 == Gen3` **0-Byte-Diff** 自举不动点（`PLAN-019`，`auto-parser` `e9860e6`，收据见 `docs/receipts/plan019-bootstrap-fixed-point.json`）。
 
 > **[Phase 8 · 生成式 Auto 前端](docs/design/roadmap.md#phase8)**　Parser-020 已实现 `--target aace-frontend`。Spark 可在 M3 和 M3.5 期间提前开展 M4，向 `auto-lang/aace-dev` 交付生成模块。M5 开始 Auto 直读语法源，M6 验所需服务，M7 自举，M8 生产接管。详见 [Design 06](docs/design/06-aace-generated-auto-frontend.md#handoff)。
+>
+> **[Phase 9 · APE Wave VII 编辑器增量 CST 与轻量符号引擎](docs/design/07-ape-editor-cst-and-lightweight-language-intelligence.md)**　并行于 Phase 8，纯 Layer A 路线：打通 `editor.parser/v1` 增量 CST 运行时与进程内 Tier A 轻量符号索引（默认替代重型外部 LSP），并交付 Python 3 / C / Shell / JS-TS / Lua / Go / Rust 生产级 `.apepkg` 语言包矩阵。
 
 ## 通用多语言注入与宿主打包（`parse --inject` / `highlight --inject` / `pack`）
 
@@ -77,7 +79,8 @@ auto-parser/
 │   │   ├── 04-overlay-dialect-v2-and-codegen.md # Phase 4-5：Overlay / dialect-schema/2 / Tier A / 双模 Codegen / APE 方言插件
 │   │   ├── 05-parallel-frontend-cutover-and-auto-bootstrap.md # Phase 6-7：双轨并行前端与两阶段 Auto 自举
 │   │   ├── 06-aace-generated-auto-frontend.md # Phase 8：面向 AACE 的全生成式纯 Auto 前端与 M4~M8 对齐
-│   │   └── roadmap.md                       # Phase 1–8 分期实施路线
+│   │   ├── 07-ape-editor-cst-and-lightweight-language-intelligence.md # Phase 9（APE Wave VII）：编辑器增量 CST、Tier A 轻量符号引擎与主流语言包
+│   │   └── roadmap.md                       # Phase 1–9 分期实施路线
 │   └── plans/
 │       ├── 014-*.md                         # Phase 5A（reviewed，生成器已合入 main，旧轨已冻结）
 │       ├── 021..022-*.md                    # Phase 8B/8C r2 草案，021 可先做 Spark 接入
@@ -97,6 +100,7 @@ auto-parser/
 - [Phase 4–5 架构设计：Overlay、`dialect-schema/2`、双模 Codegen 与 APE 方言插件 (04-overlay-dialect-v2-and-codegen.md)](docs/design/04-overlay-dialect-v2-and-codegen.md)
 - [Phase 6–7 架构设计：双轨并行前端切换与两阶段 Auto 自举 (05-parallel-frontend-cutover-and-auto-bootstrap.md)](docs/design/05-parallel-frontend-cutover-and-auto-bootstrap.md)
 - [Phase 8 架构设计：面向 AACE 的全生成式 Auto 前端与 v0.6 M4～M8 对齐 (06-aace-generated-auto-frontend.md)](docs/design/06-aace-generated-auto-frontend.md)
+- [Phase 9 架构设计：APE + AutoEdit 增量 CST、Tier A 轻量符号引擎与主流语言包生态 (07-ape-editor-cst-and-lightweight-language-intelligence.md)](docs/design/07-ape-editor-cst-and-lightweight-language-intelligence.md)
 - [分期路线图 (roadmap.md)](docs/design/roadmap.md)
 - [AGENTS 工作流规范](AGENTS.md)
 - Phase 1–3 已归档计划：
