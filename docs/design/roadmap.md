@@ -135,7 +135,7 @@
 
 ---
 
-## Phase 9：APE + AutoEdit 增量 CST、Tier A 轻量符号引擎与主流语言包生态（规划中 · 对应 APE Wave VII · 基准：[07-ape-editor-cst-and-lightweight-language-intelligence.md](07-ape-editor-cst-and-lightweight-language-intelligence.md)）
+## Phase 9：APE + AutoEdit 增量 CST、Tier A 轻量符号引擎与主流语言包生态（已完成 · 对应 APE Wave VII · 基准：[07-ape-editor-cst-and-lightweight-language-intelligence.md](07-ape-editor-cst-and-lightweight-language-intelligence.md)）
 
 与 `auto-lang` [Design 70 §13](../../../auto-lang/docs/design/70-auto-plugin-engine.md#13-wave-vii-parsergen-增量-csttier-a-轻量符号引擎与三层语言智能架构ape--autoedit--可选-lsp) 及 [APE 交付路线 Wave VII](../../../auto-lang/docs/design/strategy/ape-delivery-roadmap.md) 严格对齐。目标是以 **ParserGen `.apg` 增量 CST + 进程内 Tier A 轻量符号索引** 作为默认第一轨，将外部重型 LSP（`rust-analyzer`/`clangd`/`pyright`）降级为按需选配，执行顺序为 **9A → 9B → 9C（先底座、后语言包）**：
 
@@ -143,8 +143,8 @@
   - 已交付零权限 `editor.parser/v1` 双轨发射与校验（`parser_manifest.json` + `grammar.apg` `APG1`/`APG2`，保留旧静态 JSON 兼容投影）；`auto-ui-runtime` CodeEditor 挂载每缓冲区增量 `ParserSession`/`InjectionSession`，实现真 CST 视口高亮、`INJ1` 混合注入、语法折叠、嵌套大纲与 `ERROR`/`MISSING` 诊断。
 - 2. ✅ **[PLAN-024](../plans/archived/024-layer-a-symbols-at-and-workspace-index.md) · Phase 9B（APE Wave VII-B）· Layer A `symbols.at`（`SYM1`）与进程内 Tier A 轻量符号导航**（`archived` @ `07ce49c`，配对 `auto-lang/PLAN-1434` @ `1e3d1afe64` / `auto-ui` @ `bf82ca836`）
   - 已交付纯 Layer A `symbols.at`（`SYM1`）、`APG1`/`APG2` `FLAG_HAS_SYMBOLS`、有界进程内 `WorkspaceSymbolIndex` 及 `code_editor_ape_lsp_symbols`/`navigate`（`source: "tier_a"`）默认主轨与外部 LSP 撤权无缝降级。
-- 3. 📝 **[PLAN-025](../plans/025-mainstream-language-apepkg-matrix.md) · Phase 9C（APE Wave VII-C）· 主流编程语言 `.apepkg` 矩阵与资源基准门禁**（`drafting`，依赖 `PLAN-024`，配对 `auto-lang/PLAN-1435`）
-  - 基于 `grammar-schema/2` 补齐 **P0**（Python 3、C99/C11、Shell/Bash）与 **P1**（JS/TS、Lua、Go、Rust 轻量符号版）生产级语言包，通过 `pack-all`/`verify-dist` 并在 AutoEdit 真窗完成对比外部 LSP 的内存/延迟/卸载归零实测。
+- 3. ✅ **[PLAN-025](../plans/archived/025-mainstream-language-apepkg-matrix.md) · Phase 9C（APE Wave VII-C）· 主流编程语言 `.apepkg` 矩阵与资源基准门禁**（`archived` @ `20ae6b9`，配对 `auto-lang/PLAN-1435` / `auto-ui` @ `9930148e3`）
+  - 已交付 7 套主流语言 `.apepkg`（9.5–13.9 KB，含 `python`/`c`/`shell`/`typescript`/`lua`/`go`/`rust` 轻量版），`pack-all`/`verify-dist` 16/16 全绿且单 `autoedit` `PackageStore` 零冲突；Release 100KB 局部编辑 p50 3.89–10.84 ms / p95 5.46–14.78 ms，`auto-ui` 全 7 包并行驻留 + 3×110KB 缓冲区总 RSS ~40–50 MB，卸载后活动缓存与索引归零。
 
 > **并行边界**：Phase 9 全程位于 Layer A（`auto-parser-core` + `auto-ape` + `auto-ui-runtime` + `auto-edit`），与 Phase 8（AACE 生成式纯 Auto 前端）职责正交、互不阻塞。
 
