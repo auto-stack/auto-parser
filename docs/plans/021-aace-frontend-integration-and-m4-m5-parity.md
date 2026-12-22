@@ -115,7 +115,7 @@ depends_on: [PLAN-020]
   - CLI：8 profile 两次生成逐字节一致、`--check` 全 exit 0；单次 `0.09–0.13s`、RSS `27,888–29,944 kB`；`cargo check -p auto-parser-cli --no-default-features` PASS。
   - 大文件：AV release 全解析 1,000 B `0.36s`、10,000 B `10.23s`、60,000 B 280s 探针内未完成（AV 语义路径缩放）；长度准入（`>524288` → `SEM -3`）由 `t02_cross_page_format_text_and_semantic_admission` 验证；60,000 B 完整解析交原生/双端复验。
   - 交接材料：`~/autostack/plan-artifacts/parser-plan-021/t04/`（`profiles-summary.json`、`profiles/`、`roles-1429/`、`handoff-second-batch.md`）。
-- **未验/边界**　`M4-W`/`M4-A` 双端复验、1428 收到新版后重锁夹具与顺序修复、`generate-grammar.rs` 退役与 M5 干净消费重建（T-05）不变。
+- **未验/边界**　`M4-W`/`M4-A` 双端复验不变；用新生成模块重跑 Checked HIR 全链（`prepare-m4-generated` 旧夹具锁定 `auto-parser@2f7175c`，须待 1428 重锁）交 1428 回传；`generate-grammar.rs` 退役与 M5 干净消费重建（T-05）不变。1427 适配器严格路径顺序问题（`frontend_parse_core` 先 `project_format_text` 后 `assert_lossless`）须由 1428/适配器属主修复。
 - **M4-W / M4-A 交接（V-05）**　输入 `auto-parser@288c0bc` + `auto-lang/aace-dev@434d6f74e`。
   - Windows `M4-W`：用同一 CLI 重生成 8 配置并 `--check`、1 字节篡改拒收；`ace-aac-frontend` 真实适配器（config-document 与 auto 格式样本）、`ace-aac-syntax`、`ace-aac-incremental` 与真实 IDE/LSP 路径。
   - Aunix x64 `M4-A`：Linux x64 生成确定性、语料重放、真实 UI 路径、适用插件、512 KiB 边界与 60,000 B 完整解析。
