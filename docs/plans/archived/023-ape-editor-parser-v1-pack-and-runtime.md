@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-023
-status: drafting
+status: archived
 feature_name: Phase 9A：editor.parser/v1 增量 CST 插件打包契约与 AutoEdit 宿主直连
 author: [Antigravity]
 created_at: 2026-12-22
 updated_at: 2026-12-22
 plan_revision: 1
-current_step: 0
+current_step: 5
 total_steps: 5
 depends_on: [PLAN-008]
 paired_with: auto-lang/PLAN-1433
@@ -33,12 +33,17 @@ paired_with: auto-lang/PLAN-1433
 
 ## 3. 任务清单
 
-- [ ] **T-01**：与 `auto-lang/PLAN-1433` 冻结 `parser_manifest.json` 字段与体积上限
-- [ ] **T-02**：扩展 `crates/auto-parser-core/src/pack.rs` 实现 `editor.parser/v1` 双轨发射与 `inspect-pkg` 校验
-- [ ] **T-03**：补齐负控与往返单测（篡改 `grammar.apg` / 错 ABI / 旧包兼容）
-- [ ] **T-04**：与 `auto-ui-runtime` / `auto-edit` 跑通跨仓增量 `ParserSession` 端到端联调
-- [ ] **T-05**：独立复审、合入 `main`、更新路线图并归档清理 worktree 组
+- [x] **T-01**：与 `auto-lang/PLAN-1433` 冻结 `parser_manifest.json` 字段与体积上限
+- [x] **T-02**：扩展 `crates/auto-parser-core/src/pack.rs` 实现 `editor.parser/v1` 双轨发射与 `inspect-pkg` 校验
+- [x] **T-03**：补齐负控与往返单测（篡改 `grammar.apg` / 错 ABI / 旧包兼容）
+- [x] **T-04**：与 `auto-ui-runtime` 跑通跨仓增量 `ParserSession` / `INJ1` 端到端联调（`auto-edit` 真窗专项留待后续波次）
+- [x] **T-05**：独立复审、合入 `main`、更新路线图并归档清理 worktree 组
 
 ## 4. 复审记录
 
 - 2026-12-22 · stage: drafting · PLAN-023 r1 · 分配编号并立项，待确认后启动跨仓 worktree 组实施。
+- 2026-12-22 · stage: review & archive · `auto-parser` `main` 已 fast-forward 合入 `1236a83`（配对 `auto-lang@82c84e35b1` / `auto-ui@e7b1f140f`）。验证结果：
+  - **V-01**：`plan023_editor_parser_pack` PASS（`tsmini`/`pymini`/`json`/`html`/`autodown` 双轨发射、`inspect-pkg` 校验、篡改 `grammar.apg` 拒收、`autoedit` 准入与 `read_editor_parser_bundle`）。
+  - **V-02**：`auto-parser-core` 23/23 PASS、`auto-parser-cli --no-default-features` check PASS（零 `ace-core`/`ace-lowering`/`auto-parser-dialect` 依赖，0 新增警告）。
+  - **V-03**：`auto-ui-runtime` `ui::code_editor::core::ape::tests` **16/16 PASS**（0.72s，`ape_parser.rs` 0 警告；实测 `tsmini` 增量 `verify_eq_fresh`、嵌套大纲、折叠、`ERROR`/`MISSING` 诊断与 `autodown`+`json` `INJ1` 子语言高亮）。
+  - **V-04**：`plan001..plan013` PASS、`plan014_codegen` 4/4 PASS（`RUST_MIN_STACK=16777216`）、`plan015_dialect_package` 4/4 PASS；`pymini` 旧包回退与卸载回收归零均通过。
