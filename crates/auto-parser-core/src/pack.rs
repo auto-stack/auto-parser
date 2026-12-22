@@ -8,8 +8,10 @@ use auto_ape::pkg::{read_apepkg, valid_suffix, write_apepkg, Contribution};
 use auto_ape::store::{inspect_apepkg, pack_apepkg, sign_apepkg, Package};
 use auto_ape::trust::KeyPairFile;
 use auto_ape::{
-    parse_compiler_dialect_manifest, sha256_hex, CompilerDialectManifest, OutlineRules,
-    COMPILER_DIALECT_POINT, COMPILER_DIALECT_SCHEMA, FOLDING_POINT, OUTLINE_POINT, SYNTAX_V2_POINT,
+    parse_compiler_dialect_manifest, parse_editor_parser_manifest, sha256_hex,
+    CompilerDialectManifest, EditorParserManifest, OutlineRules, COMPILER_DIALECT_POINT,
+    COMPILER_DIALECT_SCHEMA, EDITOR_PARSER_POINT, EDITOR_PARSER_SCHEMA, FOLDING_POINT,
+    OUTLINE_POINT, SYNTAX_V2_POINT,
 };
 use auto_atom::{Atom as AtomDoc, AtomParser};
 use auto_val::{Node as AtomNode, Value};
@@ -34,7 +36,27 @@ const EMBEDDED_APG_ENTRY: &str = "grammar.apg";
 const EMBEDDED_APD_ENTRY: &str = "dialect.apd";
 const EMBEDDED_LOWER_ABC_ENTRY: &str = "lower.abc";
 const EMBEDDED_DIALECT_MANIFEST_ENTRY: &str = "dialect_manifest.json";
+const EMBEDDED_PARSER_MANIFEST_ENTRY: &str = "parser_manifest.json";
 const EMBEDDED_INJECTIONS_ENTRY: &str = "injections.at";
+
+fn parse_abi_num(raw: &str) -> u16 {
+    raw.rsplit('/')
+        .next()
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(0)
+}
+
+/// Embedded `editor.parser/v1` verification summary reported by `inspect_apepkg_file`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EditorParserEmbeddedInfo {
+    pub grammar_id: String,
+    pub container_version: u16,
+    pub scanner_abi: u16,
+    pub parser_abi: u16,
+    pub grammar_sha256: String,
+    pub grammar_blake3: String,
+    pub grammar_binding_ok: bool,
+}
 
 /// Pure Layer-A payload input for embedding a `compiler.dialect/v1` contribution.
 #[derive(Debug, Clone)]
@@ -165,6 +187,8 @@ pub struct PkgInspectReport {
     pub apg_info: Option<ApgEmbeddedInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dialect_info: Option<DialectEmbeddedInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub editor_parser: Option<EditorParserEmbeddedInfo>,
     pub contributions: Vec<PackContributionSummary>,
 }
 
@@ -434,6 +458,34 @@ pub fn pack_grammar_dir_with_dialect(
         contrib_specs.push(("outline", OUTLINE_POINT, outline_rel));
     }
 
+    if opts.embed_apg {
+        fs::write(payload_dir.join(EMBEDDED_APG_ENTRY), &encoded_apg)
+            .map_err(|e| CoreError::io(Some(EMBEDDED_APG_ENTRY.into()), e))?;
+        let parser_manifest = EditorParserManifest {
+            schema: EDITOR_PARSER_SCHEMA.to_string(),
+            grammar_id: program.grammar_id().to_string(),
+            grammar_entry: EMBEDDED_APG_ENTRY.to_string(),
+            grammar_sha256: sha256_hex(&encoded_apg),
+            grammar_blake3: grammar_blake3.clone(),
+            container_version: artifact.header.container_version,
+            scanner_abi: parse_abi_num(&artifact.header.abi.scanner_abi_version),
+            parser_abi: parse_abi_num(&artifact.header.abi.parser_abi_version),
+            symbols_entry: None,
+            symbols_sha256: None,
+            symbols_blake3: None,
+        };
+        let pm_bytes = serde_json::to_vec_pretty(&parser_manifest).map_err(|e| {
+            CoreError::InvalidInput(format!("failed to encode editor parser manifest JSON: {e}"))
+        })?;
+        fs::write(payload_dir.join(EMBEDDED_PARSER_MANIFEST_ENTRY), &pm_bytes)
+            .map_err(|e| CoreError::io(Some(EMBEDDED_PARSER_MANIFEST_ENTRY.into()), e))?;
+        contrib_specs.push((
+            "editor-parser",
+            EDITOR_PARSER_POINT,
+            EMBEDDED_PARSER_MANIFEST_ENTRY,
+        ));
+    }
+
     if let Some(di) = dialect_input {
         let apd = ApdArtifact::decode(&di.apd_bytes)?;
         apd.verify_against_grammar_id(&program.grammar_id().to_string())?;
@@ -490,7 +542,8 @@ pub fn pack_grammar_dir_with_dialect(
 
     pack_apepkg(&pac_path, &payload_dir, &out_path).map_err(map_ape_error)?;
 
-    if (apg_bytes.is_some() && dialect_input.is_none()) || injections_pair.is_some() {
+    let wrote_apg_via_manifest = opts.embed_apg || dialect_input.is_some();
+    if (apg_bytes.is_some() && !wrote_apg_via_manifest) || injections_pair.is_some() {
         let mut entries = read_apepkg(&out_path).map_err(map_ape_error)?;
         if let Some(apg) = apg_bytes {
             entries.entry(EMBEDDED_APG_ENTRY.to_string()).or_insert(apg);
@@ -659,6 +712,56 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
         None
     };
 
+    let editor_parser = if let Some(pc) = pkg
+        .contributions()
+        .into_iter()
+        .find(|c| c.point == EDITOR_PARSER_POINT)
+    {
+        let man_bytes = entries.get(&pc.file).ok_or_else(|| {
+            CoreError::InvalidContainer(format!(
+                "apepkg missing editor parser manifest `{}`",
+                pc.file
+            ))
+        })?;
+        let manifest = parse_editor_parser_manifest(man_bytes).map_err(map_ape_error)?;
+        let g_bytes = entries.get(&manifest.grammar_entry).ok_or_else(|| {
+            CoreError::InvalidContainer(format!(
+                "apepkg missing grammar entry `{}`",
+                manifest.grammar_entry
+            ))
+        })?;
+        let g_sha = sha256_hex(g_bytes);
+        let g_b3 = blake3::hash(g_bytes).to_hex().to_string();
+        if g_sha != manifest.grammar_sha256 || g_b3 != manifest.grammar_blake3 {
+            return Err(CoreError::InvalidContainer(
+                "editor parser manifest grammar digest mismatch".into(),
+            ));
+        }
+        let g_art = ApgArtifact::decode(g_bytes)?;
+        let apg_gid = g_art.program.grammar_id().to_string();
+        let binding_ok = apg_gid == manifest.grammar_id
+            && g_art.header.container_version == manifest.container_version
+            && parse_abi_num(&g_art.header.abi.scanner_abi_version) == manifest.scanner_abi
+            && parse_abi_num(&g_art.header.abi.parser_abi_version) == manifest.parser_abi;
+        if !binding_ok {
+            return Err(CoreError::InvalidContainer(format!(
+                "editor parser manifest metadata mismatch against `{}`",
+                manifest.grammar_entry
+            )));
+        }
+        Some(EditorParserEmbeddedInfo {
+            grammar_id: manifest.grammar_id,
+            container_version: manifest.container_version,
+            scanner_abi: manifest.scanner_abi,
+            parser_abi: manifest.parser_abi,
+            grammar_sha256: g_sha,
+            grammar_blake3: g_b3,
+            grammar_binding_ok: true,
+        })
+    } else {
+        None
+    };
+
     let has_injections = entries.contains_key(EMBEDDED_INJECTIONS_ENTRY)
         || apg_info.as_ref().is_some_and(|i| i.has_injections);
     let has_outline = apg_info.as_ref().is_some_and(|i| i.has_outline);
@@ -681,6 +784,7 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
         has_outline,
         apg_info,
         dialect_info,
+        editor_parser,
         contributions,
     })
 }
@@ -1874,7 +1978,7 @@ mod tests {
         assert_eq!(summary.version, "0.1.0");
         assert!(summary.embedded_apg);
         assert!(!summary.signed);
-        assert_eq!(summary.contributions.len(), 3);
+        assert_eq!(summary.contributions.len(), 4);
 
         let report = inspect_apepkg_file(&out_pkg).unwrap();
         assert!(report.has_embedded_apg);

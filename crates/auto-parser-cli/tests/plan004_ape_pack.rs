@@ -89,6 +89,7 @@ fn inspect_cli_json(pkg_path: &Path) -> PkgInspectReport {
         has_outline: val["has_outline"].as_bool().unwrap_or(false),
         apg_info: None,
         dialect_info: None,
+        editor_parser: None,
         contributions: Vec::new(),
     }
 }
@@ -134,7 +135,7 @@ fn p004_v01_demo_packs_zero_arg_pack_and_inspect_roundtrip() {
         assert_eq!(inspected["apg_info"]["grammar_name"], lang);
         assert_eq!(inspected["apg_info"]["has_highlights"], true);
         assert_eq!(inspected["apg_info"]["has_folds"], true);
-        let expected_contribs = if expect_outline { 3 } else { 2 };
+        let expected_contribs = if expect_outline { 4 } else { 3 };
         assert_eq!(
             inspected["contributions"].as_array().unwrap().len(),
             expected_contribs

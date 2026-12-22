@@ -21,6 +21,7 @@ use ace_syntax_grammar::{
 };
 use serde::Serialize;
 
+pub use ace_syntax_runtime::cst::{FLAG_ERROR, FLAG_MISSING};
 pub use ace_syntax_runtime::program::GrammarProgram;
 pub use crate::apd::{
     ApdArtifact, APD_FLAG_HAS_LOWER_ABC, APD_MAGIC, MAX_APD_PAYLOAD_BYTES,
@@ -60,8 +61,8 @@ pub use crate::pack::{
     extract_apg_from_apepkg, extract_injections_from_apepkg, inspect_apepkg_file,
     pack_all_grammars, pack_grammar_dir, pack_grammar_dir_with_dialect, verify_pack_dist,
     ApgEmbeddedInfo, DialectEmbeddedInfo, DialectPackInput, DistVerifyEntry, DistVerifyReport,
-    PackAllOptions, PackAllReport, PackContributionSummary, PackDistEntry, PackMetadata,
-    PackOptions, PackSummary, PkgInspectReport,
+    EditorParserEmbeddedInfo, PackAllOptions, PackAllReport, PackContributionSummary,
+    PackDistEntry, PackMetadata, PackOptions, PackSummary, PkgInspectReport,
 };
 pub use crate::scaffold::{init_project, starter_grammar_source, starter_sample_source, InitReport};
 pub use crate::session::{
