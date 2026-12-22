@@ -1,0 +1,7 @@
+outline(version: 1) {
+    symbol(rule: "struct-decl", kind: "struct", name: "@name")
+    symbol(rule: "interface-decl", kind: "interface", name: "@name")
+    symbol(rule: "func-decl", kind: "function", name: "@name", detail: "@params")
+    symbol(rule: "const-decl", kind: "variable", name: "@name")
+    symbol(rule: "var-decl", kind: "variable", name: "@name")
+}

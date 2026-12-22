@@ -1,0 +1,137 @@
+=== rust basic declarations ===
+// Sample Rust module
+use std::fmt;
+
+pub const LIMIT: usize = 32;
+
+pub struct Point {
+    pub x: i32,
+    pub y: i32,
+}
+
+pub fn add(a: i32, b: i32) -> i32 {
+    if a > 0 {
+        return a + b;
+    }
+    b
+}
+---
+(program
+  (item
+    (use-stmt
+      (kw-use)
+      path: (use-path
+        (use-tok
+          (ident))
+        (use-tok
+          (colon-colon))
+        (use-tok
+          (ident)))
+      (semi)))
+  (item
+    (pub-item
+      (kw-pub)
+      (pub-target
+        (const-decl
+          (const-kw
+            (kw-const))
+          name: (ident)
+          (colon)
+          (type-tok
+            (ident))
+          (eq)
+          (expr-tok
+            (number))
+          (semi)))))
+  (item
+    (pub-item
+      (kw-pub)
+      (pub-target
+        (struct-decl
+          (kw-struct)
+          name: (ident)
+          (struct-tail
+            body: (block
+              (lbrace)
+              (stmt
+                (simple-stmt
+                  (expr-tok
+                    (kw-pub))
+                  (expr-tok
+                    (ident))
+                  (expr-tok
+                    (colon))
+                  (expr-tok
+                    (ident))
+                  (expr-tok
+                    (comma))
+                  (expr-tok
+                    (kw-pub))
+                  (expr-tok
+                    (ident))
+                  (expr-tok
+                    (colon))
+                  (expr-tok
+                    (ident))
+                  (expr-tok
+                    (comma))))
+              (rbrace)))))))
+  (item
+    (pub-item
+      (kw-pub)
+      (pub-target
+        (fn-decl
+          (kw-fn)
+          name: (ident)
+          (lparen)
+          params: (param-list
+            (param-tok
+              (ident))
+            (param-tok
+              (colon))
+            (param-tok
+              (ident))
+            (param-tok
+              (comma))
+            (param-tok
+              (ident))
+            (param-tok
+              (colon))
+            (param-tok
+              (ident)))
+          (rparen)
+          (ret-ann
+            (arrow)
+            ret: (type-expr
+              (type-tok
+                (ident))))
+          (fn-tail
+            body: (block
+              (lbrace)
+              (stmt
+                (if-stmt
+                  (kw-if)
+                  (expr-tok
+                    (ident))
+                  (expr-tok
+                    (gt))
+                  (expr-tok
+                    (number))
+                  (block
+                    (lbrace)
+                    (stmt
+                      (return-stmt
+                        (kw-return)
+                        (expr-tok
+                          (ident))
+                        (expr-tok
+                          (plus))
+                        (expr-tok
+                          (ident))
+                        (semi)))
+                    (rbrace))))
+              (stmt
+                (simple-stmt
+                  (expr-tok
+                    (ident))))
+              (rbrace))))))))

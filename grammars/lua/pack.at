@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.lua",
+    version: "0.1.0",
+    language: "lua",
+    suffixes: [".lua"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

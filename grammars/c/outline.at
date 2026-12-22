@@ -1,0 +1,7 @@
+outline(version: 1) {
+    symbol(rule: "struct-decl", kind: "struct", name: "@name")
+    symbol(rule: "enum-decl", kind: "enum", name: "@name")
+    symbol(rule: "typedef-decl", kind: "struct", name: "@name")
+    symbol(rule: "fn-decl", kind: "function", name: "@name", detail: "@params")
+    symbol(rule: "define-stmt", kind: "variable", name: "@name")
+}

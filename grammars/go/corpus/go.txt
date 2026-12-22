@@ -1,0 +1,96 @@
+=== go basic declarations ===
+// Sample Go module
+package demo
+
+import "fmt"
+
+type Point struct {
+    X int
+    Y int
+}
+
+func add(a int, b int) int {
+    if a > 0 {
+        return a + b
+    }
+    return b
+}
+---
+(program
+  (item
+    (package-decl
+      (kw-package)
+      name: (ident)))
+  (item
+    (import-decl
+      (kw-import)
+      (import-body
+        (import-entry
+          path: (string)))))
+  (item
+    (struct-decl
+      (kw-type)
+      name: (ident)
+      (kw-struct)
+      body: (block
+        (lbrace)
+        (stmt
+          (simple-stmt
+            (expr-tok
+              (ident))
+            (expr-tok
+              (ident))
+            (expr-tok
+              (ident))
+            (expr-tok
+              (ident))))
+        (rbrace))))
+  (item
+    (func-decl
+      (kw-func)
+      name: (ident)
+      (lparen)
+      params: (param-list
+        (type-tok
+          (ident))
+        (type-tok
+          (ident))
+        (type-tok
+          (comma))
+        (type-tok
+          (ident))
+        (type-tok
+          (ident)))
+      (rparen)
+      ret: (ret-list
+        (type-tok
+          (ident)))
+      body: (block
+        (lbrace)
+        (stmt
+          (if-stmt
+            (kw-if)
+            (expr-tok
+              (ident))
+            (expr-tok
+              (gt))
+            (expr-tok
+              (number))
+            (block
+              (lbrace)
+              (stmt
+                (return-stmt
+                  (kw-return)
+                  (expr-tok
+                    (ident))
+                  (expr-tok
+                    (plus))
+                  (expr-tok
+                    (ident))))
+              (rbrace))))
+        (stmt
+          (return-stmt
+            (kw-return)
+            (expr-tok
+              (ident))))
+        (rbrace)))))

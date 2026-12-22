@@ -1,0 +1,10 @@
+folds(version: 1) {
+    token(of: "block-comment", kind: "comment", min-lines: 2)
+    rule(of: "mod-decl", kind: "region", min-lines: 2)
+    rule(of: "struct-decl", kind: "region", min-lines: 2)
+    rule(of: "enum-decl", kind: "region", min-lines: 2)
+    rule(of: "trait-decl", kind: "region", min-lines: 2)
+    rule(of: "impl-block", kind: "region", min-lines: 2)
+    rule(of: "fn-decl", kind: "region", min-lines: 2)
+    rule(of: "block", kind: "region", min-lines: 2)
+}

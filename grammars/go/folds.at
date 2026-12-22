@@ -1,0 +1,7 @@
+folds(version: 1) {
+    token(of: "block-comment", kind: "comment", min-lines: 2)
+    rule(of: "struct-decl", kind: "region", min-lines: 2)
+    rule(of: "interface-decl", kind: "region", min-lines: 2)
+    rule(of: "func-decl", kind: "region", min-lines: 2)
+    rule(of: "block", kind: "region", min-lines: 2)
+}

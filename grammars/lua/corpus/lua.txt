@@ -1,0 +1,105 @@
+=== lua basic declarations ===
+-- Sample Lua module
+local json = require("json")
+local DEFAULT_PORT = 8080
+
+local function add(a, b)
+    if a > 0 then
+        return a + b
+    end
+    return b
+end
+
+return add
+---
+(program
+  (stmt
+    (nl))
+  (stmt
+    (local-stmt
+      (kw-local)
+      (local-tail
+        (local-assign
+          name: (ident)
+          (assign-rhs
+            (eq)
+            (assign-value
+              (require-call
+                (kw-require)
+                (lparen)
+                path: (str-lit
+                  (string))
+                (rparen))))))
+      (nl)))
+  (stmt
+    (local-stmt
+      (kw-local)
+      (local-tail
+        (local-assign
+          name: (ident)
+          (assign-rhs
+            (eq)
+            (assign-value
+              (expr-list
+                (expr-tok
+                  (number)))))))
+      (nl)))
+  (stmt
+    (nl))
+  (stmt
+    (local-stmt
+      (kw-local)
+      (local-tail
+        (fn-decl
+          (kw-function)
+          name: (fn-name
+            (ident))
+          (lparen)
+          params: (param-list
+            (ident)
+            (comma-ident
+              (comma)
+              (ident)))
+          (rparen)
+          body: (fn-body
+            (stmt
+              (nl))
+            (stmt
+              (if-stmt
+                (kw-if)
+                (expr-tok
+                  (ident))
+                (expr-tok
+                  (gt))
+                (expr-tok
+                  (number))
+                (kw-then)
+                (stmt
+                  (nl))
+                (stmt
+                  (return-stmt
+                    (kw-return)
+                    (expr-tok
+                      (ident))
+                    (expr-tok
+                      (plus))
+                    (expr-tok
+                      (ident))
+                    (nl)))
+                (kw-end)
+                (nl)))
+            (stmt
+              (return-stmt
+                (kw-return)
+                (expr-tok
+                  (ident))
+                (nl))))
+          (kw-end)
+          (nl)))
+      (nl)))
+  (stmt
+    (return-stmt
+      (kw-return)
+      (expr-tok
+        (ident))
+      (nl))))

@@ -1,0 +1,4 @@
+outline(version: 1) {
+    symbol(rule: "fn-decl", kind: "function", name: "@name", detail: "@params")
+    symbol(rule: "local-assign", kind: "variable", name: "@name")
+}

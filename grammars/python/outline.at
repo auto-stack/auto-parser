@@ -1,0 +1,5 @@
+outline(version: 1) {
+    symbol(rule: "class-def", kind: "class", name: "@name")
+    symbol(rule: "def-stmt", kind: "function", name: "@name", detail: "@params")
+    symbol(rule: "assign-stmt", kind: "variable", name: "@target")
+}

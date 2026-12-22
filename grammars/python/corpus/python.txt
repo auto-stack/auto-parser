@@ -1,0 +1,128 @@
+=== python basic declarations ===
+# Sample Python module
+import os
+
+class Greeter:
+    def greet(self, name: str) -> str:
+        return f"hi {name}"
+
+def add(a: int, b: int) -> int:
+    if a > 0:
+        return a + b
+    return b
+---
+(program
+  (stmt
+    (import-stmt
+      (kw-import)
+      module: (dotted-name
+        (dotted-ident
+          (ident)))
+      (nl)))
+  (stmt
+    (class-def
+      (kw-class)
+      name: (ident)
+      (colon)
+      body: (block
+        (nl)
+        (indent)
+        (stmt
+          (def-stmt
+            (kw-def)
+            name: (ident)
+            (lparen)
+            params: (param-list
+              (param-tok
+                (ident))
+              (param-tok
+                (comma))
+              (param-tok
+                (ident))
+              (param-tok
+                (colon))
+              (param-tok
+                (ident)))
+            (rparen)
+            (ret-ann
+              (arrow)
+              ret: (type-expr
+                (type-tok
+                  (ident))))
+            (colon)
+            body: (block
+              (nl)
+              (indent)
+              (stmt
+                (return-stmt
+                  (kw-return)
+                  (expr-line
+                    (expr-atom-any
+                      (f-string)))
+                  (nl)))
+              (dedent))))
+        (dedent))))
+  (stmt
+    (def-stmt
+      (kw-def)
+      name: (ident)
+      (lparen)
+      params: (param-list
+        (param-tok
+          (ident))
+        (param-tok
+          (colon))
+        (param-tok
+          (ident))
+        (param-tok
+          (comma))
+        (param-tok
+          (ident))
+        (param-tok
+          (colon))
+        (param-tok
+          (ident)))
+      (rparen)
+      (ret-ann
+        (arrow)
+        ret: (type-expr
+          (type-tok
+            (ident))))
+      (colon)
+      body: (block
+        (nl)
+        (indent)
+        (stmt
+          (if-stmt
+            (kw-if)
+            (expr-line
+              (expr-atom-any
+                (ident))
+              (expr-atom-any
+                (gt))
+              (expr-atom-any
+                (number)))
+            (colon)
+            then: (block
+              (nl)
+              (indent)
+              (stmt
+                (return-stmt
+                  (kw-return)
+                  (expr-line
+                    (expr-atom-any
+                      (ident))
+                    (expr-atom-any
+                      (plus))
+                    (expr-atom-any
+                      (ident)))
+                  (nl)))
+              (dedent))))
+        (stmt
+          (return-stmt
+            (kw-return)
+            (expr-line
+              (expr-atom-any
+                (ident)))
+            (nl)))
+        (dedent)))))

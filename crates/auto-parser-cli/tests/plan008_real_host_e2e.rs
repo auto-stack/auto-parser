@@ -131,7 +131,7 @@ fn p008_v02_autoedit_all_9_packs_syntax_folding_outline_and_sql_ignore_case() {
         String::from_utf8_lossy(&pack_out.stderr)
     );
     let manifest: Value = serde_json::from_slice(&pack_out.stdout).unwrap();
-    assert_eq!(manifest["package_count"], 9);
+    assert_eq!(manifest["package_count"], 16);
 
     let store = PackageStore::for_host(&store_root, "autoedit").unwrap();
     let reg = ExtensionRegistry::autoedit_default();

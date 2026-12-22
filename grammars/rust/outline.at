@@ -1,0 +1,8 @@
+outline(version: 1) {
+    symbol(rule: "mod-decl", kind: "module", name: "@name")
+    symbol(rule: "struct-decl", kind: "struct", name: "@name")
+    symbol(rule: "enum-decl", kind: "enum", name: "@name")
+    symbol(rule: "trait-decl", kind: "interface", name: "@name")
+    symbol(rule: "fn-decl", kind: "function", name: "@name", detail: "@params")
+    symbol(rule: "const-decl", kind: "variable", name: "@name")
+}

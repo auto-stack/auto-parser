@@ -1,0 +1,10 @@
+symbols(version: 1) {
+    decl(rule: "mod-decl", kind: "module", name: "@name")
+    decl(rule: "struct-decl", kind: "struct", name: "@name", body: "@body")
+    decl(rule: "enum-decl", kind: "enum", name: "@name", body: "@body")
+    decl(rule: "trait-decl", kind: "interface", name: "@name")
+    decl(rule: "fn-decl", kind: "function", name: "@name", params: "@params", ret: "@ret", body: "@body")
+    decl(rule: "const-decl", kind: "const", name: "@name")
+    import(rule: "use-stmt", path: "@path")
+    ref-token(token: "ident")
+}

@@ -1,0 +1,8 @@
+symbols(version: 1) {
+    decl(rule: "class-def", kind: "class", name: "@name")
+    decl(rule: "def-stmt", kind: "function", name: "@name", params: "@params", ret: "@ret", body: "@body")
+    decl(rule: "assign-stmt", kind: "variable", name: "@target")
+    import(rule: "import-stmt", path: "@module")
+    import(rule: "from-import-stmt", path: "@module", name: "@name")
+    ref-token(token: "ident")
+}

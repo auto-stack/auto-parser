@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.rust",
+    version: "0.1.0",
+    language: "rust",
+    suffixes: [".rs"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

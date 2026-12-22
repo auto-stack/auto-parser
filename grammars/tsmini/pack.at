@@ -2,7 +2,7 @@ pack(
     id: "auto.lang.tsmini",
     version: "0.1.0",
     language: "tsmini",
-    suffixes: [".ts", ".js"],
+    suffixes: [".tsm"],
     host: "autoedit",
     host_api: "1.0.0"
 )

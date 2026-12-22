@@ -1,0 +1,6 @@
+symbols(version: 1) {
+    decl(rule: "fn-decl", kind: "function", name: "@name", params: "@params", body: "@body")
+    decl(rule: "local-assign", kind: "variable", name: "@name")
+    import(rule: "require-call", path: "@path")
+    ref-token(token: "ident")
+}

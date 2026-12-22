@@ -1,0 +1,11 @@
+folds(version: 1) {
+    token(of: "comment", kind: "comment")
+    token(of: "ml-dstring", kind: "comment", min-lines: 2)
+    rule(of: "class-def", kind: "region", min-lines: 2)
+    rule(of: "def-stmt", kind: "region", min-lines: 2)
+    rule(of: "if-stmt", kind: "region", min-lines: 2)
+    rule(of: "while-stmt", kind: "region", min-lines: 2)
+    rule(of: "for-stmt", kind: "region", min-lines: 2)
+    rule(of: "with-stmt", kind: "region", min-lines: 2)
+    rule(of: "try-stmt", kind: "region", min-lines: 2)
+}

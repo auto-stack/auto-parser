@@ -1,0 +1,7 @@
+symbols(version: 1) {
+    decl(rule: "fn-decl", kind: "function", name: "@name", body: "@body")
+    decl(rule: "export-stmt", kind: "const", name: "@name")
+    decl(rule: "assign-stmt", kind: "variable", name: "@name")
+    import(rule: "source-stmt", path: "@path")
+    ref-token(token: "ident")
+}

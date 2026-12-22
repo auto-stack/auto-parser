@@ -1,0 +1,9 @@
+folds(version: 1) {
+    token(of: "comment", kind: "comment")
+    token(of: "heredoc-eof", kind: "comment", min-lines: 2)
+    token(of: "heredoc-sq", kind: "comment", min-lines: 2)
+    rule(of: "fn-decl", kind: "region", min-lines: 2)
+    rule(of: "if-stmt", kind: "region", min-lines: 2)
+    rule(of: "for-stmt", kind: "region", min-lines: 2)
+    rule(of: "while-stmt", kind: "region", min-lines: 2)
+}

@@ -1,0 +1,108 @@
+=== shell basic declarations ===
+# Sample shell script
+export APP_NAME="demo"
+
+greet() {
+    local who="$1"
+    echo "hello ${who}"
+}
+
+function check_ok() {
+    if [ "$APP_NAME" == "demo" ]; then
+        return 0
+    fi
+    return 1
+}
+---
+(program
+  (item
+    (nl))
+  (item
+    (export-stmt
+      (kw-export)
+      name: (ident)
+      (eq-rhs
+        (eq)
+        (cmd-tok
+          (d-string)))
+      (nl)))
+  (item
+    (nl))
+  (item
+    (fn-decl
+      name: (ident)
+      (lparen)
+      (rparen)
+      body: (block
+        (lbrace)
+        (item
+          (nl))
+        (item
+          (assign-stmt
+            (assign-kw
+              (kw-local))
+            name: (ident)
+            (eq)
+            (cmd-tok
+              (d-string))
+            (nl)))
+        (item
+          (cmd-stmt
+            (cmd-tok
+              (kw-echo))
+            (cmd-tok
+              (d-string))
+            (cmd-end
+              (nl))))
+        (rbrace))))
+  (item
+    (nl))
+  (item
+    (nl))
+  (item
+    (fn-decl
+      (kw-function)
+      name: (ident)
+      (empty-parens
+        (lparen)
+        (rparen))
+      body: (block
+        (lbrace)
+        (item
+          (nl))
+        (item
+          (if-stmt
+            (kw-if)
+            (cond-tok
+              (lbracket))
+            (cond-tok
+              (d-string))
+            (cond-tok
+              (eq-eq))
+            (cond-tok
+              (d-string))
+            (cond-tok
+              (rbracket))
+            (semi)
+            (kw-then)
+            (item
+              (nl))
+            (item
+              (return-stmt
+                (return-kw
+                  (kw-return))
+                (cmd-tok
+                  (number))
+                (nl)))
+            (kw-fi)
+            (nl)))
+        (item
+          (return-stmt
+            (return-kw
+              (kw-return))
+            (cmd-tok
+              (number))
+            (nl)))
+        (rbrace))))
+  (item
+    (nl)))

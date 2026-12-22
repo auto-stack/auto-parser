@@ -1,0 +1,128 @@
+=== c basic declarations ===
+/* Sample C module */
+#include <stdint.h>
+
+#define MAX_ITEMS 16
+
+enum Status {
+    OK = 0,
+    ERR = 1
+};
+
+struct Point {
+    int x;
+    int y;
+};
+
+int add(int a, int b) {
+    if (a > 0) {
+        return a + b;
+    }
+    return b;
+}
+---
+(program
+  (item
+    (enum-decl
+      (kw-enum)
+      name: (ident)
+      body: (enum-body
+        (lbrace)
+        (enum-tok
+          (ident))
+        (enum-tok
+          (eq))
+        (enum-tok
+          (number))
+        (enum-tok
+          (comma))
+        (enum-tok
+          (ident))
+        (enum-tok
+          (eq))
+        (enum-tok
+          (number))
+        (rbrace))
+      (semi)))
+  (item
+    (struct-decl
+      (kw-struct)
+      name: (ident)
+      (struct-tail
+        (struct-body-end
+          body: (block
+            (lbrace)
+            (stmt
+              (simple-stmt
+                (expr-tok
+                  (kw-int))
+                (expr-tok
+                  (ident))
+                (semi)))
+            (stmt
+              (simple-stmt
+                (expr-tok
+                  (kw-int))
+                (expr-tok
+                  (ident))
+                (semi)))
+            (rbrace))
+          (semi)))))
+  (item
+    (fn-decl
+      ret: (type-spec
+        (type-atom
+          (kw-int)))
+      name: (ident)
+      (lparen)
+      params: (param-list
+        (param-tok
+          (type-atom
+            (kw-int)))
+        (param-tok
+          (type-atom
+            (ident)))
+        (param-tok
+          (comma))
+        (param-tok
+          (type-atom
+            (kw-int)))
+        (param-tok
+          (type-atom
+            (ident))))
+      (rparen)
+      (fn-tail
+        body: (block
+          (lbrace)
+          (stmt
+            (if-stmt
+              (kw-if)
+              (lparen)
+              (paren-expr-tok
+                (ident))
+              (paren-expr-tok
+                (gt))
+              (paren-expr-tok
+                (number))
+              (rparen)
+              (stmt
+                (block
+                  (lbrace)
+                  (stmt
+                    (return-stmt
+                      (kw-return)
+                      (expr-tok
+                        (ident))
+                      (expr-tok
+                        (plus))
+                      (expr-tok
+                        (ident))
+                      (semi)))
+                  (rbrace)))))
+          (stmt
+            (return-stmt
+              (kw-return)
+              (expr-tok
+                (ident))
+              (semi)))
+          (rbrace))))))

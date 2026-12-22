@@ -124,7 +124,7 @@ fn p023_pack_emits_editor_parser_v1_and_legacy_json_projections() {
     let store = PackageStore::for_host(&store_dir, "autoedit").unwrap();
     let cat = store.apply(0, auto_ape::Command::Install(&ts_pkg)).unwrap();
     let (pkg, contrib, _) = cat
-        .select_contribution(EDITOR_PARSER_POINT, ".ts")
+        .select_contribution(EDITOR_PARSER_POINT, ".tsm")
         .expect("select_contribution ok")
         .expect("editor.parser/v1 selectable by suffix");
     let bundle = store.read_editor_parser_bundle(&pkg, &contrib).unwrap();

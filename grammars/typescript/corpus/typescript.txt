@@ -1,0 +1,155 @@
+=== typescript basic declarations ===
+// Sample TypeScript module
+import { fmt } from "./fmt";
+
+export interface Opts {
+    host: string;
+    port: number;
+}
+
+export class Greeter {
+    greet(name: string): string {
+        return name;
+    }
+}
+
+export function add(a: number, b: number): number {
+    if (a > 0) {
+        return a + b;
+    }
+    return b;
+}
+---
+(program
+  (item
+    (import-stmt
+      (kw-import)
+      (import-spec
+        (lbrace))
+      (import-spec
+        (ident))
+      (import-spec
+        (rbrace))
+      (kw-from)
+      path: (string-lit
+        (string))
+      (semi)))
+  (item
+    (export-item
+      (kw-export)
+      (export-target
+        (interface-decl
+          (kw-interface)
+          name: (ident)
+          body: (iface-body
+            (lbrace)
+            (field-sig
+              name: (ident)
+              (colon)
+              (type-tok
+                (ident))
+              (semi))
+            (field-sig
+              name: (ident)
+              (colon)
+              (type-tok
+                (ident))
+              (semi))
+            (rbrace))))))
+  (item
+    (export-item
+      (kw-export)
+      (export-target
+        (class-decl
+          (kw-class)
+          name: (ident)
+          (lbrace)
+          (class-member
+            (method-decl
+              name: (ident)
+              (lparen)
+              params: (param-list
+                (param-tok
+                  (ident))
+                (param-tok
+                  (colon))
+                (param-tok
+                  (ident)))
+              (rparen)
+              (ret-ann
+                (colon)
+                ret: (type-expr
+                  (type-tok
+                    (ident))))
+              body: (block
+                (lbrace)
+                (stmt
+                  (return-stmt
+                    (kw-return)
+                    (expr-tok
+                      (ident))
+                    (semi)))
+                (rbrace))))
+          (rbrace)))))
+  (item
+    (export-item
+      (kw-export)
+      (export-target
+        (fn-decl
+          (kw-function)
+          name: (ident)
+          (lparen)
+          params: (param-list
+            (param-tok
+              (ident))
+            (param-tok
+              (colon))
+            (param-tok
+              (ident))
+            (param-tok
+              (comma))
+            (param-tok
+              (ident))
+            (param-tok
+              (colon))
+            (param-tok
+              (ident)))
+          (rparen)
+          (ret-ann
+            (colon)
+            ret: (type-expr
+              (type-tok
+                (ident))))
+          body: (block
+            (lbrace)
+            (stmt
+              (if-stmt
+                (kw-if)
+                (lparen)
+                (paren-expr-tok
+                  (ident))
+                (paren-expr-tok
+                  (gt))
+                (paren-expr-tok
+                  (number))
+                (rparen)
+                (block
+                  (lbrace)
+                  (stmt
+                    (return-stmt
+                      (kw-return)
+                      (expr-tok
+                        (ident))
+                      (expr-tok
+                        (plus))
+                      (expr-tok
+                        (ident))
+                      (semi)))
+                  (rbrace))))
+            (stmt
+              (return-stmt
+                (kw-return)
+                (expr-tok
+                  (ident))
+                (semi)))
+            (rbrace)))))))

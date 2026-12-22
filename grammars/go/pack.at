@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.go",
+    version: "0.1.0",
+    language: "go",
+    suffixes: [".go"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

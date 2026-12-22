@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.typescript",
+    version: "0.1.0",
+    language: "typescript",
+    suffixes: [".ts", ".tsx", ".js", ".jsx"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

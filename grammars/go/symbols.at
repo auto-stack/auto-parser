@@ -1,0 +1,10 @@
+symbols(version: 1) {
+    decl(rule: "package-decl", kind: "module", name: "@name")
+    decl(rule: "struct-decl", kind: "struct", name: "@name", body: "@body")
+    decl(rule: "interface-decl", kind: "interface", name: "@name", body: "@body")
+    decl(rule: "func-decl", kind: "function", name: "@name", params: "@params", ret: "@ret", body: "@body")
+    decl(rule: "const-decl", kind: "const", name: "@name")
+    decl(rule: "var-decl", kind: "variable", name: "@name")
+    import(rule: "import-entry", path: "@path")
+    ref-token(token: "ident")
+}

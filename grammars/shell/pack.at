@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.shell",
+    version: "0.1.0",
+    language: "shell",
+    suffixes: [".sh", ".bash"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

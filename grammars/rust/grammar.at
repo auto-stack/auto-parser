@@ -1,0 +1,425 @@
+grammar(name: "rust", revision: 1, newline: false, stmt-end: ["semi"], sync: ["semi", "rbrace"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r\n" }
+        line-comment(trivia: true) { line-comment: "//" }
+        block-comment(trivia: true) { block-comment: "/*", close: "*/", nested: true }
+        kw-pub { literal: "pub" }
+        kw-mod { literal: "mod" }
+        kw-use { literal: "use" }
+        kw-struct { literal: "struct" }
+        kw-enum { literal: "enum" }
+        kw-trait { literal: "trait" }
+        kw-impl { literal: "impl" }
+        kw-fn { literal: "fn" }
+        kw-async { literal: "async" }
+        kw-const { literal: "const" }
+        kw-static { literal: "static" }
+        kw-let { literal: "let" }
+        kw-mut { literal: "mut" }
+        kw-type { literal: "type" }
+        kw-where { literal: "where" }
+        kw-if { literal: "if" }
+        kw-else { literal: "else" }
+        kw-match { literal: "match" }
+        kw-for { literal: "for" }
+        kw-in { literal: "in" }
+        kw-while { literal: "while" }
+        kw-loop { literal: "loop" }
+        kw-return { literal: "return" }
+        kw-self { literal: "self" }
+        kw-Self { literal: "Self" }
+        kw-true { literal: "true" }
+        kw-false { literal: "false" }
+        kw-as { literal: "as" }
+        kw-ref { literal: "ref" }
+        kw-move { literal: "move" }
+        colon-colon { literal: "::" }
+        arrow { literal: "->" }
+        fat-arrow { literal: "=>" }
+        eq-eq { literal: "==" }
+        neq { literal: "!=" }
+        lte { literal: "<=" }
+        gte { literal: ">=" }
+        and-and { literal: "&&" }
+        or-or { literal: "||" }
+        plus-eq { literal: "+=" }
+        minus-eq { literal: "-=" }
+        dot-dot { literal: ".." }
+        eq { literal: "=" }
+        lt { literal: "<" }
+        gt { literal: ">" }
+        plus { literal: "+" }
+        minus { literal: "-" }
+        star { literal: "*" }
+        slash { literal: "/" }
+        percent { literal: "%" }
+        amp { literal: "&" }
+        pipe { literal: "|" }
+        bang { literal: "!" }
+        question { literal: "?" }
+        hash { literal: "#" }
+        colon { literal: ":" }
+        semi { literal: ";" }
+        comma { literal: "," }
+        dot { literal: "." }
+        lparen { literal: "(" }
+        rparen { literal: ")" }
+        lbrace { literal: "{" }
+        rbrace { literal: "}" }
+        lbracket { literal: "[" }
+        rbracket { literal: "]" }
+        lifetime { charset: "'", cont: "a-zA-Z0-9_" }
+        string { quote: "\"", escape: true }
+        number { charset: "0-9", cont: "0-9._xXa-fA-FuUiI" }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_" }
+    }
+
+    rules {
+        program { many { ref(of: "item") } }
+        item(recover: true) {
+            alt { ref(of: "attr-item") }
+            alt { ref(of: "pub-item") }
+            alt { ref(of: "use-stmt") }
+            alt { ref(of: "mod-decl") }
+            alt { ref(of: "struct-decl") }
+            alt { ref(of: "enum-decl") }
+            alt { ref(of: "trait-decl") }
+            alt { ref(of: "impl-block") }
+            alt { ref(of: "async-fn-decl") }
+            alt { ref(of: "fn-decl") }
+            alt { ref(of: "const-decl") }
+            alt { ref(of: "type-alias-decl") }
+            alt { ref(of: "stmt") }
+        }
+        attr-item {
+            tok(of: "hash")
+            opt { tok(of: "bang") }
+            tok(of: "lbracket")
+            many { ref(of: "attr-tok") }
+            tok(of: "rbracket")
+        }
+        attr-tok {
+            alt { tok(of: "ident") }
+            alt { tok(of: "string") }
+            alt { tok(of: "number") }
+            alt { tok(of: "colon-colon") }
+            alt { tok(of: "eq") }
+            alt { tok(of: "comma") }
+            alt { tok(of: "lparen") }
+            alt { tok(of: "rparen") }
+        }
+        vis-scope {
+            tok(of: "lparen")
+            many { ref(of: "vis-tok") }
+            tok(of: "rparen")
+        }
+        vis-tok {
+            alt { tok(of: "ident") }
+            alt { tok(of: "kw-self") }
+            alt { tok(of: "kw-in") }
+            alt { tok(of: "colon-colon") }
+        }
+        pub-item {
+            tok(of: "kw-pub")
+            opt { ref(of: "vis-scope") }
+            ref(of: "pub-target")
+        }
+        pub-target {
+            alt { ref(of: "use-stmt") }
+            alt { ref(of: "mod-decl") }
+            alt { ref(of: "struct-decl") }
+            alt { ref(of: "enum-decl") }
+            alt { ref(of: "trait-decl") }
+            alt { ref(of: "async-fn-decl") }
+            alt { ref(of: "fn-decl") }
+            alt { ref(of: "const-decl") }
+            alt { ref(of: "type-alias-decl") }
+        }
+        async-fn-decl {
+            tok(of: "kw-async")
+            ref(of: "fn-decl")
+        }
+        use-stmt {
+            tok(of: "kw-use")
+            ref(of: "use-path", field: "path")
+            tok(of: "semi")
+        }
+        use-path {
+            ref(of: "use-tok")
+            many { ref(of: "use-tok") }
+        }
+        use-tok {
+            alt { tok(of: "ident") }
+            alt { tok(of: "kw-self") }
+            alt { tok(of: "kw-as") }
+            alt { tok(of: "colon-colon") }
+            alt { tok(of: "lbrace") }
+            alt { tok(of: "rbrace") }
+            alt { tok(of: "comma") }
+            alt { tok(of: "star") }
+        }
+        mod-decl {
+            tok(of: "kw-mod")
+            tok(of: "ident", field: "name")
+            ref(of: "mod-tail")
+        }
+        mod-tail {
+            alt { ref(of: "item-block", field: "body") }
+            alt { tok(of: "semi") }
+        }
+        struct-decl {
+            tok(of: "kw-struct")
+            tok(of: "ident", field: "name")
+            opt { ref(of: "generics") }
+            ref(of: "struct-tail")
+        }
+        struct-tail {
+            alt { ref(of: "block", field: "body") }
+            alt { tok(of: "semi") }
+        }
+        enum-decl {
+            tok(of: "kw-enum")
+            tok(of: "ident", field: "name")
+            opt { ref(of: "generics") }
+            ref(of: "block", field: "body")
+        }
+        trait-decl {
+            tok(of: "kw-trait")
+            tok(of: "ident", field: "name")
+            opt { ref(of: "generics") }
+            opt { ref(of: "trait-bounds") }
+            ref(of: "item-block", field: "body")
+        }
+        trait-bounds {
+            tok(of: "colon")
+            many { ref(of: "type-tok") }
+        }
+        impl-type-tok {
+            alt { ref(of: "type-tok") }
+            alt { tok(of: "lt") }
+            alt { tok(of: "gt") }
+        }
+        impl-block {
+            tok(of: "kw-impl")
+            opt { ref(of: "generics") }
+            many { ref(of: "impl-type-tok") }
+            ref(of: "item-block", field: "body")
+        }
+        item-block {
+            tok(of: "lbrace")
+            many { ref(of: "item") }
+            tok(of: "rbrace")
+        }
+        fn-decl {
+            tok(of: "kw-fn")
+            tok(of: "ident", field: "name")
+            opt { ref(of: "generics") }
+            tok(of: "lparen")
+            opt { ref(of: "param-list", field: "params") }
+            tok(of: "rparen")
+            opt { ref(of: "ret-ann") }
+            ref(of: "fn-tail")
+        }
+        fn-tail {
+            alt { ref(of: "block", field: "body") }
+            alt { tok(of: "semi") }
+        }
+        const-decl {
+            ref(of: "const-kw")
+            tok(of: "ident", field: "name")
+            tok(of: "colon")
+            many { ref(of: "type-tok") }
+            tok(of: "eq")
+            many { ref(of: "expr-tok") }
+            tok(of: "semi")
+        }
+        const-kw {
+            alt { tok(of: "kw-const") }
+            alt { tok(of: "kw-static") }
+        }
+        type-alias-decl {
+            tok(of: "kw-type")
+            tok(of: "ident", field: "name")
+            opt { ref(of: "generics") }
+            tok(of: "eq")
+            many { ref(of: "type-tok") }
+            tok(of: "semi")
+        }
+        generics {
+            tok(of: "lt")
+            many { ref(of: "type-tok") }
+            tok(of: "gt")
+        }
+        param-list {
+            ref(of: "param-tok")
+            many { ref(of: "param-tok") }
+        }
+        param-paren {
+            tok(of: "lparen")
+            opt { ref(of: "param-list") }
+            tok(of: "rparen")
+        }
+        param-tok {
+            alt { tok(of: "ident") }
+            alt { tok(of: "lifetime") }
+            alt { tok(of: "kw-self") }
+            alt { tok(of: "kw-Self") }
+            alt { tok(of: "kw-pub") }
+            alt { tok(of: "kw-mut") }
+            alt { tok(of: "kw-ref") }
+            alt { tok(of: "amp") }
+            alt { tok(of: "colon") }
+            alt { tok(of: "colon-colon") }
+            alt { tok(of: "comma") }
+            alt { tok(of: "lt") }
+            alt { tok(of: "gt") }
+            alt { tok(of: "lbracket") }
+            alt { tok(of: "rbracket") }
+            alt { ref(of: "param-paren") }
+        }
+        ret-ann {
+            tok(of: "arrow")
+            ref(of: "type-expr", field: "ret")
+        }
+        type-expr {
+            ref(of: "type-tok")
+            many { ref(of: "type-tok") }
+        }
+        type-tok {
+            alt { tok(of: "ident") }
+            alt { tok(of: "lifetime") }
+            alt { tok(of: "kw-Self") }
+            alt { tok(of: "kw-self") }
+            alt { tok(of: "kw-mut") }
+            alt { tok(of: "kw-for") }
+            alt { tok(of: "amp") }
+            alt { tok(of: "colon-colon") }
+            alt { tok(of: "comma") }
+            alt { tok(of: "plus") }
+            alt { tok(of: "lbracket") }
+            alt { tok(of: "rbracket") }
+            alt { tok(of: "lparen") }
+            alt { tok(of: "rparen") }
+            alt { tok(of: "number") }
+        }
+        block {
+            tok(of: "lbrace")
+            many { ref(of: "stmt") }
+            tok(of: "rbrace")
+        }
+        stmt(recover: true) {
+            alt { ref(of: "let-stmt") }
+            alt { ref(of: "if-stmt") }
+            alt { ref(of: "match-stmt") }
+            alt { ref(of: "for-stmt") }
+            alt { ref(of: "while-stmt") }
+            alt { ref(of: "loop-stmt") }
+            alt { ref(of: "return-stmt") }
+            alt { ref(of: "block") }
+            alt { ref(of: "simple-stmt") }
+            alt { tok(of: "semi") }
+        }
+        let-tail {
+            alt { ref(of: "if-stmt") }
+            alt { ref(of: "match-stmt") }
+        }
+        let-stmt {
+            tok(of: "kw-let")
+            opt { tok(of: "kw-mut") }
+            tok(of: "ident", field: "name")
+            many { ref(of: "expr-tok") }
+            opt { ref(of: "let-tail") }
+            opt { tok(of: "semi") }
+        }
+        if-stmt {
+            tok(of: "kw-if")
+            many { ref(of: "expr-tok") }
+            ref(of: "block")
+            opt { ref(of: "else-clause") }
+        }
+        else-clause {
+            tok(of: "kw-else")
+            ref(of: "else-body")
+        }
+        else-body {
+            alt { ref(of: "if-stmt") }
+            alt { ref(of: "block") }
+        }
+        match-stmt {
+            tok(of: "kw-match")
+            many { ref(of: "expr-tok") }
+            ref(of: "block")
+        }
+        for-stmt {
+            tok(of: "kw-for")
+            many { ref(of: "expr-tok") }
+            ref(of: "block")
+        }
+        while-stmt {
+            tok(of: "kw-while")
+            many { ref(of: "expr-tok") }
+            ref(of: "block")
+        }
+        loop-stmt {
+            tok(of: "kw-loop")
+            ref(of: "block")
+        }
+        return-stmt {
+            tok(of: "kw-return")
+            many { ref(of: "expr-tok") }
+            opt { tok(of: "semi") }
+        }
+        simple-stmt {
+            ref(of: "expr-tok")
+            many { ref(of: "expr-tok") }
+            opt { tok(of: "semi") }
+        }
+        expr-tok {
+            alt { tok(of: "ident") }
+            alt { tok(of: "lifetime") }
+            alt { tok(of: "number") }
+            alt { tok(of: "string") }
+            alt { tok(of: "kw-self") }
+            alt { tok(of: "kw-Self") }
+            alt { tok(of: "kw-pub") }
+            alt { tok(of: "kw-true") }
+            alt { tok(of: "kw-false") }
+            alt { tok(of: "kw-mut") }
+            alt { tok(of: "kw-ref") }
+            alt { tok(of: "kw-move") }
+            alt { tok(of: "kw-as") }
+            alt { tok(of: "kw-in") }
+            alt { tok(of: "colon-colon") }
+            alt { tok(of: "arrow") }
+            alt { tok(of: "fat-arrow") }
+            alt { tok(of: "eq-eq") }
+            alt { tok(of: "neq") }
+            alt { tok(of: "lte") }
+            alt { tok(of: "gte") }
+            alt { tok(of: "and-and") }
+            alt { tok(of: "or-or") }
+            alt { tok(of: "plus-eq") }
+            alt { tok(of: "minus-eq") }
+            alt { tok(of: "dot-dot") }
+            alt { tok(of: "eq") }
+            alt { tok(of: "lt") }
+            alt { tok(of: "gt") }
+            alt { tok(of: "plus") }
+            alt { tok(of: "minus") }
+            alt { tok(of: "star") }
+            alt { tok(of: "slash") }
+            alt { tok(of: "percent") }
+            alt { tok(of: "amp") }
+            alt { tok(of: "pipe") }
+            alt { tok(of: "bang") }
+            alt { tok(of: "question") }
+            alt { tok(of: "colon") }
+            alt { tok(of: "comma") }
+            alt { tok(of: "dot") }
+            alt { tok(of: "lparen") }
+            alt { tok(of: "rparen") }
+            alt { tok(of: "lbracket") }
+            alt { tok(of: "rbracket") }
+        }
+    }
+}

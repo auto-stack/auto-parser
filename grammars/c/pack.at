@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.c",
+    version: "0.1.0",
+    language: "c",
+    suffixes: [".c", ".h"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

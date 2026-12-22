@@ -192,7 +192,7 @@ fn p024_v04_pack_symbols_tamper_budget_cancel_and_layer_a_purity() {
     // Valid pack loads symbols bytes through PackageStore.
     let ok_store = PackageStore::for_host(tmp.path().join("store-ok"), "autoedit").unwrap();
     let cat = ok_store.apply(0, auto_ape::Command::Install(&ts_pkg)).unwrap();
-    let (pkg, contrib, _) = cat.select_contribution(EDITOR_PARSER_POINT, ".ts").unwrap().unwrap();
+    let (pkg, contrib, _) = cat.select_contribution(EDITOR_PARSER_POINT, ".tsm").unwrap().unwrap();
     let bundle = ok_store.read_editor_parser_bundle(&pkg, &contrib).unwrap();
     assert!(bundle.symbols.is_some());
 

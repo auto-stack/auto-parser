@@ -1,0 +1,5 @@
+outline(version: 1) {
+    symbol(rule: "fn-decl", kind: "function", name: "@name")
+    symbol(rule: "export-stmt", kind: "variable", name: "@name")
+    symbol(rule: "assign-stmt", kind: "variable", name: "@name")
+}

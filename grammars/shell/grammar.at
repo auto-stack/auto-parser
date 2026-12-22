@@ -1,0 +1,243 @@
+grammar(name: "shell", revision: 1, newline: false, sync: ["nl", "rbrace"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r" }
+        comment(trivia: true) { line-comment: "#" }
+        heredoc-sq { delim: "<<'EOF'", close: "EOF", escape: false }
+        heredoc-eof { delim: "<<EOF", close: "EOF", escape: false }
+        nl { literal: "\n" }
+        kw-function { literal: "function" }
+        kw-source { literal: "source" }
+        kw-export { literal: "export" }
+        kw-local { literal: "local" }
+        kw-readonly { literal: "readonly" }
+        kw-if { literal: "if" }
+        kw-then { literal: "then" }
+        kw-elif { literal: "elif" }
+        kw-else { literal: "else" }
+        kw-fi { literal: "fi" }
+        kw-for { literal: "for" }
+        kw-in { literal: "in" }
+        kw-while { literal: "while" }
+        kw-do { literal: "do" }
+        kw-done { literal: "done" }
+        kw-case { literal: "case" }
+        kw-esac { literal: "esac" }
+        kw-return { literal: "return" }
+        kw-exit { literal: "exit" }
+        kw-echo { literal: "echo" }
+        kw-true { literal: "true" }
+        kw-false { literal: "false" }
+        and-and { literal: "&&" }
+        or-or { literal: "||" }
+        append { literal: ">>" }
+        pipe { literal: "|" }
+        gt { literal: ">" }
+        lt { literal: "<" }
+        eq-eq { literal: "==" }
+        neq { literal: "!=" }
+        eq { literal: "=" }
+        semi { literal: ";" }
+        lparen { literal: "(" }
+        rparen { literal: ")" }
+        lbrace { literal: "{" }
+        rbrace { literal: "}" }
+        lbracket { literal: "[" }
+        rbracket { literal: "]" }
+        dollar-brace { delim: "${", close: "}", escape: false }
+        var-ref { charset: "$", cont: "a-zA-Z0-9_?!#@" }
+        d-string { quote: "\"", escape: true }
+        s-string { quote: "'", escape: false }
+        flag { charset: "-", cont: "a-zA-Z0-9_-" }
+        number { charset: "0-9", cont: "0-9." }
+        ident { charset: "a-zA-Z_/", cont: "a-zA-Z0-9_./-" }
+    }
+
+    rules {
+        program { many { ref(of: "item") } }
+        item(recover: true) {
+            alt { ref(of: "fn-decl") }
+            alt { ref(of: "source-stmt") }
+            alt { ref(of: "export-stmt") }
+            alt { ref(of: "if-stmt") }
+            alt { ref(of: "for-stmt") }
+            alt { ref(of: "while-stmt") }
+            alt { ref(of: "assign-stmt") }
+            alt { ref(of: "return-stmt") }
+            alt { ref(of: "cmd-stmt") }
+            alt { tok(of: "nl") }
+        }
+        empty-parens {
+            tok(of: "lparen")
+            tok(of: "rparen")
+        }
+        fn-decl {
+            alt {
+                tok(of: "kw-function")
+                tok(of: "ident", field: "name")
+                opt { ref(of: "empty-parens") }
+                many { tok(of: "nl") }
+                ref(of: "block", field: "body")
+            }
+            alt {
+                tok(of: "ident", field: "name")
+                tok(of: "lparen")
+                tok(of: "rparen")
+                many { tok(of: "nl") }
+                ref(of: "block", field: "body")
+            }
+        }
+        block {
+            tok(of: "lbrace")
+            many { ref(of: "item") }
+            tok(of: "rbrace")
+        }
+        source-stmt {
+            tok(of: "kw-source")
+            ref(of: "word", field: "path")
+            opt { tok(of: "nl") }
+        }
+        export-stmt {
+            tok(of: "kw-export")
+            tok(of: "ident", field: "name")
+            opt { ref(of: "eq-rhs") }
+            opt { tok(of: "nl") }
+        }
+        eq-rhs {
+            tok(of: "eq")
+            many { ref(of: "cmd-tok") }
+        }
+        assign-stmt {
+            alt {
+                ref(of: "assign-kw")
+                tok(of: "ident", field: "name")
+                tok(of: "eq")
+                many { ref(of: "cmd-tok") }
+                opt { tok(of: "nl") }
+            }
+            alt {
+                tok(of: "ident", field: "name")
+                tok(of: "eq")
+                many { ref(of: "cmd-tok") }
+                opt { tok(of: "nl") }
+            }
+        }
+        assign-kw {
+            alt { tok(of: "kw-local") }
+            alt { tok(of: "kw-readonly") }
+        }
+        if-stmt {
+            tok(of: "kw-if")
+            many { ref(of: "cond-tok") }
+            opt { tok(of: "semi") }
+            many { tok(of: "nl") }
+            tok(of: "kw-then")
+            many { ref(of: "item") }
+            many { ref(of: "elif-clause") }
+            opt { ref(of: "else-clause") }
+            tok(of: "kw-fi")
+            opt { tok(of: "nl") }
+        }
+        elif-clause {
+            tok(of: "kw-elif")
+            many { ref(of: "cond-tok") }
+            opt { tok(of: "semi") }
+            many { tok(of: "nl") }
+            tok(of: "kw-then")
+            many { ref(of: "item") }
+        }
+        else-clause {
+            tok(of: "kw-else")
+            many { ref(of: "item") }
+        }
+        for-stmt {
+            tok(of: "kw-for")
+            tok(of: "ident")
+            tok(of: "kw-in")
+            many { ref(of: "cond-tok") }
+            opt { tok(of: "semi") }
+            many { tok(of: "nl") }
+            tok(of: "kw-do")
+            many { ref(of: "item") }
+            tok(of: "kw-done")
+            opt { tok(of: "nl") }
+        }
+        while-stmt {
+            tok(of: "kw-while")
+            many { ref(of: "cond-tok") }
+            opt { tok(of: "semi") }
+            many { tok(of: "nl") }
+            tok(of: "kw-do")
+            many { ref(of: "item") }
+            tok(of: "kw-done")
+            opt { tok(of: "nl") }
+        }
+        return-stmt {
+            ref(of: "return-kw")
+            many { ref(of: "cmd-tok") }
+            opt { tok(of: "nl") }
+        }
+        return-kw {
+            alt { tok(of: "kw-return") }
+            alt { tok(of: "kw-exit") }
+        }
+        cmd-stmt {
+            ref(of: "cmd-tok")
+            many { ref(of: "cmd-tok") }
+            ref(of: "cmd-end")
+        }
+        cmd-end {
+            alt { tok(of: "nl") }
+            alt { tok(of: "semi") }
+        }
+        word {
+            alt { tok(of: "d-string") }
+            alt { tok(of: "s-string") }
+            alt { tok(of: "ident") }
+            alt { tok(of: "dollar-brace") }
+            alt { tok(of: "var-ref") }
+        }
+        cond-tok {
+            alt { tok(of: "lbracket") }
+            alt { tok(of: "rbracket") }
+            alt { tok(of: "eq-eq") }
+            alt { tok(of: "neq") }
+            alt { tok(of: "eq") }
+            alt { tok(of: "flag") }
+            alt { tok(of: "d-string") }
+            alt { tok(of: "s-string") }
+            alt { tok(of: "dollar-brace") }
+            alt { tok(of: "var-ref") }
+            alt { tok(of: "number") }
+            alt { tok(of: "ident") }
+            alt { tok(of: "kw-true") }
+            alt { tok(of: "kw-false") }
+        }
+        cmd-tok {
+            alt { tok(of: "heredoc-sq") }
+            alt { tok(of: "heredoc-eof") }
+            alt { tok(of: "kw-echo") }
+            alt { tok(of: "kw-local") }
+            alt { tok(of: "kw-readonly") }
+            alt { tok(of: "kw-true") }
+            alt { tok(of: "kw-false") }
+            alt { tok(of: "and-and") }
+            alt { tok(of: "or-or") }
+            alt { tok(of: "append") }
+            alt { tok(of: "pipe") }
+            alt { tok(of: "gt") }
+            alt { tok(of: "lt") }
+            alt { tok(of: "eq-eq") }
+            alt { tok(of: "neq") }
+            alt { tok(of: "eq") }
+            alt { tok(of: "flag") }
+            alt { tok(of: "d-string") }
+            alt { tok(of: "s-string") }
+            alt { tok(of: "dollar-brace") }
+            alt { tok(of: "var-ref") }
+            alt { tok(of: "number") }
+            alt { tok(of: "ident") }
+            alt { tok(of: "lbracket") }
+            alt { tok(of: "rbracket") }
+        }
+    }
+}
