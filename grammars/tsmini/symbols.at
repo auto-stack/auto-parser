@@ -1,0 +1,8 @@
+symbols(version: 1) {
+    decl(rule: "interface-decl", kind: "interface", name: "@name")
+    decl(rule: "class-decl", kind: "class", name: "@name")
+    decl(rule: "method-decl", kind: "method", name: "@name", params: "@params", body: "@body")
+    decl(rule: "fn-decl", kind: "function", name: "@name", params: "@params", body: "@body")
+    decl(rule: "var-decl", kind: "variable", name: "@name")
+    ref-token(token: "ident")
+}

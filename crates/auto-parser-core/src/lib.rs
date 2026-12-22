@@ -11,6 +11,8 @@ pub mod outline;
 pub mod pack;
 pub mod scaffold;
 pub mod session;
+pub mod symbols;
+pub mod workspace_index;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -63,10 +65,21 @@ pub use crate::pack::{
     ApgEmbeddedInfo, DialectEmbeddedInfo, DialectPackInput, DistVerifyEntry, DistVerifyReport,
     EditorParserEmbeddedInfo, PackAllOptions, PackAllReport, PackContributionSummary,
     PackDistEntry, PackMetadata, PackOptions, PackSummary, PkgInspectReport,
+    EMBEDDED_SYMBOLS_ENTRY,
 };
 pub use crate::scaffold::{init_project, starter_grammar_source, starter_sample_source, InitReport};
 pub use crate::session::{
     AppliedEdit, IncrementalStats, OutlineEntry, ParserSession, TextEditSpec,
+};
+pub use crate::symbols::{
+    compile_symbols, extract_file_symbols, extract_file_symbols_from_cst,
+    extract_file_symbols_from_text, FileSymbolTable, ImportEntry, SymbolDeclRule, SymbolEntry,
+    SymbolFieldSelector, SymbolImportRule, SymbolKind, SymbolOccurrence, SymbolProgram,
+    MAX_FILE_REFERENCES, SYM_MAGIC, SYM_VERSION,
+};
+pub use crate::workspace_index::{
+    HoverSummary, NavLocation, ScanReport, WorkspaceIndexBudget, WorkspaceIndexStats,
+    WorkspaceSymbolIndex, WorkspaceSymbolMatch, WorkspaceUpdateOutcome,
 };
 
 /// Summary returned after validating a `.at` grammar source (and optional queries).

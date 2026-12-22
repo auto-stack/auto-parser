@@ -14,6 +14,7 @@ use crate::fold::FoldProgram;
 use crate::highlight::HighlightProgram;
 use crate::injection::InjectionProgram;
 use crate::outline::OutlineProgram;
+use crate::symbols::SymbolProgram;
 
 /// Four-byte file magic identifying a `.apg` compiled grammar artifact.
 pub const APG_MAGIC: [u8; 4] = *b"APG1";
@@ -32,6 +33,7 @@ const FLAG_HAS_FOLD: u16 = 1 << 1;
 const FLAG_HAS_INJECTION: u16 = 1 << 2;
 const FLAG_HAS_OUTLINE: u16 = 1 << 3;
 const FLAG_HAS_OVERLAY: u16 = 1 << 4;
+const FLAG_HAS_SYMBOLS: u16 = 1 << 5;
 
 /// A single overlay source entry recorded inside an `APG2` `OverlayManifest`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,6 +276,7 @@ pub struct ApgArtifact {
     pub injection_payload: Option<Vec<u8>>,
     pub outline_payload: Option<Vec<u8>>,
     pub overlay_manifest: Option<OverlayManifest>,
+    pub symbols_payload: Option<Vec<u8>>,
 }
 
 impl ApgArtifact {
@@ -308,6 +311,7 @@ impl ApgArtifact {
             injection_payload: None,
             outline_payload: None,
             overlay_manifest: None,
+            symbols_payload: None,
         }
     }
 
@@ -346,6 +350,17 @@ impl ApgArtifact {
         self
     }
 
+    /// Attaches an optional compiled `SYM1` symbols payload and updates container flags.
+    pub fn with_symbols_payload(mut self, payload: Option<Vec<u8>>) -> Self {
+        if payload.is_some() {
+            self.header.flags |= FLAG_HAS_SYMBOLS;
+        } else {
+            self.header.flags &= !FLAG_HAS_SYMBOLS;
+        }
+        self.symbols_payload = payload;
+        self
+    }
+
     /// Encodes the container deterministically and appends a 32-byte BLAKE3 checksum.
     pub fn encode(&self) -> Result<Vec<u8>> {
         self.encode_with_abi(&self.header.abi)
@@ -365,6 +380,9 @@ impl ApgArtifact {
         }
         if self.outline_payload.is_some() {
             flags |= FLAG_HAS_OUTLINE;
+        }
+        if self.symbols_payload.is_some() {
+            flags |= FLAG_HAS_SYMBOLS;
         }
         let overlay_bytes = if let Some(manifest) = &self.overlay_manifest {
             flags |= FLAG_HAS_OVERLAY;
@@ -389,7 +407,8 @@ impl ApgArtifact {
                 + fold_bytes.len()
                 + self.injection_payload.as_ref().map_or(0, Vec::len)
                 + self.outline_payload.as_ref().map_or(0, Vec::len)
-                + overlay_bytes.as_ref().map_or(0, Vec::len),
+                + overlay_bytes.as_ref().map_or(0, Vec::len)
+                + self.symbols_payload.as_ref().map_or(0, Vec::len),
         );
         out.extend_from_slice(&APG_MAGIC);
         out.extend_from_slice(&container_version.to_le_bytes());
@@ -412,6 +431,9 @@ impl ApgArtifact {
         }
         if let Some(ov_bytes) = &overlay_bytes {
             write_bytes(&mut out, ov_bytes)?;
+        }
+        if let Some(sym_bytes) = &self.symbols_payload {
+            write_bytes(&mut out, sym_bytes)?;
         }
 
         let digest = blake3::hash(&out);
@@ -460,7 +482,11 @@ impl ApgArtifact {
         }
 
         let flags = u16::from_le_bytes([bytes[6], bytes[7]]);
-        let v1_flags = FLAG_HAS_HIGHLIGHT | FLAG_HAS_FOLD | FLAG_HAS_INJECTION | FLAG_HAS_OUTLINE;
+        let v1_flags = FLAG_HAS_HIGHLIGHT
+            | FLAG_HAS_FOLD
+            | FLAG_HAS_INJECTION
+            | FLAG_HAS_OUTLINE
+            | FLAG_HAS_SYMBOLS;
         let allowed_flags = if container_version == APG_CONTAINER_VERSION_V2 {
             v1_flags | FLAG_HAS_OVERLAY
         } else {
@@ -499,6 +525,11 @@ impl ApgArtifact {
             None
         };
         let overlay_bytes_opt = if flags & FLAG_HAS_OVERLAY != 0 {
+            Some(reader.read_bytes()?)
+        } else {
+            None
+        };
+        let sym_bytes_opt = if flags & FLAG_HAS_SYMBOLS != 0 {
             Some(reader.read_bytes()?)
         } else {
             None
@@ -576,6 +607,12 @@ impl ApgArtifact {
         } else {
             None
         };
+        let symbols_payload = if let Some(sym_bytes) = sym_bytes_opt {
+            let _ = SymbolProgram::decode_canonical(sym_bytes, &program)?;
+            Some(sym_bytes.to_vec())
+        } else {
+            None
+        };
 
         Ok(Self {
             header: ApgHeader {
@@ -592,6 +629,7 @@ impl ApgArtifact {
             injection_payload,
             outline_payload,
             overlay_manifest,
+            symbols_payload,
         })
     }
 
@@ -624,6 +662,14 @@ impl ApgArtifact {
         self.outline_payload
             .as_deref()
             .map(|bytes| OutlineProgram::decode_canonical(bytes, &self.program))
+            .transpose()
+    }
+
+    /// Decodes the embedded Layer A symbols program (`SYM1`) if present.
+    pub fn decode_symbols(&self) -> Result<Option<SymbolProgram>> {
+        self.symbols_payload
+            .as_deref()
+            .map(|bytes| SymbolProgram::decode_canonical(bytes, &self.program))
             .transpose()
     }
 

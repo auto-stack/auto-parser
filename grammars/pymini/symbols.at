@@ -1,0 +1,5 @@
+symbols(version: 1) {
+    decl(rule: "def-stmt", kind: "function", name: "@name", params: "@params", body: "@body")
+    decl(rule: "assign-stmt", kind: "variable", name: "@target")
+    ref-token(token: "ident")
+}

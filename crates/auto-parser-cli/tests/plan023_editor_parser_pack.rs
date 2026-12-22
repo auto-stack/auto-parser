@@ -129,7 +129,7 @@ fn p023_pack_emits_editor_parser_v1_and_legacy_json_projections() {
         .expect("editor.parser/v1 selectable by suffix");
     let bundle = store.read_editor_parser_bundle(&pkg, &contrib).unwrap();
     assert_eq!(bundle.manifest.grammar_entry, "grammar.apg");
-    assert!(bundle.symbols.is_none());
+    assert!(bundle.symbols.is_some());
 
     // Layer A purity check on auto-parser-core/Cargo.toml.
     let core_toml = fs::read_to_string(root.join("crates/auto-parser-core/Cargo.toml")).unwrap();

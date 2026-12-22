@@ -25,6 +25,7 @@ use crate::fold::{compile_folds, FoldKind, FoldMatcher, FoldProgram};
 use crate::highlight::{compile_highlights, HighlightKind, HighlightMatcher, HighlightProgram};
 use crate::injection::{compile_injections, InjectionProgram};
 use crate::outline::{compile_outline, LevelSpec, NameSelector, OutlineProgram};
+use crate::symbols::{compile_symbols, SymbolProgram};
 use crate::{compile_grammar, compile_grammar_with_overlays};
 
 const MAX_APE_SYNTAX_WORDS: usize = 64;
@@ -38,6 +39,7 @@ const EMBEDDED_LOWER_ABC_ENTRY: &str = "lower.abc";
 const EMBEDDED_DIALECT_MANIFEST_ENTRY: &str = "dialect_manifest.json";
 const EMBEDDED_PARSER_MANIFEST_ENTRY: &str = "parser_manifest.json";
 const EMBEDDED_INJECTIONS_ENTRY: &str = "injections.at";
+pub const EMBEDDED_SYMBOLS_ENTRY: &str = "symbols.sym1";
 
 fn parse_abi_num(raw: &str) -> u16 {
     raw.rsplit('/')
@@ -56,6 +58,8 @@ pub struct EditorParserEmbeddedInfo {
     pub grammar_sha256: String,
     pub grammar_blake3: String,
     pub grammar_binding_ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbols_binding_ok: Option<bool>,
 }
 
 /// Pure Layer-A payload input for embedding a `compiler.dialect/v1` contribution.
@@ -160,6 +164,7 @@ pub struct ApgEmbeddedInfo {
     pub has_folds: bool,
     pub has_injections: bool,
     pub has_outline: bool,
+    pub has_symbols: bool,
     pub abi: AbiVersions,
 }
 
@@ -374,6 +379,15 @@ pub fn pack_grammar_dir_with_dialect(
         None
     };
 
+    let symbols_path = opts.grammar_dir.join("symbols.at");
+    let symbols_prog = if symbols_path.exists() {
+        let ssrc = fs::read_to_string(&symbols_path)
+            .map_err(|e| CoreError::io(symbols_path.display().to_string(), e))?;
+        Some(compile_symbols(&ssrc, &program)?)
+    } else {
+        None
+    };
+
     let pack_at_path = opts.grammar_dir.join("pack.at");
     let pack_override = if pack_at_path.exists() {
         let psrc = fs::read_to_string(&pack_at_path)
@@ -407,6 +421,10 @@ pub fn pack_grammar_dir_with_dialect(
         .as_ref()
         .map(|op| op.encode_canonical())
         .transpose()?;
+    let sym_payload = symbols_prog
+        .as_ref()
+        .map(|sp| sp.encode_canonical())
+        .transpose()?;
 
     let mut artifact = ApgArtifact::new(
         program.clone(),
@@ -415,7 +433,8 @@ pub fn pack_grammar_dir_with_dialect(
         fold_payload,
     )
     .with_injection_payload(inj_payload)
-    .with_outline_payload(out_payload);
+    .with_outline_payload(out_payload)
+    .with_symbols_payload(sym_payload.clone());
     if let Some(man) = overlay_manifest {
         artifact = artifact.with_overlay_manifest(Some(man));
     }
@@ -461,6 +480,17 @@ pub fn pack_grammar_dir_with_dialect(
     if opts.embed_apg {
         fs::write(payload_dir.join(EMBEDDED_APG_ENTRY), &encoded_apg)
             .map_err(|e| CoreError::io(Some(EMBEDDED_APG_ENTRY.into()), e))?;
+        let (symbols_entry, symbols_sha256, symbols_blake3) = if let Some(ref sym_bytes) = sym_payload {
+            fs::write(payload_dir.join(EMBEDDED_SYMBOLS_ENTRY), sym_bytes)
+                .map_err(|e| CoreError::io(Some(EMBEDDED_SYMBOLS_ENTRY.into()), e))?;
+            (
+                Some(EMBEDDED_SYMBOLS_ENTRY.to_string()),
+                Some(sha256_hex(sym_bytes)),
+                Some(blake3::hash(sym_bytes).to_hex().to_string()),
+            )
+        } else {
+            (None, None, None)
+        };
         let parser_manifest = EditorParserManifest {
             schema: EDITOR_PARSER_SCHEMA.to_string(),
             grammar_id: program.grammar_id().to_string(),
@@ -470,9 +500,9 @@ pub fn pack_grammar_dir_with_dialect(
             container_version: artifact.header.container_version,
             scanner_abi: parse_abi_num(&artifact.header.abi.scanner_abi_version),
             parser_abi: parse_abi_num(&artifact.header.abi.parser_abi_version),
-            symbols_entry: None,
-            symbols_sha256: None,
-            symbols_blake3: None,
+            symbols_entry,
+            symbols_sha256,
+            symbols_blake3,
         };
         let pm_bytes = serde_json::to_vec_pretty(&parser_manifest).map_err(|e| {
             CoreError::InvalidInput(format!("failed to encode editor parser manifest JSON: {e}"))
@@ -636,6 +666,7 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
             has_folds: artifact.fold_payload.is_some(),
             has_injections: artifact.injection_payload.is_some(),
             has_outline: artifact.outline_payload.is_some(),
+            has_symbols: artifact.symbols_payload.is_some(),
             abi: artifact.header.abi,
         })
     } else {
@@ -749,6 +780,29 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
                 manifest.grammar_entry
             )));
         }
+        let symbols_binding_ok = match (
+            &manifest.symbols_entry,
+            &manifest.symbols_sha256,
+            &manifest.symbols_blake3,
+        ) {
+            (Some(sym_entry), Some(sym_sha), Some(sym_b3)) => {
+                let s_bytes = entries.get(sym_entry).ok_or_else(|| {
+                    CoreError::InvalidContainer(format!(
+                        "apepkg missing symbols entry `{sym_entry}`"
+                    ))
+                })?;
+                if sha256_hex(s_bytes) != *sym_sha
+                    || blake3::hash(s_bytes).to_hex().to_string() != *sym_b3
+                {
+                    return Err(CoreError::InvalidContainer(
+                        "editor parser manifest symbols digest mismatch".into(),
+                    ));
+                }
+                let _ = SymbolProgram::decode_canonical(s_bytes, &g_art.program)?;
+                Some(true)
+            }
+            _ => None,
+        };
         Some(EditorParserEmbeddedInfo {
             grammar_id: manifest.grammar_id,
             container_version: manifest.container_version,
@@ -757,6 +811,7 @@ pub fn inspect_apepkg_file(path: &Path) -> Result<PkgInspectReport> {
             grammar_sha256: g_sha,
             grammar_blake3: g_b3,
             grammar_binding_ok: true,
+            symbols_binding_ok,
         })
     } else {
         None
