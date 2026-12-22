@@ -455,7 +455,7 @@ pub struct AaceAvVerifyStats {
 
 /// Generator revision folded into `source_hash` so behavior-affecting emission
 /// changes produce a distinct bundle identity while keeping the frozen v2 API.
-pub const AACE_GENERATOR_REVISION: &str = "v2-fstr-capture";
+pub const AACE_GENERATOR_REVISION: &str = "v2-fstr-capture-t04b";
 
 /// Derive the format-string dialect mode from the compiled grammar's profile
 /// (`{base}/{profile}[+{overlay}...]`), mirroring
@@ -690,8 +690,7 @@ pub fn generate_aace_frontend_from_files_with_domain(
                     e,
                 )
             })?;
-            let actual_lf = normalize_lf(&actual);
-            if actual_lf != *expected {
+            if actual != *expected {
                 return Err(DialectError::Hir(vec![DialectDiagnostic::unspanned(
                     "aace.codegen.drift",
                     "codegen",
@@ -700,8 +699,8 @@ pub fn generate_aace_frontend_from_files_with_domain(
                         path.display(),
                         expected.len(),
                         sha256_hex(expected.as_bytes()),
-                        actual_lf.len(),
-                        sha256_hex(actual_lf.as_bytes()),
+                        actual.len(),
+                        sha256_hex(actual.as_bytes()),
                     ),
                 )]));
             }
@@ -939,6 +938,134 @@ pub fn compile_package_modules_on_av(
             reachable_blocks: stats_raw.reachable_blocks,
         },
     ))
+}
+
+/// Emit the flattened generated AACE frontend plus a native caller (zero-argument
+/// `Str`-returning entry) as an A2R language Rust file set into `out_dir`.
+///
+/// Native Rust verification lane for large inputs: the AV paged store charges
+/// a deep-size walk per `List<List<int>>` write, which is quadratic in page
+/// count, so a >64 KiB format-capture run belongs on the native lane. The
+/// caller compiles `main.rs` with `rustc` and runs the binary (the wrapper
+/// prints `value:<entry result>`).
+pub fn emit_aace_frontend_rust_fileset(
+    bundle: &AaceFrontendBundle,
+    caller_src: &str,
+    entry_name: &str,
+    out_dir: &Path,
+) -> Result<Vec<String>> {
+    use ace_a2x_core::SemanticView;
+    use ace_a2x_rust::{
+        assemble_language_file_set, canonical_execution_config, lower_language_program,
+    };
+
+    let mut auto_src = assemble_aace_frontend_av_bundle(bundle);
+    for line in caller_src.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("use app.aace_") {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("pub fn ") {
+            auto_src.push_str("fn ");
+            auto_src.push_str(rest);
+            auto_src.push('\n');
+        } else {
+            auto_src.push_str(line);
+            auto_src.push('\n');
+        }
+    }
+    let auto_src = normalize_lf(&auto_src);
+    fs::create_dir_all(out_dir)
+        .map_err(|e| DialectError::io(out_dir.display().to_string(), e))?;
+    let prog = parse_program_with(&auto_src, SourceProfile::Auto).map_err(|d| {
+        DialectError::Hir(vec![DialectDiagnostic::from_source_span(
+            "aace.codegen.native-parse",
+            "codegen",
+            d.message,
+            &auto_src,
+            d.span.start as u64,
+            d.span.end as u64,
+        )])
+    })?;
+    let caps = vec![
+        PACKAGES_CAPABILITY.to_string(),
+        RUNTIME_TEXT_CAPABILITY.to_string(),
+    ];
+    let parts = compile_program_parts(&prog, &auto_src, "aace_native", &caps, SourceProfile::Auto)
+        .map_err(|ds| {
+            DialectError::Hir(
+                ds.into_iter()
+                    .map(|d| {
+                        DialectDiagnostic::from_source_span(
+                            "aace.codegen.native-compile",
+                            "codegen",
+                            d.message,
+                            &auto_src,
+                            d.span.start as u64,
+                            d.span.end as u64,
+                        )
+                    })
+                    .collect(),
+            )
+        })?;
+    let mut checked = verify_auto_language(parts.bundle).map_err(|ds| {
+        DialectError::Hir(
+            ds.into_iter()
+                .map(|d| {
+                    DialectDiagnostic::from_source_span(
+                        "aace.codegen.native-verify",
+                        "codegen",
+                        d.message,
+                        &auto_src,
+                        d.span.start as u64,
+                        d.span.end as u64,
+                    )
+                })
+                .collect(),
+        )
+    })?;
+    checked.require_capability(TEXT_STR_ENTRY_CAPABILITY);
+    let view = SemanticView::from_checked(&checked).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "aace.codegen.native-view",
+            "codegen",
+            format!("SemanticView::from_checked failed: {e}"),
+        )])
+    })?;
+    let rust_prog = lower_language_program(&view, entry_name).map_err(|e| {
+        DialectError::Hir(vec![DialectDiagnostic::unspanned(
+            "aace.codegen.native-lower",
+            "codegen",
+            format!("lower_language_program failed for `{entry_name}`: {e}"),
+        )])
+    })?;
+    let src_sha = sha256_hex(auto_src.as_bytes());
+    let exec_cfg = canonical_execution_config("debug", 16_777_216, None, false, false);
+    let fileset = assemble_language_file_set(
+        &view,
+        &rust_prog,
+        &parts.input_hash,
+        &src_sha,
+        &exec_cfg,
+        entry_name,
+    );
+    let mut names = Vec::with_capacity(fileset.files.len());
+    for (name, body) in &fileset.files {
+        // The language wrapper (`main.rs`) imports `A2xResult` only; when the
+        // entry returns an owned `Str`, the wrapper names `A2xStr` too.
+        let body = if name == "main.rs" && !body.contains("A2xStr;") {
+            body.replace(
+                "use a2x_runtime::A2xResult;",
+                "use a2x_runtime::{A2xResult, A2xStr};",
+            )
+        } else {
+            body.clone()
+        };
+        fs::write(out_dir.join(name), body.as_bytes())
+            .map_err(|e| DialectError::io(out_dir.join(name).display().to_string(), e))?;
+        names.push(name.clone());
+    }
+    Ok(names)
 }
 
 /// Flatten the 5 generated modules into one self-contained `SourceProfile::Auto` source unit
@@ -1718,7 +1845,7 @@ pub fn rt_int_to_str(v int) Str {
 }
 
 pub fn rt_parse_int(s str) int {
-    let n = s.len_bytes()
+    let n = s.len()
     if (n == 0) { return -1 }
     var i = 0
     var neg = 0
@@ -1747,7 +1874,7 @@ pub fn rt_hex_val(c int) int {
 
 pub fn rt_hex_to_bytes(s str) List<int> {
     var out = List<int>.new()
-    let n = s.len_bytes()
+    let n = s.len()
     if (n % 2 != 0) { return out }
     var i = 0
     for (i < n) {
@@ -1770,7 +1897,7 @@ pub fn join_rows(rows List<Str>, count int) Str {
 }
 
 pub fn identifier(name str) bool {
-    let n = name.len_bytes()
+    let n = name.len()
     if (n == 0) { return false }
     var i = 0
     for (i < n) {
@@ -1821,7 +1948,15 @@ pub fn paged_get_with(p List<List<int>>, page int, i int) int {
 }
 
 pub fn paged_push_with(p List<List<int>>, page int, v int) int {
+    if (page <= 0 || page > 65536) { return -1 }
     let pages = p.len()
+    var chk = 0
+    for (chk < pages) {
+        let clen = p.get(chk).len()
+        if (clen > page) { return -1 }
+        if (chk + 1 < pages && clen != page) { return -1 }
+        chk = chk + 1
+    }
     if (pages == 0) {
         var first = List<int>.new()
         first.push(v)
@@ -2293,7 +2428,37 @@ fn rt_fstr_map_range(map List<List<int>>, vlo int, vhi int, rlo int, rhi int) in
 }
 
 fn rt_fstr_format_room(out List<List<int>>, map List<List<int>>, slots int, bytes int, entries int) bool {
-    return bytes + entries <= slots - paged_len(out) - paged_len(map) && bytes <= 65536 - paged_len(out) && entries <= 65536 - paged_len(map)
+    if (slots <= 0 || bytes < 0 || entries < 0) { return false }
+    return bytes + entries <= slots - paged_len(out) - paged_len(map)
+}
+
+// Append bytes `src[lo..hi]` to paged `out` in whole 256-element chunk batches.
+// Per-byte `paged_push` on a nested `List<List<int>>` charges the AV container
+// cycle/size walk for every byte (quadratic on >64 KiB inputs); batching keeps
+// one outer push per chunk so the 512 KiB budget is reachable on AV.
+fn rt_paged_append_slice(out List<List<int>>, src List<List<int>>, lo int, hi int) int {
+    var at = lo
+    if (paged_len(out) % 256 != 0) {
+        var tail = out.remove(out.len() - 1)
+        for (at < hi && tail.len() < 256) {
+            tail.push(paged_get(src, at))
+            at = at + 1
+        }
+        out.push(tail.move)
+    }
+    for (at < hi) {
+        var page = List<int>.new()
+        var take = hi - at
+        if (take > 256) { take = 256 }
+        var k = 0
+        for (k < take) {
+            page.push(paged_get(src, at + k))
+            k = k + 1
+        }
+        out.push(page.move)
+        at = at + take
+    }
+    return 0
 }
 
 fn rt_fstr_copy_bytes(src List<List<int>>, lo int, hi int, out List<List<int>>, map List<List<int>>, slots int) bool {
@@ -2311,12 +2476,10 @@ fn rt_fstr_copy_bytes(src List<List<int>>, lo int, hi int, out List<List<int>>, 
     if (start != vlo || lo != rlo) {
         rt_fstr_map_range(map, vlo, start, rlo, lo)
     }
-    var at = lo
-    for (at < hi) {
-        paged_push(out, paged_get(src, at))
-        at = at + 1
+    if (hi > lo) {
+        rt_paged_append_slice(out, src, lo, hi)
     }
-    if (at > lo) {
+    if (hi > lo) {
         rt_fstr_map_range(map, start, paged_len(out), lo, hi)
     }
     return true
@@ -2475,7 +2638,7 @@ fn rt_fstr_normalize_window(src List<List<int>>, limit int, mode int, work int, 
         let c = paged_get(src, at)
         if (c == 102 && at + 1 < limit && paged_get(src, at + 1) == 34 && (at == 0 || !rt_fstr_ident_continue(paged_get(src, at - 1)))) {
             let slots = work / 4 - paged_len(marks) - 4
-            if (paged_len(marks) > 65532 || !rt_fstr_copy_bytes(src, copy_from, at, out, map, slots - paged_len(fragments))) { return rt_fstr_format_resource() }
+            if (slots <= 0 || !rt_fstr_copy_bytes(src, copy_from, at, out, map, slots - paged_len(fragments))) { return rt_fstr_format_resource() }
             let virtual_start = paged_len(out)
             let end = rt_fstr_emit_format(src, at, limit, mode, out, map, slots, fragments, capture)
             if (end < 0) { return end }
@@ -6320,6 +6483,7 @@ pub fn ast_canonical(ast List<List<int>>) Str {
 // semantic_tree.at facade parity: exact 3-arg `project_format_text` matching `aac/syntax/syntax_fstr.at`.
 // Captures layout: stride 3 [node_arena_offset, raw_start, raw_end].
 // Sets `format_text_flag()` (16) without disturbing `flag_generated()` (8).
+// Atomic: every capture is validated before any node is mutated.
 pub fn project_format_text(nodes List<List<int>>, decls List<List<int>>, captures List<List<int>>) int {
     let n = paged_len(captures)
     if (n % 3 != 0) { return -1 }
@@ -6334,6 +6498,7 @@ pub fn project_format_text(nodes List<List<int>>, decls List<List<int>>, capture
             return -1
         }
         let ordinal = paged_get(nodes, node + 7)
+        if (ordinal < 0) { return -1 }
         var base = 0
         if (ordinal > 0) {
             let di = (ordinal - 1) * 3
@@ -6341,6 +6506,16 @@ pub fn project_format_text(nodes List<List<int>>, decls List<List<int>>, capture
             base = decl_origin(decls, ordinal - 1)
         }
         if (start < base) { return -1 }
+        at = at + 3
+    }
+    at = 0
+    for (at < n) {
+        let node = paged_get(captures, at)
+        let start = paged_get(captures, at + 1)
+        let end = paged_get(captures, at + 2)
+        let ordinal = paged_get(nodes, node + 7)
+        var base = 0
+        if (ordinal > 0) { base = decl_origin(decls, ordinal - 1) }
         paged_set(nodes, node + 1, start - base)
         paged_set(nodes, node + 2, end - start)
         paged_set(nodes, node + 6, paged_get(nodes, node + 6) | format_text_flag())
@@ -6355,9 +6530,10 @@ pub fn project_format_text(nodes List<List<int>>, decls List<List<int>>, capture
 //   -4 = malformed UTF-8
 //   -7 = syntax error / error nodes
 //   -8 = losslessness check failed
-//   -9 = incompatible page layout (expected 256 internal / 32768 host)
+//   -9 = incompatible page layout (expected 256 internal / 32768 host) or non-empty output buffers
 pub fn parse_semantic_source(src List<List<int>>, id int, origin int, rows List<List<int>>, diagnostic List<List<int>>, captures List<List<int>>) int {
     if (paged_check_layout(src, 256) != 0) { return -9 }
+    if (rows.len() != 0 || diagnostic.len() != 0 || captures.len() != 0) { return -9 }
     let src_len = paged_len(src)
     if (src_len > 67108864 || src_len > 524288) { return -3 }
     if (!paged_utf8_valid(src)) { return -4 }
@@ -6373,10 +6549,24 @@ pub fn parse_semantic_source(src List<List<int>>, id int, origin int, rows List<
     return project_ast(tree, edges, decls, root, src_len, id, origin, rows)
 }
 
+// Host-facing semantic admission: accepts 32768-page source, returns 32768-page
+// `rows` / `diagnostic` / `captures`. Both the input layout and every output
+// buffer layout are checked; diagnostics are published even on a strict
+// refusal so callers can report the original span.
 pub fn parse_semantic_source_host(host_src List<List<int>>, id int, origin int, rows List<List<int>>, diagnostic List<List<int>>, captures List<List<int>>) int {
+    if (paged_check_layout(host_src, 32768) != 0) { return -9 }
+    if (rows.len() != 0 || diagnostic.len() != 0 || captures.len() != 0) { return -9 }
     var internal = paged_new()
     if (paged_from_host_checked(host_src, internal) < 0) { return -9 }
-    return parse_semantic_source(internal, id, origin, rows, diagnostic, captures)
+    var irows = paged_new()
+    var idiag = paged_new()
+    var icaps = paged_new()
+    let rc = parse_semantic_source(internal, id, origin, irows, idiag, icaps)
+    if (paged_to_host_checked(idiag, diagnostic) < 0) { return -9 }
+    if (rc < 0) { return rc }
+    if (paged_to_host_checked(irows, rows) < 0) { return -9 }
+    if (paged_to_host_checked(icaps, captures) < 0) { return -9 }
+    return rc
 }
 
 fn insert_lt_slot(slots List<List<int>>, at int, tok int) bool {
@@ -6401,6 +6591,17 @@ fn insert_lt_slot(slots List<List<int>>, at int, tok int) bool {
     return true
 }
 
+fn ast_merge_lex_diags(lexd List<List<int>>, dmsg List<List<int>>) int {
+    let n = paged_len(lexd) / 2
+    var i = 0
+    for (i < n) {
+        paged_push2(dmsg, 12, paged_get(lexd, i * 2))
+        paged_push2(dmsg, paged_get(lexd, i * 2 + 1), 0)
+        i = i + 1
+    }
+    return 0
+}
+
 fn parse_with_tables(srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, dmsg List<List<int>>, depth int, work int, toks_out List<List<int>>, lexd_out List<List<int>>) int {
     let contextual = has_line_text_alternatives()
     var slots = paged_new()
@@ -6423,6 +6624,7 @@ fn parse_with_tables(srcb List<List<int>>, t List<List<int>>, ef List<List<int>>
         paged_push(cold, 0)
         let root = parse_tokens_with_requests(toks_out, srcb, t, ef, decls, dmsg, paged_new(), paged_new(), paged_new(), paged_new(), paged_new(), cold, depth, work, tok_count(toks_out), request)
         if (!contextual || request.get(0) < 0) {
+            ast_merge_lex_diags(lexd_out, dmsg)
             return root
         }
         let at = request.get(0)
@@ -6509,7 +6711,7 @@ pub fn parse_cst_for_semantics(srcb List<List<int>>, t List<List<int>>, ef List<
     return ast_parse_formats(srcb, t, ef, decls, dmsg, depth, work, captures, true)
 }
 
-fn render_diags(dmsg List<List<int>>, lexd List<List<int>>) Str {
+fn render_diags(dmsg List<List<int>>) Str {
     var rows = List<Str>.new()
     var i = 0
     let dn = paged_len(dmsg) / 4
@@ -6529,16 +6731,12 @@ fn render_diags(dmsg List<List<int>>, lexd List<List<int>>) Str {
         if (kind == 9) { msg = "unexpected token in " + rule_expect(param) }
         if (kind == 10) { msg = "source.fstr-syntax malformed format string" }
         if (kind == 11) { msg = "expected `}` before end of source" }
-        rows.push(rt_int_to_str(st) + ".." + rt_int_to_str(en) + " " + msg + "\n")
-        i = i + 1
-    }
-    if (indent_enabled()) {
-        let ln = paged_len(lexd) / 2
-        var li = 0
-        for (li < ln) {
-            rows.push("LEX " + rt_int_to_str(paged_get(lexd, li * 2)) + ".." + rt_int_to_str(paged_get(lexd, li * 2 + 1)) + "\n")
-            li = li + 1
+        if (kind == 12) {
+            rows.push("LEX " + rt_int_to_str(st) + ".." + rt_int_to_str(en) + "\n")
+        } else {
+            rows.push(rt_int_to_str(st) + ".." + rt_int_to_str(en) + " " + msg + "\n")
         }
+        i = i + 1
     }
     return join_rows(rows, rows.len())
 }
@@ -6561,7 +6759,7 @@ pub fn aace_parse_report(src str) Str {
     }
     var loss = 0
     if (assert_lossless(t, ef, decls, root, paged_len(srcb)) == 0) { loss = 1 }
-    return "CANON\n" + cst_canonical(t, ef, decls, root) + "DIAGS\n" + render_diags(dmsg, lexd) + "LOSSLESS " + rt_int_to_str(loss) + "\n"
+    return "CANON\n" + cst_canonical(t, ef, decls, root) + "DIAGS\n" + render_diags(dmsg) + "LOSSLESS " + rt_int_to_str(loss) + "\n"
 }
 
 pub fn aace_ast_report(src str) Str {
@@ -6602,7 +6800,7 @@ pub fn aace_format_capture_report(src str) Str {
         ci = ci + 1
     }
     out = out + "AST\n" + ast_canonical(rows)
-    out = out + "DIAGDETAIL\n" + render_diags(diag, paged_new())
+    out = out + "DIAGDETAIL\n" + render_diags(diag)
     return out
 }
 
@@ -6727,6 +6925,200 @@ pub fn aace_semantic_source_report(payload str) Str {
     return "SEM " + rt_int_to_str(rc) + " DIAGS " + rt_int_to_str(paged_len(diags) / 4) + "\n"
 }
 
+// AV endpoint for `parse_semantic_source_host` (32768-in / 32768-out).
+// Payload is a valid Auto source; prints rc, host row count, host diag count,
+// capture count and whether all three host output buffers keep a 32768 layout.
+pub fn aace_host_semantic_report(src str) Str {
+    let internal = rt_str_to_paged_bytes(src)
+    var host = paged_new()
+    if (paged_to_host_checked(internal, host) < 0) { return "HOST_ERR -9\n" }
+    var rows = paged_new()
+    var diags = paged_new()
+    var caps = paged_new()
+    let rc = parse_semantic_source_host(host, 0, 0, rows, diags, caps)
+    let ok_rows = paged_check_layout(rows, 32768)
+    let ok_diags = paged_check_layout(diags, 32768)
+    let ok_caps = paged_check_layout(caps, 32768)
+    return "HOST rc=" + rt_int_to_str(rc) + " rows=" + rt_int_to_str(paged_len(rows) / 10) + " diags=" + rt_int_to_str(paged_len(diags) / 4) + " caps=" + rt_int_to_str(paged_len(caps) / 3) + " layout=" + rt_int_to_str(ok_rows + ok_diags + ok_caps)
+}
+
+// AV endpoint for host-path refusals: bad layout, pre-populated outputs, bad source.
+pub fn aace_host_semantic_neg(mode str) Str {
+    var host = paged_new()
+    var rows = paged_new()
+    var diags = paged_new()
+    var caps = paged_new()
+    if (mode == "prepopulated") {
+        paged_push(rows, 1)
+        var src = paged_new()
+        let rc = parse_semantic_source_host(src, 0, 0, rows, diags, caps)
+        return "NEG " + rt_int_to_str(rc) + " ROWS " + rt_int_to_str(paged_len(rows)) + "\n"
+    }
+    if (mode == "bad_layout") {
+        var c0 = List<int>.new()
+        c0.push(1)
+        host.push(c0.move)
+        var c1 = List<int>.new()
+        c1.push(2)
+        host.push(c1.move)
+        let rc = parse_semantic_source_host(host, 0, 0, rows, diags, caps)
+        return "NEG " + rt_int_to_str(rc) + "\n"
+    }
+    let internal = rt_str_to_paged_bytes("fn main() int { return 1")
+    if (paged_to_host_checked(internal, host) < 0) { return "NEG -9\n" }
+    let rc = parse_semantic_source_host(host, 0, 0, rows, diags, caps)
+    return "NEG " + rt_int_to_str(rc) + " DIAGS " + rt_int_to_str(paged_len(diags) / 4) + " LAYOUT " + rt_int_to_str(paged_check_layout(diags, 32768)) + "\n"
+}
+
+// AV endpoint for internal `parse_semantic_source` layout / non-empty-buffer guards.
+pub fn aace_semantic_source_neg(mode str) Str {
+    var rows = paged_new()
+    var diags = paged_new()
+    var caps = paged_new()
+    if (mode == "prepopulated_rows") {
+        paged_push(rows, 1)
+        let rc = parse_semantic_source(paged_new(), 0, 0, rows, diags, caps)
+        return "NEG " + rt_int_to_str(rc) + " ROWS " + rt_int_to_str(paged_len(rows)) + "\n"
+    }
+    if (mode == "prepopulated_diag") {
+        paged_push(diags, 1)
+        let rc = parse_semantic_source(paged_new(), 0, 0, rows, diags, caps)
+        return "NEG " + rt_int_to_str(rc) + " DIAGS " + rt_int_to_str(paged_len(diags)) + "\n"
+    }
+    if (mode == "prepopulated_caps") {
+        paged_push(caps, 1)
+        let rc = parse_semantic_source(paged_new(), 0, 0, rows, diags, caps)
+        return "NEG " + rt_int_to_str(rc) + " CAPS " + rt_int_to_str(paged_len(caps)) + "\n"
+    }
+    // Two short non-tail chunks: internal layout must be 256, so -9.
+    var bad = paged_new()
+    var c0 = List<int>.new()
+    c0.push(102)
+    bad.push(c0.move)
+    var c1 = List<int>.new()
+    c1.push(110)
+    bad.push(c1.move)
+    let rc = parse_semantic_source(bad, 0, 0, rows, diags, caps)
+    return "NEG " + rt_int_to_str(rc) + "\n"
+}
+
+// AV endpoint for direct `parse_cst` (capture=false) lexer diagnostic retention.
+pub fn aace_parse_cst_report(src str) Str {
+    let srcb = rt_str_to_paged_bytes(src)
+    var t = paged_new()
+    var ef = paged_new()
+    var decls = paged_new()
+    var dmsg = paged_new()
+    let root = parse_cst(srcb, t, ef, decls, dmsg, 1048576, 67108864)
+    if (root < 0) { return "CST_ERR " + rt_int_to_str(root) + "\n" }
+    var lex_rows = 0
+    let dn = paged_len(dmsg) / 4
+    var i = 0
+    for (i < dn) {
+        if (paged_get(dmsg, i * 4) == 12) { lex_rows = lex_rows + 1 }
+        i = i + 1
+    }
+    return "CST_OK lex_rows=" + rt_int_to_str(lex_rows) + "\n" + render_diags(dmsg)
+}
+
+// AV endpoint for `project_format_text` atomic validation (ordinal < 0).
+pub fn aace_format_atomic_report(mode str) Str {
+    var nodes = paged_new()
+    // node 0: [kind=0, start=0, len=10, fc=0, cc=0, exp=0, flags=8, decl=1]
+    paged_push2(nodes, 0, 0)
+    paged_push2(nodes, 10, 0)
+    paged_push2(nodes, 0, 0)
+    paged_push2(nodes, flag_generated(), 1)
+    // node 1: [kind=0, start=0, len=4, fc=0, cc=0, exp=0, flags=8, decl=ord]
+    var ord = 1
+    if (mode == "ordinal_neg") { ord = -1 }
+    paged_push2(nodes, 0, 0)
+    paged_push2(nodes, 4, 0)
+    paged_push2(nodes, 0, 0)
+    paged_push2(nodes, flag_generated(), ord)
+    var decls = paged_new()
+    paged_push2(decls, 5, 0)
+    paged_push(decls, 0)
+    var captures = paged_new()
+    // capture for node 0 (arena offset 0), then node 1 (arena offset 8)
+    paged_push2(captures, 0, 7)
+    paged_push(captures, 11)
+    paged_push2(captures, 8, 7)
+    paged_push(captures, 11)
+    let rc = project_format_text(nodes, decls, captures)
+    // Atomicity: when rc != 0, node 0 must remain unmodified.
+    return "FMT_ATOMIC rc=" + rt_int_to_str(rc) + " s0=" + rt_int_to_str(paged_get(nodes, 1)) + " l0=" + rt_int_to_str(paged_get(nodes, 2)) + " f0=" + rt_int_to_str(paged_get(nodes, 6)) + " s1=" + rt_int_to_str(paged_get(nodes, 9)) + " l1=" + rt_int_to_str(paged_get(nodes, 10)) + " f1=" + rt_int_to_str(paged_get(nodes, 14)) + "\n"
+}
+
+// AV endpoint for `paged_push_with` page-size and existing-layout guards.
+pub fn aace_paged_push_with_report(mode str) Str {
+    var p = paged_new()
+    var page = 4
+    if (mode == "page_zero") {
+        return "PPW " + rt_int_to_str(paged_push_with(p, 0, 9)) + " LEN " + rt_int_to_str(paged_len_with(p, 4)) + "\n"
+    }
+    if (mode == "page_huge") {
+        return "PPW " + rt_int_to_str(paged_push_with(p, 65537, 9)) + "\n"
+    }
+    if (mode == "bad_layout") {
+        // short non-tail chunk (len 2) followed by another chunk -> invalid
+        var c0 = List<int>.new()
+        c0.push(1)
+        c0.push(2)
+        p.push(c0.move)
+        var c1 = List<int>.new()
+        c1.push(3)
+        p.push(c1.move)
+        return "PPW " + rt_int_to_str(paged_push_with(p, 4, 9)) + "\n"
+    }
+    if (mode == "chunk_too_big") {
+        // existing chunk longer than requested page -> invalid
+        var c0 = List<int>.new()
+        var i = 0
+        for (i < 5) {
+            c0.push(1)
+            i = i + 1
+        }
+        p.push(c0.move)
+        return "PPW " + rt_int_to_str(paged_push_with(p, 4, 9)) + "\n"
+    }
+    // Valid: fill page capacity 4 then auto-open the next page.
+    var k = 0
+    for (k < 6) {
+        let rc = paged_push_with(p, 4, k)
+        if (rc != 0) { return "PPW_VALID_FAIL " + rt_int_to_str(rc) + "\n" }
+        k = k + 1
+    }
+    return "PPW_OK len=" + rt_int_to_str(paged_len_with(p, 4)) + " pages=" + rt_int_to_str(p.len()) + " last=" + rt_int_to_str(p.get(p.len() - 1).len()) + " v5=" + rt_int_to_str(paged_get_with(p, 4, 5)) + "\n"
+}
+
+fn b2i(b bool) int {
+    if (b) { return 1 }
+    return 0
+}
+
+// AV endpoint for non-ASCII inputs to `rt_parse_int`, `rt_hex_to_bytes`, `identifier`.
+pub fn aace_nonascii_report(mode str) Str {
+    if (mode == "parse_int") {
+        return "PI_CN=" + rt_int_to_str(rt_parse_int("中文")) + " PI_EMOJI=" + rt_int_to_str(rt_parse_int("😀")) + " PI_OK=" + rt_int_to_str(rt_parse_int("42")) + " PI_NEG=" + rt_int_to_str(rt_parse_int("-5")) + " PI_MIX=" + rt_int_to_str(rt_parse_int("12中")) + "\n"
+    }
+    if (mode == "hex") {
+        let b1 = rt_hex_to_bytes("中文")
+        let b2 = rt_hex_to_bytes("😀")
+        let b3 = rt_hex_to_bytes("4142")
+        return "HX_CN=" + rt_int_to_str(b1.len()) + " HX_EMOJI=" + rt_int_to_str(b2.len()) + " HX_OK=" + rt_int_to_str(b3.len()) + " HX_B0=" + rt_int_to_str(b3.get(0)) + " HX_B1=" + rt_int_to_str(b3.get(1)) + "\n"
+    }
+    if (mode == "identifier") {
+        return "ID_CN=" + rt_int_to_str(b2i(identifier("中文"))) + " ID_EMOJI=" + rt_int_to_str(b2i(identifier("😀"))) + " ID_OK=" + rt_int_to_str(b2i(identifier("abc_1"))) + " ID_MIX=" + rt_int_to_str(b2i(identifier("a中"))) + " ID_EMPTY=" + rt_int_to_str(b2i(identifier(""))) + "\n"
+    }
+    // APG hex path: non-ASCII strings must report `APG -1` (zero StrIndex trap).
+    let r1 = aace_apg_validate_report("中文")
+    let r2 = aace_apg_validate_report("😀")
+    let r3 = aace_apg_validate_report("4e47")
+    let r4 = aace_apg_validate_report("00000000000000000000000000000000000000000000000000000000000000000000000000000000")
+    return "APG_CN=" + r1 + "APG_EMOJI=" + r2 + "APG_TRUNC=" + r3 + "APG_BADMAGIC=" + r4
+}
+
 fn inc_find_tok_range(toks List<List<int>>, start int, end int, out List<int>) int {
     let nt = tok_count(toks)
     var lo = 0
@@ -6782,13 +7174,40 @@ fn inc_collect_reuse_cands(t List<List<int>>, ef List<List<int>>, decls List<Lis
     return 0
 }
 
-// Payload format: "<start>|<end>|<insert_len>|<old_len>\n<old_src><insert_text>"
+// Payload format (all header numbers are UTF-8 byte offsets/lengths):
+//   "<start>|<end>|<insert_bytes>|<old_bytes>\n<old_src><insert_text>"
+// Every slicing and splice below stays in the same byte domain as the parser's
+// token/tree offsets, so CJK/emoji inputs never mix scalar indices with UTF-8
+// byte offsets.
+fn inc_slice_bytes(src List<List<int>>, lo int, hi int, out List<List<int>>) int {
+    var i = lo
+    for (i < hi) {
+        paged_push(out, paged_get(src, i))
+        i = i + 1
+    }
+    return 0
+}
+
+fn inc_parse_header_int(src List<List<int>>, lo int, hi int) int {
+    if (lo >= hi) { return -1 }
+    var i = lo
+    var acc = 0
+    for (i < hi) {
+        let c = paged_get(src, i)
+        if (c < 48 || c > 57) { return -1 }
+        acc = acc * 10 + (c - 48)
+        i = i + 1
+    }
+    return acc
+}
+
 pub fn aace_incremental_report(payload str) Str {
-    let n = payload.len()
+    let pb = rt_str_to_paged_bytes(payload)
+    let n = paged_len(pb)
     var nl = -1
     var i = 0
     for (i < n) {
-        if (payload.char_at(i).to_codepoint() == 10) {
+        if (paged_get(pb, i) == 10) {
             nl = i
             break
         }
@@ -6798,24 +7217,26 @@ pub fn aace_incremental_report(payload str) Str {
     var pipes = List<int>.new()
     i = 0
     for (i < nl) {
-        if (payload.char_at(i).to_codepoint() == 124) { pipes.push(i) }
+        if (paged_get(pb, i) == 124) { pipes.push(i) }
         i = i + 1
     }
     if (pipes.len() != 3) { return "BAD_HEADER\n" }
-    let e_start = rt_parse_int(payload.slice(0, pipes.get(0)))
-    let e_end = rt_parse_int(payload.slice(pipes.get(0) + 1, pipes.get(1)))
-    let ins_len = rt_parse_int(payload.slice(pipes.get(1) + 1, pipes.get(2)))
-    let old_len = rt_parse_int(payload.slice(pipes.get(2) + 1, nl))
-    if (e_start < 0 || e_end < e_start || ins_len < 0 || old_len < e_end || nl + 1 + old_len + ins_len != n) {
+    let e_start = inc_parse_header_int(pb, 0, pipes.get(0))
+    let e_end = inc_parse_header_int(pb, pipes.get(0) + 1, pipes.get(1))
+    let ins_len = inc_parse_header_int(pb, pipes.get(1) + 1, pipes.get(2))
+    let old_len = inc_parse_header_int(pb, pipes.get(2) + 1, nl)
+    if (e_start < 0 || e_end < e_start || ins_len < 0 || old_len < e_end) {
         return "BAD_BOUNDS\n"
     }
-    let old_src = payload.slice(nl + 1, nl + 1 + old_len)
-    let ins_text = payload.slice(nl + 1 + old_len, n)
-    let new_src = old_src.slice(0, e_start).clone() + ins_text.clone() + old_src.slice(e_end, old_len).clone()
+    if (nl + 1 + old_len + ins_len != n) { return "BAD_BOUNDS\n" }
+    let old_b = paged_new()
+    inc_slice_bytes(pb, nl + 1, nl + 1 + old_len, old_b)
+    let new_b = paged_new()
+    inc_slice_bytes(pb, nl + 1, nl + 1 + e_start, new_b)
+    inc_slice_bytes(pb, nl + 1 + old_len, n, new_b)
+    inc_slice_bytes(pb, nl + 1 + e_end, nl + 1 + old_len, new_b)
     let delta = ins_len - (e_end - e_start)
 
-    let old_b = rt_str_to_paged_bytes(old_src)
-    let new_b = rt_str_to_paged_bytes(new_src)
     var ot = paged_new()
     var oef = paged_new()
     var odecls = paged_new()
@@ -6833,7 +7254,7 @@ pub fn aace_incremental_report(payload str) Str {
     let froot = parse_with_tables(new_b, ft, fef, fdecls, fdmsg, 1048576, 67108864, ftoks, flexd)
     if (oroot < 0 || froot < 0) { return "PARSE_ERR\n" }
     let fresh_canon = cst_canonical(ft, fef, fdecls, froot)
-    let fresh_diags = render_diags(fdmsg, flexd)
+    let fresh_diags = render_diags(fdmsg)
 
     var inc_toks = paged_new()
     var splice = paged_new()
@@ -6906,7 +7327,7 @@ pub fn aace_incremental_report(payload str) Str {
     let iroot = parse_tokens_with_reuse(inc_toks, new_b, it, ief, idecls, idmsg, ot, oef, odecls, gcand, greuse, gshift, ginfo, 1048576, 67108864, inc_ntoks, List<int>.new())
     if (iroot < 0) { return "INC_ERR " + rt_int_to_str(iroot) + "\n" }
     let inc_canon = cst_canonical(it, ief, idecls, iroot)
-    let inc_diags = render_diags(idmsg, paged_new())
+    let inc_diags = render_diags(idmsg)
     let reused_decls = paged_get(ginfo, 4)
     let reused_containers = paged_get(ginfo, 5)
     var matched = 0

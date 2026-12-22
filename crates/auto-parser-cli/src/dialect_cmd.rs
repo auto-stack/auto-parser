@@ -1054,6 +1054,8 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
     let mut out_path: Option<PathBuf> = None;
     let mut check_only = false;
     let mut aace_frontend = false;
+    let mut target_seen: Option<String> = None;
+    let mut dialect_only_flag: Option<&'static str> = None;
     let mut options = CodegenOptions::default();
 
     let mut i = 0;
@@ -1095,6 +1097,12 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
             "--target" => {
                 i += 1;
                 let raw = req_val(args, i, "--target")?;
+                if let Some(prev) = &target_seen {
+                    return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                        "duplicate `--target` flag (got `{prev}` then `{raw}`)"
+                    ))));
+                }
+                target_seen = Some(raw.clone());
                 if raw == "aace-frontend" {
                     aace_frontend = true;
                 } else {
@@ -1107,11 +1115,16 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
             }
             "--ast-crate" => {
                 i += 1;
+                dialect_only_flag = Some("--ast-crate");
                 options.ast_crate = req_val(args, i, "--ast-crate")?;
             }
-            "--emit-shadow-diff" => options.emit_shadow_diff = true,
+            "--emit-shadow-diff" => {
+                dialect_only_flag = Some("--emit-shadow-diff");
+                options.emit_shadow_diff = true;
+            }
             "--auto-mode" => {
                 i += 1;
+                dialect_only_flag = Some("--auto-mode");
                 let raw = req_val(args, i, "--auto-mode")?;
                 options.auto_mode = AutoCodegenMode::parse(&raw).ok_or_else(|| {
                     DialectError::Core(CoreError::InvalidInput(format!(
@@ -1160,6 +1173,11 @@ fn cmd_codegen_inner(args: &[String], json: bool) -> std::result::Result<(), Dia
                     ))));
                 }
             }
+        }
+        if let Some(flag) = dialect_only_flag {
+            return Err(DialectError::Core(CoreError::InvalidInput(format!(
+                "`{flag}` is only valid for `--dialect` codegen, not `--target aace-frontend`"
+            ))));
         }
         let g_clone = gpath.clone();
         let ov_clone = overlay_paths.clone();

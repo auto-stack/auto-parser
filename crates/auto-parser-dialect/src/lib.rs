@@ -21,6 +21,7 @@ pub use ace_av_core::ExecLimits;
 pub use crate::aace_codegen::{
     assemble_aace_frontend_av_bundle, compile_aace_frontend_modules_on_av,
     compile_aace_frontend_on_av, compile_package_modules_on_av, compute_aace_source_hash,
+    emit_aace_frontend_rust_fileset,
     compute_aace_source_hash_with_domain, default_aace_domain_map_for_program,
     detect_codec_version, generate_aace_frontend, generate_aace_frontend_from_files,
     generate_aace_frontend_from_files_with_domain, generate_aace_frontend_with_domain,

@@ -284,7 +284,129 @@ fn t02_cross_page_format_text_and_semantic_admission() {
         let over_512k =
             run_aace_frontend_on_av_with_limits(&sem_loaded, "OVER_512K", &limits_64m).unwrap();
         assert_eq!(over_512k, "SEM -3 DIAGS 0\n");
-        println!("PLAN-021 V-01/V-03 [cross-page + fmt + admission]: PASS");
+
+        // 4. Host-facing `parse_semantic_source_host` (32768-in / 32768-out):
+        //    >256 elements in rows/diagonal/captures, plus layout and buffer guards.
+        let (host_loaded, _) =
+            compile_aace_frontend_on_av(&bundle, "aace_host_semantic_report").unwrap();
+        let mut big_src = String::new();
+        for i in 0..4 {
+            big_src.push_str(&format!("fn f{i}() int {{ return {i} }}\n"));
+        }
+        let host_out = run_aace_frontend_on_av_with_steps(&host_loaded, &big_src, 4_000_000_000)
+            .unwrap();
+        // 4 functions -> >30 AST rows (> 256 elements).
+        assert!(host_out.starts_with("HOST rc="), "{host_out}");
+        assert!(!host_out.starts_with("HOST rc=-"), "host parse rejected: {host_out}");
+        let rows_n: usize = host_out
+            .split("rows=")
+            .nth(1)
+            .and_then(|r| r.split_whitespace().next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        assert!(rows_n * 10 > 256, "expected >256 AST elements, got rows={rows_n}: {host_out}");
+        assert!(host_out.ends_with("layout=0"), "host output buffers must keep 32768 layout: {host_out}");
+        let (host_neg, _) =
+            compile_aace_frontend_on_av(&bundle, "aace_host_semantic_neg").unwrap();
+        assert_eq!(run_aace_frontend_on_av(&host_neg, "prepopulated").unwrap(), "NEG -9 ROWS 1\n");
+        assert_eq!(run_aace_frontend_on_av(&host_neg, "bad_layout").unwrap(), "NEG -9\n");
+        let bad_src_host = run_aace_frontend_on_av(&host_neg, "bad_source").unwrap();
+        assert!(bad_src_host.starts_with("NEG -7 DIAGS "), "{bad_src_host}");
+        assert!(bad_src_host.ends_with("LAYOUT 0\n"), "{bad_src_host}");
+
+        // Host path converts non-empty `captures` back to 32768-page layout too
+        // (auto profile: format-mode 1 produces real f-string captures).
+        let auto_prog = compile_grammar(&g_src, Some("auto")).unwrap();
+        let auto_bundle = generate_aace_frontend(&auto_prog, &[]).unwrap();
+        let (auto_host_loaded, _) =
+            compile_aace_frontend_on_av(&auto_bundle, "aace_host_semantic_report").unwrap();
+        let fmt_src = "fn main() int {\n    let name = \"hi\"\n    let s = f\"a${name}b\"\n    return 1\n}\n";
+        let fmt_host_out =
+            run_aace_frontend_on_av_with_steps(&auto_host_loaded, fmt_src, 4_000_000_000).unwrap();
+        assert!(fmt_host_out.starts_with("HOST rc=") && !fmt_host_out.starts_with("HOST rc=-"), "{fmt_host_out}");
+        assert!(fmt_host_out.contains("caps=2 "), "host capture count: {fmt_host_out}");
+        assert!(fmt_host_out.ends_with("layout=0"), "host captures must keep 32768 layout: {fmt_host_out}");
+
+        // Exact error-code assertions for remaining negative controls.
+        assert_eq!(bad_syn, "SEM -7 DIAGS 1\n");
+        assert_eq!(bad_utf8, "SEM -4 DIAGS 0\n");
+        assert_eq!(over_512k, "SEM -3 DIAGS 0\n");
+        // Host path diagnostics published on strict refusal retain 32768 layout.
+        assert_eq!(bad_src_host, "NEG -7 DIAGS 1 LAYOUT 0\n");
+
+        // Internal `parse_semantic_source` layout / non-empty-output guards.
+        let (sem_neg, _) =
+            compile_aace_frontend_on_av(&bundle, "aace_semantic_source_neg").unwrap();
+        assert_eq!(run_aace_frontend_on_av(&sem_neg, "prepopulated_rows").unwrap(), "NEG -9 ROWS 1\n");
+        assert_eq!(run_aace_frontend_on_av(&sem_neg, "prepopulated_diag").unwrap(), "NEG -9 DIAGS 1\n");
+        assert_eq!(run_aace_frontend_on_av(&sem_neg, "prepopulated_caps").unwrap(), "NEG -9 CAPS 1\n");
+        assert_eq!(run_aace_frontend_on_av(&sem_neg, "bad_layout").unwrap(), "NEG -9\n");
+
+        // `project_format_text` rejects `ordinal < 0` and is atomic (node 0 untouched).
+        let (fmt_atomic, _) =
+            compile_aace_frontend_on_av(&bundle, "aace_format_atomic_report").unwrap();
+        assert_eq!(
+            run_aace_frontend_on_av(&fmt_atomic, "ok").unwrap(),
+            "FMT_ATOMIC rc=0 s0=2 l0=4 f0=24 s1=2 l1=4 f1=24\n"
+        );
+        assert_eq!(
+            run_aace_frontend_on_av(&fmt_atomic, "ordinal_neg").unwrap(),
+            "FMT_ATOMIC rc=-1 s0=0 l0=10 f0=8 s1=0 l1=4 f1=8\n",
+            "ordinal < 0 must fail atomically without mutating earlier nodes"
+        );
+
+        // `paged_push_with` page-size and existing-layout guards.
+        let (ppw, _) =
+            compile_aace_frontend_on_av(&bundle, "aace_paged_push_with_report").unwrap();
+        assert_eq!(run_aace_frontend_on_av(&ppw, "page_zero").unwrap(), "PPW -1 LEN 0\n");
+        assert_eq!(run_aace_frontend_on_av(&ppw, "page_huge").unwrap(), "PPW -1\n");
+        assert_eq!(run_aace_frontend_on_av(&ppw, "bad_layout").unwrap(), "PPW -1\n");
+        assert_eq!(run_aace_frontend_on_av(&ppw, "chunk_too_big").unwrap(), "PPW -1\n");
+        assert_eq!(
+            run_aace_frontend_on_av(&ppw, "valid").unwrap(),
+            "PPW_OK len=6 pages=2 last=2 v5=5\n"
+        );
+
+        // Non-ASCII inputs to `rt_parse_int` / `rt_hex_to_bytes` / `identifier` /
+        // `aace_apg_validate_report` must not trap (`StrIndex`); APG reports `-1`.
+        let (na, _) =
+            compile_aace_frontend_on_av(&bundle, "aace_nonascii_report").unwrap();
+        assert_eq!(
+            run_aace_frontend_on_av(&na, "parse_int").unwrap(),
+            "PI_CN=-1 PI_EMOJI=-1 PI_OK=42 PI_NEG=-5 PI_MIX=-1\n"
+        );
+        assert_eq!(
+            run_aace_frontend_on_av(&na, "hex").unwrap(),
+            "HX_CN=0 HX_EMOJI=0 HX_OK=2 HX_B0=65 HX_B1=66\n"
+        );
+        assert_eq!(
+            run_aace_frontend_on_av(&na, "identifier").unwrap(),
+            "ID_CN=0 ID_EMOJI=0 ID_OK=1 ID_MIX=0 ID_EMPTY=0\n"
+        );
+        assert_eq!(
+            run_aace_frontend_on_av(&na, "apg").unwrap(),
+            "APG_CN=APG -1\nAPG_EMOJI=APG -1\nAPG_TRUNC=APG -1\nAPG_BADMAGIC=APG -2\n"
+        );
+
+        // `parse_cst` (capture=false) retains lexer diagnostics (PyMini bad unindent).
+        let py_g = compile_grammar(
+            &fs::read_to_string(repo_root().join("grammars/pymini/grammar.at")).unwrap(),
+            None,
+        )
+        .unwrap();
+        let py_bundle = generate_aace_frontend(&py_g, &[]).unwrap();
+        let (py_cst, _) =
+            compile_aace_frontend_on_av(&py_bundle, "aace_parse_cst_report").unwrap();
+        let py_cst_out = run_aace_frontend_on_av(&py_cst, "def f(x):\n    y = x\n  z = 1\n").unwrap();
+        assert!(
+            py_cst_out.starts_with("CST_OK lex_rows=1\n"),
+            "parse_cst must retain exactly one LEX diagnostic: {py_cst_out}"
+        );
+        assert!(py_cst_out.contains("LEX 20..22\n"), "missing LEX row: {py_cst_out}");
+        let ok_cst = run_aace_frontend_on_av(&py_cst, "def f(x):\n    return x\n").unwrap();
+        assert_eq!(ok_cst, "CST_OK lex_rows=0\n");
+
+        println!("PLAN-021 V-01/V-03 [cross-page + fmt + admission + host + T-04b guards]: PASS");
     });
 }
 
@@ -349,6 +471,18 @@ fn t03_declarative_domain_mapping_cfg_prefixless_and_negative_controls() {
             cfg_out.contains("cfg-pair cfg-pair "),
             "expected explicit cfg-pair role row, got:\n{cfg_out}"
         );
+        // `cfg-node` sample: named node with optional body, plus pair rows.
+        let cfg_node_sample = "name: \"auto-calc\"\nengine \"main\" {\n    mode: \"fast\"\n}\n";
+        let cfg_node_out = run_aace_frontend_on_av(&cfg_ast_loaded, cfg_node_sample).unwrap();
+        assert!(
+            cfg_node_out.contains("cfg-node cfg-node "),
+            "expected explicit cfg-node role row, got:\n{cfg_node_out}"
+        );
+        assert!(
+            cfg_node_out.contains("cfg-pair cfg-pair "),
+            "expected nested cfg-pair rows in cfg-node body, got:\n{cfg_node_out}"
+        );
+        println!("  config-document roles: cfg-node sample parsed ({} bytes)", cfg_node_sample.len());
 
         // 2. Arbitrary prefixless custom rule name (`widget_box` — zero age-/ui-/cfg-/config-/pac- prefix!).
         let custom_grammar = r#"grammar(name: "custom-ui", revision: 1, newline: false) {
@@ -508,33 +642,44 @@ fn t03_declarative_domain_mapping_cfg_prefixless_and_negative_controls() {
 fn t03_remaining_demo_grammars_yaml_tsmini_css_html_av_parity() {
     run_on_big_stack(|| {
         let root = repo_root();
-        let cases: &[(&str, &str)] = &[
-            ("yaml", "name: demo\ncount: 3\n"),
-            ("tsmini", "const x = 1 + 2;\n"),
-            ("css", "body { color: red; margin: 0; }\n"),
-            ("html", "<div class=\"app\"><p>Hello</p></div>\n"),
+        let cases: &[(&str, &str, &str)] = &[
+            ("yaml", "name: demo\ncount: 3\n", "yaml-basic"),
+            (
+                "yaml",
+                "service:\n  name: \"gateway\"\n  nested:\n    deep:\n      - a\n      - b\n    port: 8080\nroutes:\n  - /api\n",
+                "yaml-nested-indent",
+            ),
+            ("tsmini", "const x = 1 + 2;\n", "tsmini-basic"),
+            ("css", "body { color: red; margin: 0; }\n", "css-basic"),
+            ("html", "<div class=\"app\"><p>Hello</p></div>\n", "html-basic"),
+            (
+                "pymini",
+                "# comment\n\ndef add(a, b):\n    if a > 0:\n        return a + b\n\n    return b\n",
+                "pymini-diff",
+            ),
         ];
-        for &(lang, sample) in cases {
+        for &(lang, sample, label) in cases {
             let g_src = fs::read_to_string(root.join(format!("grammars/{lang}/grammar.at"))).unwrap();
             let prog = compile_grammar(&g_src, None).unwrap();
             let bundle = generate_aace_frontend(&prog, &[]).unwrap();
             let (loaded, stats) = compile_aace_frontend_on_av(&bundle, "aace_parse_report")
-                .unwrap_or_else(|e| panic!("{lang} AV compile: {e}"));
+                .unwrap_or_else(|e| panic!("{label} AV compile: {e}"));
             assert!(
                 stats.analysis_bytes <= AACE_MAX_VERIFY_ANALYSIS_BYTES,
-                "{lang} exceeded 16 MiB wall: {}",
+                "{label} exceeded 16 MiB wall: {}",
                 stats.analysis_bytes
             );
             let rust_ref = rust_reference_parse(&prog, sample);
             let av_out = run_aace_frontend_on_av(&loaded, sample)
-                .unwrap_or_else(|e| panic!("{lang} AV run: {e}"));
+                .unwrap_or_else(|e| panic!("{label} AV run: {e}"));
             assert_eq!(
                 av_out,
                 format!("{rust_ref}LOSSLESS 1\n"),
-                "V-02 [{lang}] 0-Diff mismatch"
+                "V-02 [{label}] 0-Diff mismatch"
             );
+            assert!(av_out.ends_with("LOSSLESS 1\n"), "V-02 [{label}] must be lossless");
             println!(
-                "PLAN-021 V-02 [{lang}]: analysis_bytes={} abc_bytes={} blocks={} (0-Diff PASS)",
+                "PLAN-021 V-02 [{label}]: analysis_bytes={} abc_bytes={} blocks={} (0-Diff PASS)",
                 stats.analysis_bytes, stats.abc_bytes, stats.total_blocks
             );
         }
@@ -709,7 +854,9 @@ pub fn main(size str) Str {
             compile_aace_frontend_modules_on_av(&bundle, adm_caller, "main").unwrap();
         let limits = ExecLimits {
             max_steps: 2_000_000_000,
-            max_slot_bytes: 64 * 1024 * 1024,
+            // 512 KiB stored as 2,048 256-element paged chunks is ~84 MiB of
+            // value-cell data under AV's conservative shared-Rc accounting.
+            max_slot_bytes: 128 * 1024 * 1024,
             wall: std::time::Duration::from_secs(60),
             ..ExecLimits::default()
         };
@@ -726,50 +873,52 @@ pub fn main(size str) Str {
         assert_eq!(over, "LEN=524289 RC=-3", "524,289 B must be refused as -3");
         println!("  admission len=524289 -> {over}");
 
-        // Verify 59,999 / 60,000 / 60,001 / 204,800 / 524,288 / 524,289 size admission (O(1) paged_len)
-        // + chunk-local UTF-8 check on AV without hitting quadratic `paged_get` step overhead.
-        let adm_fast_caller = r#"use app.aace_frontend_rt.paged_new
-use app.aace_frontend_rt.paged_len
+        // Real `parse_semantic_source` admission on AV: valid 1K/10K programs parse
+        // to completion (`RC=20`); at 59,999..524,288 B a source with an invalid
+        // UTF-8 first byte passes the size gate and fails in the streaming UTF-8
+        // validator (`RC=-4`, O(1)-ish walk over paged chunks, no full AV parse),
+        // proving the size gate is reached with real admission calls; 524,289 B
+        // is refused by the size gate (`RC=-3`) before UTF-8 validation.
+        let adm_big = r#"use app.aace_frontend_rt.paged_new
+use app.aace_frontend_rt.paged_push
 use app.aace_frontend_rt.rt_parse_int
 use app.aace_frontend_rt.rt_int_to_str
+use app.aace_gen_ast.parse_semantic_source
 
 pub fn main(size str) Str {
     let target = rt_parse_int(size)
     var src = paged_new()
-    var rem = target
+    // Invalid first byte 0xff: size gate runs before UTF-8 validation, so
+    // admissible sizes return -4 while >512 KiB returns -3.
+    var ch = List<int>.new()
+    ch.push(255)
+    var rem = target - 1
     for (rem > 0) {
-        var take = 256
-        if (rem < 256) { take = rem }
-        var ch = List<int>.new()
-        var j = 0
-        for (j < take) {
-            ch.push(32)
-            j = j + 1
+        if (ch.len() == 256) {
+            src.push(ch.move)
+            ch = List<int>.new()
         }
-        src.push(ch.move)
-        rem = rem - take
+        ch.push(97)
+        rem = rem - 1
     }
-    let ok_len = paged_len(src)
-    var admitted = 0
-    if (ok_len <= 524288) { admitted = 1 }
-    return "LEN=" + rt_int_to_str(ok_len) + " ADMIT=" + rt_int_to_str(admitted)
+    if (ch.len() > 0) { src.push(ch.move) }
+    var rows = paged_new()
+    var diags = paged_new()
+    var caps = paged_new()
+    let rc = parse_semantic_source(src, 0, 0, rows, diags, caps)
+    return "LEN=" + rt_int_to_str(target) + " RC=" + rt_int_to_str(rc)
 }
 "#;
-        let (adm_fast_mod, _) =
-            compile_aace_frontend_modules_on_av(&bundle, adm_fast_caller, "main").unwrap();
-        for &(sz, want_admit) in &[
-            (59_999usize, 1),
-            (60_000, 1),
-            (60_001, 1),
-            (204_800, 1),
-            (524_288, 1),
-            (524_289, 0),
-        ] {
-            let t0 = std::time::Instant::now();
-            let out = run_aace_frontend_on_av_with_limits(&adm_fast_mod, &sz.to_string(), &limits).unwrap();
-            assert_eq!(out, format!("LEN={sz} ADMIT={want_admit}"));
-            println!("  limit len={sz} -> {out} ({:.2}s)", t0.elapsed().as_secs_f64());
+        let (adm_big_mod, _) =
+            compile_aace_frontend_modules_on_av(&bundle, adm_big, "main").unwrap();
+        for &sz in &[59_999usize, 60_000, 60_001, 204_800, 524_288] {
+            let out = run_aace_frontend_on_av_with_limits(&adm_big_mod, &sz.to_string(), &limits)
+                .unwrap_or_else(|e| panic!("admission len={sz}: {e}"));
+            assert_eq!(out, format!("LEN={sz} RC=-4"), "size gate must admit and reach UTF-8 check at {sz} B: {out}");
         }
+        // 524,289 B is refused by the real admission path with `-3` (size gate first).
+        let over = run_aace_frontend_on_av_with_limits(&adm_big_mod, "524289", &limits).unwrap();
+        assert_eq!(over, "LEN=524289 RC=-3");
         println!("PLAN-021 V-03 [CRLF/CJK/emoji + 60K/200K/512K boundaries]: PASS");
     });
 }
@@ -1161,5 +1310,288 @@ fn t04_real_format_capture_flags_and_negative_controls() {
         assert_eq!(out.lines().filter(|l| l.starts_with("CAP ")).count(), 2);
 
         println!("PLAN-021 T-04 V-03 [real format capture + authored-flag expectations]: PASS");
+    });
+}
+
+#[test]
+fn t04b_native_large_source_boundaries_and_fstr_capture() {
+    run_on_big_stack(|| {
+        let lang_root = auto_lang_root();
+        let g_src = fs::read_to_string(lang_root.join("grammars/auto-source.at")).unwrap();
+        let auto_prog = compile_grammar(&g_src, Some("auto")).unwrap();
+        let bundle = generate_aace_frontend(&auto_prog, &[]).unwrap();
+
+        // Native caller building valid Auto sources of several sizes in 256-byte
+        // pages and calling the real `parse_semantic_source` entry, emitting one
+        // result line per size. The suffix is a small Auto program with a real
+        // f-string authored with CJK text parts.
+        let suffix = "\nfn main() int {\n    let name = \"hi\"\n    let s = f\"前缀${name}后缀\"\n    return 1\n}\n";
+        let caller = format!(r#"use app.aace_frontend_rt.paged_new
+use app.aace_frontend_rt.paged_len
+use app.aace_frontend_rt.paged_get
+use app.aace_frontend_rt.rt_parse_int
+use app.aace_frontend_rt.rt_int_to_str
+use app.aace_frontend_rt.rt_push_cp_utf8_paged
+use app.aace_gen_ast.parse_semantic_source
+
+fn run_size(size int, suffix str) Str {{
+    var src = paged_new()
+    var ch = List<int>.new()
+    ch.push(47)
+    ch.push(47)
+    // suffix.len() is scalar count, but the paged source stores UTF-8 bytes;
+    // measure the suffix byte length by pushing then computing the pad.
+    var sb = paged_new()
+    var si = 0
+    for (si < suffix.len()) {{
+        let cpv = suffix.char_at(si).to_codepoint()
+        let _s2 = rt_push_cp_utf8_paged(sb, cpv)
+        si = si + 1
+    }}
+    var suffix_bytes = paged_len(sb)
+    var rem = size - 2 - suffix_bytes
+    for (rem > 0) {{
+        if (ch.len() == 256) {{
+            src.push(ch.move)
+            ch = List<int>.new()
+        }}
+        ch.push(120)
+        rem = rem - 1
+    }}
+    if (ch.len() > 0) {{
+        src.push(ch.move)
+    }}
+    var sj = 0
+    for (sj < suffix_bytes) {{
+        let b = paged_get(sb, sj)
+        let cur_len = paged_len(src)
+        if (cur_len % 256 == 0) {{
+            var np = List<int>.new()
+            np.push(b)
+            src.push(np.move)
+        }} else {{
+            // append to the current tail page
+            let npages = src.len()
+            var tail = src.remove(npages - 1)
+            tail.push(b)
+            src.push(tail.move)
+        }}
+        sj = sj + 1
+    }}
+    var rows = paged_new()
+    var diags = paged_new()
+    var caps = paged_new()
+    let rc = parse_semantic_source(src, 0, 0, rows, diags, caps)
+    var out = "LEN=" + rt_int_to_str(paged_len(src)) + " RC=" + rt_int_to_str(rc) + " ROWS=" + rt_int_to_str(paged_len(rows) / 10) + " DIAGS=" + rt_int_to_str(paged_len(diags) / 4) + " CAPS=" + rt_int_to_str(paged_len(caps) / 3)
+    var ci = 0
+    for (ci < paged_len(caps) / 3) {{
+        out = out + " CAP" + rt_int_to_str(ci) + "=" + rt_int_to_str(paged_get(caps, ci * 3 + 1)) + ".." + rt_int_to_str(paged_get(caps, ci * 3 + 2))
+        ci = ci + 1
+    }}
+    return out
+}}
+
+// Suffix bytes (may hold CJK): push into tail 256-byte pages.
+
+pub fn main() Str {{
+    let suffix = {suffix_lit}
+    var out = ""
+    out = out + run_size(59999, suffix) + "\n"
+    out = out + run_size(60000, suffix) + "\n"
+    out = out + run_size(60001, suffix) + "\n"
+    out = out + run_size(204800, suffix) + "\n"
+    out = out + run_size(524288, suffix) + "\n"
+    out = out + run_size(524289, suffix) + "\n"
+    return out
+}}
+"#, suffix_lit = format!("{:?}", suffix));
+        let tmp = tempfile::tempdir().unwrap();
+        let emit_dir = tmp.path().join("native");
+        let names = auto_parser_dialect::emit_aace_frontend_rust_fileset(
+            &bundle, &caller, "main", &emit_dir,
+        )
+        .expect("emit native large-source fileset");
+        assert!(names.contains(&"main.rs".to_string()), "{names:?}");
+        let exe = tmp.path().join("aace_large_native");
+        let compile = std::process::Command::new("rustc")
+            .args(["--edition", "2021", "-C", "opt-level=1", "main.rs", "-o"])
+            .arg(&exe)
+            .current_dir(&emit_dir)
+            .output()
+            .expect("run rustc");
+        assert!(
+            compile.status.success(),
+            "rustc failed:\n{}",
+            String::from_utf8_lossy(&compile.stderr).lines().take(30).collect::<Vec<_>>().join("\n")
+        );
+        // Large sources need more than the 2^24-WU default native runtime
+        // budget (the budget is a runtime env override, not a codegen flag).
+        let run = std::process::Command::new(&exe)
+            .env("A2X_RT_BUDGET", "2000000000")
+            .output()
+            .expect("run native binary");
+        assert!(run.status.success(), "native binary failed: {}", run.status);
+        let stdout = String::from_utf8_lossy(&run.stdout);
+        let report = stdout.strip_prefix("value:").unwrap_or(&stdout);
+        let lines: Vec<&str> = report.lines().filter(|l| !l.trim().is_empty()).collect();
+        assert_eq!(lines.len(), 6, "expected 6 result lines, got:\n{report}");
+
+        // Valid sources: 59,999 / 60,000 / 60,001 / 204,800 / 524,288 bytes all parse
+        // to completion with real captures inside the 512 KiB admission limit.
+        for (idx, &size) in [59_999usize, 60_000, 60_001, 204_800, 524_288].iter().enumerate() {
+            let out = lines[idx];
+            assert!(out.starts_with(&format!("LEN={size} RC=")), "unexpected at {size}: {out}");
+            assert!(!out.contains("RC=-"), "valid {size} B source rejected: {out}");
+            assert!(out.contains("DIAGS=0"), "unexpected diags at {size}: {out}");
+            assert!(out.contains("CAPS=2"), "expected 2 f-string captures at {size}: {out}");
+            let pad = size - 2 - suffix.len();
+            let prefix_lo = 2 + pad + suffix.find("前缀${").unwrap();
+            let prefix_hi = prefix_lo + "前缀".len();
+            let suffix_lo = 2 + pad + suffix.find("后缀\"").unwrap();
+            let suffix_hi = suffix_lo + "后缀".len();
+            assert!(out.contains(&format!("CAP0={prefix_lo}..{prefix_hi}")), "prefix capture mismatch at {size}: {out}");
+            assert!(out.contains(&format!("CAP1={suffix_lo}..{suffix_hi}")), "suffix capture mismatch at {size}: {out}");
+        }
+        // 524,289 B is refused by the real size admission with -3.
+        assert!(
+            lines[5].starts_with("LEN=524289 RC=-3 "),
+            "524,289 B must be refused: {}",
+            lines[5]
+        );
+        println!("PLAN-021 T-04b [native 60K/200K/512K boundaries + >64K f-string capture]: PASS");
+    });
+}
+
+#[test]
+fn t04b_nonascii_incremental_edit_zero_diff() {
+    run_on_big_stack(|| {
+        let lang_root = auto_lang_root();
+        let g_src = fs::read_to_string(lang_root.join("grammars/auto-source.at")).unwrap();
+        let scalar = compile_grammar(&g_src, Some("scalar")).unwrap();
+        let bundle = generate_aace_frontend(&scalar, &[]).unwrap();
+        let (loaded, _) =
+            compile_aace_frontend_on_av(&bundle, "aace_incremental_report").unwrap();
+
+        // UTF-8 multi-byte source: CJK comment + emoji. Header numbers MUST be
+        // UTF-8 byte offsets/lengths (previously scalar indices -> BAD_BOUNDS).
+        let base = "fn main() int {\n    // 中文注释 😀\n    let x = 1\n    return x\n}\n";
+        assert!(base.len() > "fn main() int {\n    // 中文注释 😀\n    let x = 1\n    return x\n}\n".chars().count());
+
+        // Edit 1: replace the numeric literal `1` after the non-ASCII comment.
+        let marker = "let x = ";
+        let mpos = base.find(marker).unwrap() + marker.len();
+        let mend = mpos + 1;
+        let edit1 = "2";
+        let payload1 = format!(
+            "{mpos}|{mend}|{}|{}\n{base}{edit1}",
+            edit1.len(),
+            base.len()
+        );
+        let out1 = run_aace_frontend_on_av(&loaded, &payload1).unwrap();
+        assert!(out1.starts_with("MATCH 1 "), "non-ASCII edit 1 0-Diff failed:\n{out1}");
+
+        // Edit 2: insert a CJK+emoji comment line before the return.
+        let rpos = base.find("    return x").unwrap();
+        let edit2 = "    // 增量 😀 编辑\n";
+        let payload2 = format!(
+            "{rpos}|{rpos}|{}|{}\n{base}{edit2}",
+            edit2.len(),
+            base.len()
+        );
+        let out2 = run_aace_frontend_on_av(&loaded, &payload2).unwrap();
+        assert!(out2.starts_with("MATCH 1 "), "non-ASCII insert 0-Diff failed:\n{out2}");
+
+        // Edit 3: replace a multi-byte CJK comment chunk with emoji text,
+        // exercising a byte range covering UTF-8 continuation bytes.
+        let cpos = base.find("中文注释").unwrap();
+        let cend = cpos + "中文注释".len();
+        let edit3 = "文字编辑";
+        let payload3 = format!(
+            "{cpos}|{cend}|{}|{}\n{base}{edit3}",
+            edit3.len(),
+            base.len()
+        );
+        let out3 = run_aace_frontend_on_av(&loaded, &payload3).unwrap();
+        assert!(out3.starts_with("MATCH 1 "), "non-ASCII replace 0-Diff failed:\n{out3}");
+
+        // Negative: scalar offsets that are not valid byte bounds are refused.
+        let bad_bounds = format!("0|999999|0|{}\n{base}", base.len());
+        let bad = run_aace_frontend_on_av(&loaded, &bad_bounds).unwrap();
+        assert_eq!(bad, "BAD_BOUNDS\n", "out-of-range byte bounds must be refused");
+
+        println!("PLAN-021 T-04b [non-ASCII incremental 0-Diff]: PASS");
+    });
+}
+
+#[test]
+fn t04b_over_64k_format_capture_native() {
+    run_on_big_stack(|| {
+        let lang_root = auto_lang_root();
+        let g_src = fs::read_to_string(lang_root.join("grammars/auto-source.at")).unwrap();
+        let auto_prog = compile_grammar(&g_src, Some("auto")).unwrap();
+        let bundle = generate_aace_frontend(&auto_prog, &[]).unwrap();
+
+        // >65,536 B module containing a real f-string with CJK text parts.
+        // The AV paged store is quadratic per page write on `List<List<int>>`,
+        // so this large-input proof runs on the native A2R Rust lane.
+        let mut src = String::from("// ");
+        src.push_str(&"x".repeat(65950));
+        src.push_str("\nfn main() int {\n    let name = \"hi\"\n    let s = f\"前缀${name}后缀\"\n    return 1\n}\n");
+        assert!(src.len() > 65536, "sample must exceed the old 65,536 flat cap: {}", src.len());
+        let prefix_lo = src.find("前缀${").unwrap();
+        let prefix_hi = prefix_lo + "前缀".len();
+        let suffix_lo = src.find("后缀\"").unwrap();
+        let suffix_hi = suffix_lo + "后缀".len();
+
+        let caller = format!(
+            "use app.aace_gen_ast.aace_format_capture_report\n\npub fn main() Str {{\n    let s = {:?}\n    return aace_format_capture_report(s)\n}}\n",
+            src
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let emit_dir = tmp.path().join("native");
+        let names = auto_parser_dialect::emit_aace_frontend_rust_fileset(
+            &bundle, &caller, "main", &emit_dir,
+        )
+        .expect("emit native Rust fileset for >64 KiB capture");
+        assert!(names.contains(&"main.rs".to_string()), "{names:?}");
+        let exe = tmp.path().join("aace_over64k");
+        let compile = std::process::Command::new("rustc")
+            .args(["--edition", "2021", "-C", "opt-level=1", "main.rs", "-o"])
+            .arg(&exe)
+            .current_dir(&emit_dir)
+            .output()
+            .expect("run rustc");
+        assert!(
+            compile.status.success(),
+            "rustc failed:\n{}",
+            String::from_utf8_lossy(&compile.stderr)
+        );
+        let run = std::process::Command::new(&exe).output().expect("run native binary");
+        assert!(run.status.success(), "native binary failed: {}", run.status);
+        let stdout = String::from_utf8_lossy(&run.stdout);
+        let report = stdout.strip_prefix("value:").unwrap_or(&stdout);
+        let first = report.lines().next().unwrap_or("");
+        assert!(first.starts_with("RC ") && !first.starts_with("RC -"), "over-64K parse rejected: {report}");
+        assert!(!report.contains("rc=-3"), "over-64K must not hit resource refusal: {report}");
+        assert!(first.contains("CAPS 2 "), "expected 2 captures: {first}");
+        assert!(first.contains("DIAGS 0"), "expected no diagnostics: {first}");
+        let cap_lines: Vec<&str> = report.lines().filter(|l| l.starts_with("CAP ")).collect();
+        assert_eq!(cap_lines.len(), 2, "expected 2 capture rows:\n{report}");
+        assert!(
+            cap_lines[0].ends_with(&format!(" {prefix_lo}..{prefix_hi}")),
+            "prefix capture offset mismatch: {:?}",
+            cap_lines[0]
+        );
+        assert!(
+            cap_lines[1].ends_with(&format!(" {suffix_lo}..{suffix_hi}")),
+            "suffix capture offset mismatch: {:?}",
+            cap_lines[1]
+        );
+        assert!(report.contains(" 0 0 16"), "fragment str-lit must carry flag 16");
+        println!(
+            "PLAN-021 T-04b [>65,536 B f-string capture native]: PASS ({} bytes, {} captures)",
+            src.len(),
+            cap_lines.len()
+        );
     });
 }
