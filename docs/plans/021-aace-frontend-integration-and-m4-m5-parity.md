@@ -112,7 +112,7 @@ depends_on: [PLAN-020]
 - **独立复核**　只读子代理（`agent_8f652d45-a2b7-4806-af14-e81da4820868`）复核 `288c0bc`：代码与测试 **pass**（无正确性缺陷；`rt_fstr_*` 与 `syntax_fstr.at` 逻辑一致，可达性遍历/捕获/诊断/标志正确）。注记：V-05 双端未验；不是手写差分测试；1427 适配器顺序问题已记录；死 arena 节点保留虚拟偏移（根遍历不受影响）。据此补充了 kind 11 / 无文本 f-string / 无 `f"` 源 / 坏字节切片 / 死节点重复捕获断言。
 - **全量证据（Spark Linux ARM64，release）**：
   - `plan020_aace_aot_frontend`：5/5 PASS（`287.66s`，墙钟 `4:49`，峰值 RSS `556,916 kB`）；`v05` 复跑 `V-05 [scalar]: 100/100 MATCH, total_reused_decls=100`、`V-05 [json]: 100/100 MATCH, total_reused_containers=600`（`288.47s`，峰值 RSS `629,068 kB`）。
-  - `plan021_aace_integration`：10/10 PASS（`49.44s`，峰值 RSS `1,279,112 kB`）；debug 快集 9/9 PASS（`55.89s`）；`plan020` debug 4 例（skip v05）4/4 PASS（`61.53s`）。
+  - `plan021_aace_integration`：最终提交复跑 10/10 PASS（`49.70s`，峰值 RSS `1,307,584 kB`；首次 `49.44s`）；debug 快集 9/9 PASS（`54.43s`）；`plan020` debug 4 例（skip v05）4/4 PASS（`61.53s`）。
   - CLI：8 profile 两次生成逐字节一致、`--check` 全 exit 0；单次 `0.09–0.13s`、RSS `27,888–29,944 kB`；`cargo check -p auto-parser-cli --no-default-features` PASS。
   - 大文件：AV release 全解析 1,000 B `0.36s`、10,000 B `10.23s`、60,000 B 280s 探针内未完成（AV 语义路径缩放）；长度准入（`>524288` → `SEM -3`）由 `t02_cross_page_format_text_and_semantic_admission` 验证；60,000 B 完整解析交原生/双端复验。
   - 交接材料：`~/autostack/plan-artifacts/parser-plan-021/t04/`（`profiles-summary.json`、`profiles/`、`roles-1429/`、`handoff-second-batch.md`）。
