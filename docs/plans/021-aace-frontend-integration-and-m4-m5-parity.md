@@ -43,7 +43,7 @@ depends_on: [PLAN-020]
 - [x] T-01 · work · 与 1422 并行。在 Spark 核版本、锁与 `crates/auto-parser-dialect/src/aace_codegen.rs`，复建 020，交入口差异及对照清单。V-01。
 - [x] T-02 · work · 接 T-01。补全五模块导入、签名、跨页与捕获约定。在本仓真实装配并交 1423 固定提交、样本和摘要。跨仓验证在 T-04 收齐。V-01。
 - [x] T-03 · work · 接 T-02。在 `crates/auto-parser-cli/src/dialect_cmd.rs` 与生成器接入声明式领域映射，补齐格式串及 Codec v6 反例，交 1424、1425。V-02、V-03。
-- [x] T-04 · work · 接 T-03 与 1422～1426 首批组合。双路核真实调用、增量及性能，独立复核本期差异后交 M4-W、M4-A。V-01、V-02、V-03、V-05。（已完成：`plan-021-dev@288c0bc`，生成式前端补上真实格式串规整/捕获；核 1427 适配器双路、1429 角色映射样本与 100 步增量；见[本次交接](#m4-handoff)。V-05 双端复验与 1428 严格路径顺序发现已在材料中登记。）
+- [x] T-04 · work · 接 T-03 与 1422～1426 首批组合。双路核真实调用、增量及性能，独立复核本期差异后交 M4-W、M4-A。V-01、V-02、V-03、V-05。（Spark 侧已完成：`plan-021-dev@288c0bc`，生成式前端补上真实格式串规整/捕获，独立复核 pass；交 1428–1432 与 M4-W/M4-A。**V-05 双端复验仍待 Windows/Aunix 实际执行**，见[本次交接](#m4-handoff)。）
 - [ ] T-05 · work · M5 接 T-04 的接口。锁定 SDK、缓存和插件协议，复核旧工具退役条件。在 `bootstrap/auto-parser-auto/` 验直读原型，给 M6 服务清单及 022 复建输入。V-04、V-05。（**部分完成**：已完成纯 Auto 直读原型 `bootstrap/auto-parser-auto/direct_reader.at`、`APG2` 篡改拒收、SDK/M6/022 清单；退役 `generate-grammar.rs` 与跨端消费验待语言仓与 T-04。）
 - [ ] T-06 · review / merge · 独立逐项复核 V-01 至 V-05、未验项和回退。记录两仓版本、采用范围和警告，更新路线，归档后按守卫清理。
 
@@ -99,16 +99,17 @@ depends_on: [PLAN-020]
 ### 2026-12-22 · T-04 执行记录（`plan-021-dev@288c0bc`）
 
 - **基面与依赖**　`plan-021-dev` 自 `main@73758c4`；只读语言检出 `auto-lang@434d6f74e`（`aace-dev`，含 1422–1427）。`Cargo.lock` 零改动。
-- **生成式前端真实格式串捕获（V-03 缺口关闭）**　`crates/auto-parser-dialect/src/aace_codegen.rs`：
+- **生成式前端真实格式串捕获（V-03 生成侧缺口）**　`crates/auto-parser-dialect/src/aace_codegen.rs`：
   - 发射 `aace_frontend_rt.at::rt_fstr_normalize_formats` / `rt_fstr_normalize_semantic_formats` / `rt_fstr_raw_offset` / `rt_fstr_remap_format_nodes` / `rt_fstr_format_resource`（逐行移植 `aac/syntax/syntax_fstr.at` 的 `normalize_window`/`emit_format`/`emit_text`/`brace_end`/`raw_offset`/`remap_format_nodes`）。
   - `aace_gen_kinds.at` 新增 `pub fn format_mode() int`（profile `auto`→1、`scheduler`→2、`aac`→3、其他→0）。
   - `parse_cst`（仅 marks）与 `parse_cst_for_semantics`（fragments → `captures`）共用 `ast_parse_formats`；输出 CST 映回原始字节偏移，合成 `__fstr` ident 标志 8、片段 `str-lit` 标志 16、手写 `__fstr` 保持 0，格式错误诊断 kind 10/11 与手写文本一致。
   - `rt_fstr_remap_format_nodes` 只遍历自根可达节点（原整 arena 扫描会因回溯残留节点产生重复捕获）。
   - `AACE_GENERATOR_REVISION = "v2-fstr-capture"` 折入 `source_hash`；contract 保持 v2。
 - **双路实测**　`plan021_aace_integration`：
-  - `t04_real_format_capture_and_handwritten_parity`：1424 原样本（含中文/表情/CRLF/`f"中文😀${name}尾"`/手写 `__fstr("手写")`）实测 `RC 111 ROWS 111 CAPS 2 DIAGS 0`，捕获 `140..150`、`157..160`，标志 16/8/0 与手写版逐项一致；坏插值 `f"abc ${name"` 严格准入 `-7` + kind 10 诊断。
+  - `t04_real_format_capture_and_handwritten_parity`：1424 原样本（含中文/表情/CRLF/`f"中文😀${name}尾"`/手写 `__fstr("手写")`）实测 `RC 111 ROWS 111 CAPS 2 DIAGS 0`，捕获 `140..150`、`157..160`，标志 16/8/0 与手写语义移植预期一致（未运行手写前端差分）；坏插值 `f"abc ${name"` 严格准入 `-7` + kind 10 诊断 `36..37`；`f"${1}"` 0 捕获、无 `f"` 源 0 捕获、未闭合源报 kind 11。
   - `t04_real_auto_lang_adapter_dual_path`：以 `auto-lang/aace-dev@434d6f74e` 的 `tests/aac-syntax/aace_generated_frontend.at` 装配真实五模块，config-document 样本 `STRICT=26 SROWS=26 OBS=26 ROLES=3`（`cfg-document-item` + 2×`cfg-pair`）；`mode=1` → `-10`；坏源 `-7` 且 `SROWS=0`；auto profile 格式样本经适配器观测 `OBS=111 CAPS=2`、标志 16/8 正确。
   - **跨仓发现（交 1428 / 适配器属主）**　1427 适配器 `frontend_parse_semantic_source` 在 `assert_lossless` 之前调用 `project_format_text`；真实非空捕获下 CST 片段缩到正文范围，严格断言失败返回 `STRICT=-8 SROWS=0 OBS=111 CAPS=2`（手写 `semantic_frontend.at` 顺序为 `assert_lossless` → `project_format_text`）。旧捕获恒空时潜伏；须由 1428/适配器属主调序。
+- **独立复核**　只读子代理（`agent_8f652d45-a2b7-4806-af14-e81da4820868`）复核 `288c0bc`：代码与测试 **pass**（无正确性缺陷；`rt_fstr_*` 与 `syntax_fstr.at` 逻辑一致，可达性遍历/捕获/诊断/标志正确）。注记：V-05 双端未验；不是手写差分测试；1427 适配器顺序问题已记录；死 arena 节点保留虚拟偏移（根遍历不受影响）。据此补充了 kind 11 / 无文本 f-string / 无 `f"` 源 / 坏字节切片 / 死节点重复捕获断言。
 - **全量证据（Spark Linux ARM64，release）**：
   - `plan020_aace_aot_frontend`：5/5 PASS（`287.66s`，墙钟 `4:49`，峰值 RSS `556,916 kB`）；`v05` 复跑 `V-05 [scalar]: 100/100 MATCH, total_reused_decls=100`、`V-05 [json]: 100/100 MATCH, total_reused_containers=600`（`288.47s`，峰值 RSS `629,068 kB`）。
   - `plan021_aace_integration`：10/10 PASS（`49.44s`，峰值 RSS `1,279,112 kB`）；debug 快集 9/9 PASS（`55.89s`）；`plan020` debug 4 例（skip v05）4/4 PASS（`61.53s`）。

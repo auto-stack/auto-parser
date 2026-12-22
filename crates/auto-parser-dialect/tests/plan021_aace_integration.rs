@@ -1079,7 +1079,7 @@ pub fn main(payload str) Str {
 }
 
 #[test]
-fn t04_real_format_capture_and_handwritten_parity() {
+fn t04_real_format_capture_flags_and_negative_controls() {
     run_on_big_stack(|| {
         let lang_root = auto_lang_root();
         let g_src = fs::read_to_string(lang_root.join("grammars/auto-source.at")).unwrap();
@@ -1130,7 +1130,36 @@ fn t04_real_format_capture_and_handwritten_parity() {
         let bad_out = run_aace_frontend_on_av(&loaded, bad).unwrap();
         assert!(bad_out.starts_with("RC -7 "), "malformed format must fail strict admission: {bad_out}");
         assert!(bad_out.contains("source.fstr-syntax malformed format string"), "expected format diag:\n{bad_out}");
+        assert!(bad_out.contains("DIAGDETAIL\n"), "{bad_out}");
+        let bad_detail = bad_out.split("DIAGDETAIL\n").nth(1).unwrap();
+        let fmt_diag = bad_detail
+            .lines()
+            .find(|l| l.ends_with("source.fstr-syntax malformed format string"))
+            .unwrap_or_else(|| panic!("missing kind-10 diag line in:\n{bad_detail}"));
+        assert_eq!(fmt_diag, "36..37 source.fstr-syntax malformed format string");
 
-        println!("PLAN-021 T-04 V-03 [real format capture + handwritten parity]: PASS");
+        // f-string with no authored text (interpolation only) yields zero captures.
+        let only_expr = "fn main() int { let s = f\"${1}\" }";
+        let only_out = run_aace_frontend_on_av(&loaded, only_expr).unwrap();
+        assert!(only_out.starts_with("RC ") && !only_out.starts_with("RC -"), "{only_out}");
+        assert!(only_out.contains("CAPS 0 DIAGS 0"), "f\"${{1}}\" has no authored text fragment: {only_out}");
+
+        // Plain source without any f-string: no marks, no captures, CST offsets untouched.
+        let plain = "fn main() int { let s = \"plain\" }";
+        let plain_out = run_aace_frontend_on_av(&loaded, plain).unwrap();
+        assert!(plain_out.starts_with("RC ") && !plain_out.starts_with("RC -"), "{plain_out}");
+        assert!(plain_out.contains("CAPS 0 DIAGS 0"), "{plain_out}");
+
+        // Unclosed source that contains a *valid* format string reports kind 11 (expected `}` before EOF)
+        // in addition to the parser diagnostic.
+        let eof_bad = "fn main() int { let s = f\"hi ${1}\"\n";
+        let eof_out = run_aace_frontend_on_av(&loaded, eof_bad).unwrap();
+        assert!(eof_out.contains("expected `}` before end of source"), "expected kind-11 diag:\n{eof_out}");
+
+        // Overlapping-dead-node regression: the 1424 sample already contains parser backtracking
+        // leftovers (111 reachable rows vs 311 arena nodes); CAPS must remain exactly 2 (not 6).
+        assert_eq!(out.lines().filter(|l| l.starts_with("CAP ")).count(), 2);
+
+        println!("PLAN-021 T-04 V-03 [real format capture + authored-flag expectations]: PASS");
     });
 }
