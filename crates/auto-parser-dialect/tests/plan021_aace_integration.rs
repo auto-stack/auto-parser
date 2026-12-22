@@ -22,13 +22,15 @@ use auto_parser_core::{
 };
 use auto_parser_dialect::{
     compile_aace_frontend_modules_on_av, compile_aace_frontend_on_av,
-    generate_aace_frontend, generate_aace_frontend_from_files_with_domain,
-    generate_aace_frontend_with_domain, load_aace_domain_map_from_file, run_aace_frontend_on_av,
-    run_aace_frontend_on_av_with_limits, run_aace_frontend_on_av_with_steps,
-    sha256_hex, AaceDomainRoleEntry, AaceDomainRoleMap, AACE_DOMAIN_MAP_SCHEMA, AACE_FILE_AST,
-    AACE_FILE_KINDS, AACE_FRONTEND_CONTRACT_VERSION, AACE_HOST_PAGE_ELEMS,
-    AACE_INTERNAL_PAGE_ELEMS, AACE_MAX_SOURCE_BYTES, AACE_MAX_VERIFY_ANALYSIS_BYTES,
+    compile_package_modules_on_av, generate_aace_frontend,
+    generate_aace_frontend_from_files_with_domain, generate_aace_frontend_with_domain,
+    load_aace_domain_map_from_file, run_aace_frontend_on_av, run_aace_frontend_on_av_with_limits,
+    run_aace_frontend_on_av_with_steps, sha256_hex, AaceDomainRoleEntry, AaceDomainRoleMap,
+    AACE_DOMAIN_MAP_SCHEMA, AACE_FILE_AST, AACE_FILE_KINDS, AACE_FRONTEND_CONTRACT_VERSION,
+    AACE_HOST_PAGE_ELEMS, AACE_INTERNAL_PAGE_ELEMS, AACE_MAX_SOURCE_BYTES,
+    AACE_MAX_VERIFY_ANALYSIS_BYTES,
 };
+use ace_core::source::packages::PackageModuleInput;
 
 fn run_on_big_stack<F: FnOnce() + Send + 'static>(f: F) {
     let handle = std::thread::Builder::new()
@@ -879,5 +881,256 @@ fn t03_dialect_file_domain_map_and_codec_v6_negatives() {
         assert!(py_av.contains("LEX "), "bad PyMini indent must emit LEX diag: {py_av}");
 
         println!("PLAN-021 V-02/V-03 [--dialect mini-age + Codec v6 negatives]: PASS");
+    });
+}
+
+#[test]
+fn t04_real_auto_lang_adapter_dual_path() {
+    run_on_big_stack(|| {
+        let lang_root = auto_lang_root();
+        let adapter_src =
+            fs::read_to_string(lang_root.join("tests/aac-syntax/aace_generated_frontend.at"))
+                .expect("read auto-lang generated frontend adapter (aace-dev)");
+        let paged_src =
+            fs::read_to_string(lang_root.join("aac/support/paged.at")).expect("read paged.at");
+
+        // 1. Auto profile + auto-config overlay: exercises captures, flags, roles and mode guard.
+        let g_src = fs::read_to_string(lang_root.join("grammars/auto-source.at")).unwrap();
+        let ov_cfg = fs::read_to_string(lang_root.join("grammars/overlays/auto-config.at")).unwrap();
+        let (cfg_prog, _) =
+            compile_grammar_with_overlays(&g_src, Some("config-document"), &[ov_cfg.as_str()])
+                .unwrap();
+        let cfg_bundle = generate_aace_frontend(&cfg_prog, &["auto-config".into()]).unwrap();
+
+        let caller = r#"use app.paged.paged_new
+use app.paged.paged_len
+use app.paged.paged_get
+use app.aace_frontend_rt.rt_str_to_paged_bytes
+use app.aace_frontend_rt.paged_to_host_checked
+use app.aace_frontend_rt.rt_int_to_str
+use app.semantic_frontend.frontend_id
+use app.semantic_frontend.frontend_contract_version
+use app.semantic_frontend.frontend_parse_semantic_source
+use app.semantic_frontend.frontend_observe_semantic_source
+use app.semantic_frontend.frontend_extract_domain_role_rows
+use app.semantic_frontend.frontend_domain_roles_canonical
+
+fn host_src(s Str) List<List<int>> {
+    let internal = rt_str_to_paged_bytes(s)
+    var host = paged_new()
+    let _n = paged_to_host_checked(internal, host)
+    return host
+}
+
+pub fn main(payload str) Str {
+    var pg = List<int>.new()
+    var firsts = paged_new()
+    var nullable = paged_new()
+    // payload = "0|<source>" or "1|<source>"
+    var mode_v = 0
+    if (payload.char_at(0).to_codepoint() == 49) { mode_v = 1 }
+    let src = payload.slice(2, payload.len()).clone()
+    let host = host_src(src)
+    var rows = paged_new()
+    var diag = paged_new()
+    let strict = frontend_parse_semantic_source(pg, mode_v, host, 0, 0, rows, diag, firsts, nullable)
+    var meta = List<int>.new()
+    meta.push(0)
+    var trees = paged_new()
+    var edges = paged_new()
+    var decls = paged_new()
+    var orows = paged_new()
+    var odiag = paged_new()
+    var caps = paged_new()
+    let obs = frontend_observe_semantic_source(pg, mode_v, host, 0, 0, meta, trees, edges, decls, orows, odiag, caps)
+    var rrows = paged_new()
+    let nrr = frontend_extract_domain_role_rows(orows, rrows)
+    return "ID=" + frontend_id() + " CV=" + rt_int_to_str(frontend_contract_version()) + " STRICT=" + rt_int_to_str(strict) + " SROWS=" + rt_int_to_str(paged_len(rows) / 10) + " OBS=" + rt_int_to_str(obs) + " CAPS=" + rt_int_to_str(paged_len(caps) / 3) + " ROLES=" + rt_int_to_str(nrr) + "\n" + frontend_domain_roles_canonical(rrows)
+}
+"#;
+
+        let mut inputs: Vec<PackageModuleInput> = Vec::new();
+        inputs.push(PackageModuleInput {
+            package: "app".into(),
+            version: "0.1.0".into(),
+            id: "paged".into(),
+            source: paged_src.clone(),
+            provider: None,
+        });
+        for name in auto_parser_dialect::AACE_FRONTEND_FILES {
+            inputs.push(PackageModuleInput {
+                package: "app".into(),
+                version: "0.1.0".into(),
+                id: name.strip_suffix(".at").unwrap_or(name).to_string(),
+                source: cfg_bundle.files.get(name).unwrap().clone(),
+                provider: None,
+            });
+        }
+        inputs.push(PackageModuleInput {
+            package: "app".into(),
+            version: "0.1.0".into(),
+            id: "semantic_frontend".into(),
+            source: adapter_src.clone(),
+            provider: None,
+        });
+        inputs.push(PackageModuleInput {
+            package: "app".into(),
+            version: "0.1.0".into(),
+            id: "main".into(),
+            source: caller.to_string(),
+            provider: None,
+        });
+        let (loaded, stats) = compile_package_modules_on_av(&inputs, "app::main", "main")
+            .expect("real auto-lang adapter + generated modules must compile");
+        assert!(stats.analysis_bytes <= AACE_MAX_VERIFY_ANALYSIS_BYTES);
+
+        // Valid config-document source through the REAL auto-lang adapter.
+        let sample = "name: \"auto-calc\"\nversion: \"0.1.0\"\n";
+        let out = run_aace_frontend_on_av(&loaded, &format!("0|{sample}")).unwrap();
+        assert!(out.starts_with("ID=generated-auto-av CV=2 "), "{out}");
+        assert!(out.contains("STRICT="), "{out}");
+        assert!(!out.contains("STRICT=-"), "strict path rejected valid source: {out}");
+        assert!(out.contains("OBS="), "{out}");
+        assert!(out.contains("STRICT=26 SROWS=26 OBS=26"), "expected clean strict+tolerant parse: {out}");
+        assert!(out.contains("ROLES=3"), "expected cfg document + 2 cfg pairs via adapter: {out}");
+        assert!(out.contains("cfg-document-item cfg-document 0..34"), "{out}");
+        assert!(out.contains("cfg-pair cfg-pair 0..17"), "{out}");
+        assert!(out.contains("cfg-pair cfg-pair 18..34"), "{out}");
+
+        // Invalid mode stays -10.
+        let bad_mode = run_aace_frontend_on_av(&loaded, "1|x").unwrap();
+        assert!(bad_mode.contains("STRICT=-10"), "{bad_mode}");
+        assert!(bad_mode.contains("OBS=-10"), "{bad_mode}");
+
+        // Broken source rejects strict (-7) with no rows, tolerant keeps rows.
+        let broken = "name: \"auto-calc\"\nversion: ";
+        let broken_out = run_aace_frontend_on_av(&loaded, &format!("0|{broken}")).unwrap();
+        assert!(broken_out.contains("STRICT=-7"), "{broken_out}");
+        assert!(broken_out.contains("SROWS=0"), "{broken_out}");
+
+        println!("PLAN-021 T-04 V-01/V-03 [real auto-lang adapter dual-path]: PASS");
+
+        // 2. `auto` profile through the SAME real adapter: real format capture + flags 8/16
+        //    (fragment ranges are returned as captures; AST rows carry 16 for fragments and 8 for
+        //    the synthesized `__fstr` ident; handwritten `__fstr` keeps author flags 0).
+        let auto_prog = compile_grammar(&g_src, Some("auto")).unwrap();
+        let auto_bundle = generate_aace_frontend(&auto_prog, &[]).unwrap();
+        let fmt_caller = caller
+            .replace(
+                "\"\\n\" + frontend_domain_roles_canonical(rrows)",
+                "\"\\nROWS\\n\" + frontend_ast_canonical(orows)",
+            )
+            .replace(
+                "use app.semantic_frontend.frontend_domain_roles_canonical",
+                "use app.semantic_frontend.frontend_domain_roles_canonical\nuse app.semantic_frontend.frontend_ast_canonical",
+            );
+        let mut fmt_inputs: Vec<PackageModuleInput> = Vec::new();
+        fmt_inputs.push(PackageModuleInput {
+            package: "app".into(),
+            version: "0.1.0".into(),
+            id: "paged".into(),
+            source: paged_src.clone(),
+            provider: None,
+        });
+        for name in auto_parser_dialect::AACE_FRONTEND_FILES {
+            fmt_inputs.push(PackageModuleInput {
+                package: "app".into(),
+                version: "0.1.0".into(),
+                id: name.strip_suffix(".at").unwrap_or(name).to_string(),
+                source: auto_bundle.files.get(name).unwrap().clone(),
+                provider: None,
+            });
+        }
+        fmt_inputs.push(PackageModuleInput {
+            package: "app".into(),
+            version: "0.1.0".into(),
+            id: "semantic_frontend".into(),
+            source: adapter_src.clone(),
+            provider: None,
+        });
+        fmt_inputs.push(PackageModuleInput {
+            package: "app".into(),
+            version: "0.1.0".into(),
+            id: "main".into(),
+            source: fmt_caller,
+            provider: None,
+        });
+        let (fmt_loaded, _) = compile_package_modules_on_av(&fmt_inputs, "app::main", "main")
+            .expect("auto profile through real auto-lang adapter must compile");
+        let fmt_sample = "// 中文 😀\r\nfn __fstr(a Str) Str { return a }\r\nfn main() int {\r\n    let name = \"hi\"\r\n    let explicit = __fstr(\"手写\")\r\n    let s = f\"中文😀${name}尾\"\r\n    return 1\r\n}\r\n";
+        let fmt_out = run_aace_frontend_on_av(&fmt_loaded, &format!("0|{fmt_sample}")).unwrap();
+        assert!(fmt_out.starts_with("ID=generated-auto-av CV=2 "), "{fmt_out}");
+        // Cross-repo finding for PLAN-1428 (recorded in the T-04 handoff): the 1427
+        // adapter (`aace_generated_frontend.at::frontend_parse_core`) calls
+        // `project_format_text` before the strict `assert_lossless` check, so real
+        // non-empty captures make the strict path refuse with -8 while the tolerant
+        // observation and the auto-parser-native `parse_semantic_source` both succeed.
+        // Before this task captures were always empty and the ordering bug was latent.
+        assert!(
+            fmt_out.contains("STRICT=-8 SROWS=0 OBS=111 CAPS=2"),
+            "expected adapter ordering finding (strict -8 / tolerant OK / 2 captures): {fmt_out}"
+        );
+        assert!(fmt_out.contains("str-lit 140..150 0 0 16"), "prefix format fragment must carry flag 16 via adapter:\n{fmt_out}");
+        assert!(fmt_out.contains("str-lit 157..160 0 0 16"), "suffix format fragment must carry flag 16 via adapter:\n{fmt_out}");
+        assert!(fmt_out.contains("ident 138..138 0 0 8"), "synthesized __fstr ident must carry flag 8 via adapter:\n{fmt_out}");
+
+        println!("PLAN-021 T-04 V-03 [auto profile real format capture via real adapter + 1428 ordering finding]: PASS");
+    });
+}
+
+#[test]
+fn t04_real_format_capture_and_handwritten_parity() {
+    run_on_big_stack(|| {
+        let lang_root = auto_lang_root();
+        let g_src = fs::read_to_string(lang_root.join("grammars/auto-source.at")).unwrap();
+        let auto_prog = compile_grammar(&g_src, Some("auto")).unwrap();
+        let auto_bundle = generate_aace_frontend(&auto_prog, &[]).unwrap();
+        let (loaded, stats) =
+            compile_aace_frontend_on_av(&auto_bundle, "aace_format_capture_report").unwrap();
+        assert!(stats.analysis_bytes <= AACE_MAX_VERIFY_ANALYSIS_BYTES);
+
+        // 1424 real-source sample: Chinese + emoji + CRLF + authored `f"..."` + handwritten `__fstr`.
+        let sample = "// 中文 😀\r\nfn __fstr(a Str) Str { return a }\r\nfn main() int {\r\n    let name = \"hi\"\r\n    let explicit = __fstr(\"手写\")\r\n    let s = f\"中文😀${name}尾\"\r\n    return 1\r\n}\r\n";
+        let out = run_aace_frontend_on_av(&loaded, sample).unwrap();
+        let first = out.lines().next().unwrap();
+        assert!(first.starts_with("RC ") && !first.starts_with("RC -"), "{out}");
+        assert!(first.contains("CAPS 2 "), "expected 2 authored format fragments: {first}");
+        assert!(first.contains("DIAGS 0"), "expected no diagnostics: {first}");
+
+        // Capture raw ranges point at the authored text fragments `中文😀` (140..150) and `尾` (157..160).
+        assert!(out.contains("CAP "), "missing capture rows:\n{out}");
+        let expected_prefix_lo = sample.find("中文😀${").unwrap();
+        let expected_prefix_hi = expected_prefix_lo + "中文😀".len();
+        let expected_suffix_lo = sample.find("尾\"").unwrap();
+        let expected_suffix_hi = expected_suffix_lo + "尾".len();
+        let cap_lines: Vec<&str> = out.lines().filter(|l| l.starts_with("CAP ")).collect();
+        assert_eq!(cap_lines.len(), 2, "expected exactly 2 captures:\n{out}");
+        assert!(cap_lines[0].ends_with(&format!(" {expected_prefix_lo}..{expected_prefix_hi}")), "prefix capture: {:?}", cap_lines[0]);
+        assert!(cap_lines[1].ends_with(&format!(" {expected_suffix_lo}..{expected_suffix_hi}")), "suffix capture: {:?}", cap_lines[1]);
+
+        // AST: synthetic `__fstr` ident is flag 8 (generated), the two `str-lit` fragment rows are flag 16 (format text),
+        // and the handwritten `__fstr` ident/str-lit retain author identity (flag 0).
+        let ast_start = out.find("AST\n").unwrap();
+        let ast_end = out.find("DIAGDETAIL\n").unwrap();
+        let ast = &out[ast_start..ast_end];
+        let fstr_raw = sample.find("__fstr(\"手写\"").unwrap();
+        let explicit_lit = "\"手写\"";
+        let explicit_str_lo = sample.find(explicit_lit).unwrap();
+        let explicit_str_hi = explicit_str_lo + explicit_lit.len();
+        assert!(ast.contains(&format!("ident {fstr_raw}..{} 0 0 0", fstr_raw + 6)), "handwritten __fstr must keep flags 0:\n{ast}");
+        assert!(ast.contains(&format!("str-lit {explicit_str_lo}..{explicit_str_hi} 0 0 0")), "handwritten literal must keep flags 0:\n{ast}");
+        assert!(ast.contains(&format!("str-lit {expected_prefix_lo}..{expected_prefix_hi} 0 0 16")), "prefix fragment must carry flag 16:\n{ast}");
+        assert!(ast.contains(&format!("str-lit {expected_suffix_lo}..{expected_suffix_hi} 0 0 16")), "suffix fragment must carry flag 16:\n{ast}");
+        assert!(ast.contains(" 0 0 8\n"), "expected one flag-8 generated node:\n{ast}");
+        let gen8: Vec<&str> = ast.lines().filter(|l| l.ends_with(" 0 0 8")).collect();
+        assert_eq!(gen8.len(), 1, "expected exactly one generated node:\n{ast}");
+
+        // Negative: unclosed `${` interpolation after `f"` must report kind 10 at the bad byte, not crash.
+        let bad = "fn main() int { let s = f\"abc ${name\" }";
+        let bad_out = run_aace_frontend_on_av(&loaded, bad).unwrap();
+        assert!(bad_out.starts_with("RC -7 "), "malformed format must fail strict admission: {bad_out}");
+        assert!(bad_out.contains("source.fstr-syntax malformed format string"), "expected format diag:\n{bad_out}");
+
+        println!("PLAN-021 T-04 V-03 [real format capture + handwritten parity]: PASS");
     });
 }
