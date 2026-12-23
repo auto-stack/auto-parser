@@ -1,0 +1,194 @@
+grammar(name: "dockerfile", revision: 1, newline: true, stmt-end: ["nl"], sync: ["nl"]) {
+    tokens {
+        ws(trivia: true) { charset: " \t\r" }
+        line-cont-crlf(trivia: true) { literal: "\\\r\n" }
+        line-cont(trivia: true) { literal: "\\\n" }
+        nl { literal: "\n" }
+        comment(trivia: true) { line-comment: "#" }
+        kw-from { literal: "FROM", ignore-case: true }
+        kw-as { literal: "AS", ignore-case: true }
+        kw-arg { literal: "ARG", ignore-case: true }
+        kw-env { literal: "ENV", ignore-case: true }
+        kw-workdir { literal: "WORKDIR", ignore-case: true }
+        kw-run { literal: "RUN", ignore-case: true }
+        kw-copy { literal: "COPY", ignore-case: true }
+        kw-add { literal: "ADD", ignore-case: true }
+        kw-expose { literal: "EXPOSE", ignore-case: true }
+        kw-volume { literal: "VOLUME", ignore-case: true }
+        kw-user { literal: "USER", ignore-case: true }
+        kw-entrypoint { literal: "ENTRYPOINT", ignore-case: true }
+        kw-cmd { literal: "CMD", ignore-case: true }
+        kw-label { literal: "LABEL", ignore-case: true }
+        kw-healthcheck { literal: "HEALTHCHECK", ignore-case: true }
+        kw-shell { literal: "SHELL", ignore-case: true }
+        kw-stopsignal { literal: "STOPSIGNAL", ignore-case: true }
+        kw-onbuild { literal: "ONBUILD", ignore-case: true }
+        dstring { quote: "\"", escape: true }
+        sstring { quote: "'", escape: true }
+        eq { literal: "=" }
+        colon { literal: ":" }
+        comma { literal: "," }
+        slash { literal: "/" }
+        dot { literal: "." }
+        dash-dash { literal: "--" }
+        dash { literal: "-" }
+        dollar { literal: "$" }
+        lbracket { literal: "[" }
+        rbracket { literal: "]" }
+        lbrace { literal: "{" }
+        rbrace { literal: "}" }
+        amp-amp { literal: "&&" }
+        pipe { literal: "|" }
+        semi { literal: ";" }
+        backslash { literal: "\\" }
+        at { literal: "@" }
+        number { charset: "0-9", cont: "0-9." }
+        ident { charset: "a-zA-Z_", cont: "a-zA-Z0-9_-" }
+    }
+
+    rules {
+        program { many { ref(of: "item") } }
+        item(recover: true) {
+            alt { tok(of: "nl") }
+            alt { ref(of: "from-stmt") }
+            alt { ref(of: "arg-stmt") }
+            alt { ref(of: "env-stmt") }
+            alt { ref(of: "inst-stmt") }
+        }
+        from-stmt {
+            tok(of: "kw-from")
+            many { ref(of: "flag") }
+            ref(of: "image-ref", field: "name")
+            opt {
+                tok(of: "kw-as")
+                ref(of: "stage-name", field: "stage")
+            }
+            opt { tok(of: "nl") }
+        }
+        stage-name {
+            alt { tok(of: "ident") }
+            alt { tok(of: "kw-run") }
+            alt { tok(of: "kw-add") }
+            alt { tok(of: "kw-copy") }
+            alt { tok(of: "kw-user") }
+        }
+        image-ref {
+            ref(of: "image-part")
+            many { ref(of: "image-part") }
+        }
+        image-part {
+            alt { tok(of: "ident") }
+            alt { tok(of: "number") }
+            alt { tok(of: "slash") }
+            alt { tok(of: "colon") }
+            alt { tok(of: "dot") }
+            alt { tok(of: "dash") }
+            alt { tok(of: "at") }
+            alt { ref(of: "var-ref") }
+        }
+        arg-stmt {
+            tok(of: "kw-arg")
+            tok(of: "ident", field: "name")
+            opt {
+                tok(of: "eq")
+                many { ref(of: "arg-tok") }
+            }
+            opt { tok(of: "nl") }
+        }
+        env-stmt {
+            tok(of: "kw-env")
+            tok(of: "ident", field: "name")
+            opt { tok(of: "eq") }
+            many { ref(of: "arg-tok") }
+            opt { tok(of: "nl") }
+        }
+        inst-stmt {
+            ref(of: "inst-kw", field: "name")
+            many { ref(of: "arg-tok") }
+            opt { tok(of: "nl") }
+        }
+        inst-kw {
+            alt { tok(of: "kw-workdir") }
+            alt { tok(of: "kw-run") }
+            alt { tok(of: "kw-copy") }
+            alt { tok(of: "kw-add") }
+            alt { tok(of: "kw-expose") }
+            alt { tok(of: "kw-volume") }
+            alt { tok(of: "kw-user") }
+            alt { tok(of: "kw-entrypoint") }
+            alt { tok(of: "kw-cmd") }
+            alt { tok(of: "kw-label") }
+            alt { tok(of: "kw-healthcheck") }
+            alt { tok(of: "kw-shell") }
+            alt { tok(of: "kw-stopsignal") }
+            alt { tok(of: "kw-onbuild") }
+        }
+        flag {
+            tok(of: "dash-dash")
+            ref(of: "flag-name")
+            opt {
+                tok(of: "eq")
+                ref(of: "flag-val")
+            }
+        }
+        flag-name {
+            alt { tok(of: "ident") }
+            alt { tok(of: "kw-from") }
+            alt { tok(of: "kw-as") }
+            alt { tok(of: "kw-arg") }
+            alt { tok(of: "kw-env") }
+            alt { tok(of: "kw-user") }
+        }
+        flag-val {
+            alt { tok(of: "dstring") }
+            alt { tok(of: "sstring") }
+            alt { tok(of: "ident") }
+            alt { tok(of: "number") }
+            alt { tok(of: "slash") }
+            alt { tok(of: "colon") }
+            alt { tok(of: "dot") }
+        }
+        var-ref {
+            alt {
+                tok(of: "dollar")
+                tok(of: "lbrace")
+                tok(of: "ident")
+                tok(of: "rbrace")
+            }
+            alt {
+                tok(of: "dollar")
+                tok(of: "ident")
+            }
+        }
+        arg-tok {
+            alt { tok(of: "dstring") }
+            alt { tok(of: "sstring") }
+            alt { ref(of: "var-ref") }
+            alt { ref(of: "flag") }
+            alt { tok(of: "ident") }
+            alt { tok(of: "number") }
+            alt { tok(of: "eq") }
+            alt { tok(of: "colon") }
+            alt { tok(of: "comma") }
+            alt { tok(of: "slash") }
+            alt { tok(of: "dot") }
+            alt { tok(of: "dash") }
+            alt { tok(of: "lbracket") }
+            alt { tok(of: "rbracket") }
+            alt { tok(of: "lbrace") }
+            alt { tok(of: "rbrace") }
+            alt { tok(of: "amp-amp") }
+            alt { tok(of: "pipe") }
+            alt { tok(of: "semi") }
+            alt { tok(of: "backslash") }
+            alt { tok(of: "at") }
+            alt { tok(of: "kw-as") }
+            alt { tok(of: "kw-from") }
+        }
+    }
+
+    outline {
+        decl-rule: "from-stmt"
+        name-field: "name"
+    }
+}

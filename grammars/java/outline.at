@@ -1,0 +1,7 @@
+outline(version: 1) {
+    symbol(rule: "class-decl", kind: "class", name: "@name")
+    symbol(rule: "interface-decl", kind: "interface", name: "@name")
+    symbol(rule: "enum-decl", kind: "enum", name: "@name")
+    symbol(rule: "record-decl", kind: "struct", name: "@name")
+    symbol(rule: "method-decl", kind: "function", name: "@name", detail: "@params")
+}

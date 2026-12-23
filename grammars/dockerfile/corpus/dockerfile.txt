@@ -1,0 +1,140 @@
+=== dockerfile multistage ===
+FROM rust:1.85-alpine AS builder
+ARG APP_NAME=demo
+ENV MODE=prod
+WORKDIR /app
+COPY --from=builder /src /app
+FROM alpine:3.20 AS run
+ENTRYPOINT ["/app/demo"]
+---
+(program
+  (item
+    (from-stmt
+      (kw-from)
+      name: (image-ref
+        (image-part
+          (ident))
+        (image-part
+          (colon))
+        (image-part
+          (number))
+        (image-part
+          (dash))
+        (image-part
+          (ident)))
+      (__group_from-stmt_0
+        (kw-as)
+        stage: (stage-name
+          (ident)))
+      (nl)))
+  (item
+    (arg-stmt
+      (kw-arg)
+      name: (ident)
+      (__group_arg-stmt_1
+        (eq)
+        (arg-tok
+          (ident)))
+      (nl)))
+  (item
+    (env-stmt
+      (kw-env)
+      name: (ident)
+      (eq)
+      (arg-tok
+        (ident))
+      (nl)))
+  (item
+    (inst-stmt
+      name: (inst-kw
+        (kw-workdir))
+      (arg-tok
+        (slash))
+      (arg-tok
+        (ident))
+      (nl)))
+  (item
+    (inst-stmt
+      name: (inst-kw
+        (kw-copy))
+      (arg-tok
+        (flag
+          (dash-dash)
+          (flag-name
+            (kw-from))
+          (__group_flag_2
+            (eq)
+            (flag-val
+              (ident)))))
+      (arg-tok
+        (slash))
+      (arg-tok
+        (ident))
+      (arg-tok
+        (slash))
+      (arg-tok
+        (ident))
+      (nl)))
+  (item
+    (from-stmt
+      (kw-from)
+      name: (image-ref
+        (image-part
+          (ident))
+        (image-part
+          (colon))
+        (image-part
+          (number)))
+      (__group_from-stmt_0
+        (kw-as)
+        stage: (stage-name
+          (kw-run)))
+      (nl)))
+  (item
+    (inst-stmt
+      name: (inst-kw
+        (kw-entrypoint))
+      (arg-tok
+        (lbracket))
+      (arg-tok
+        (dstring))
+      (arg-tok
+        (rbracket))
+      (nl))))
+
+=== dockerfile lowercase instructions ===
+from alpine:3.20 as base
+env PORT=8080
+expose 8080
+---
+(program
+  (item
+    (from-stmt
+      (kw-from)
+      name: (image-ref
+        (image-part
+          (ident))
+        (image-part
+          (colon))
+        (image-part
+          (number)))
+      (__group_from-stmt_0
+        (kw-as)
+        stage: (stage-name
+          (ident)))
+      (nl)))
+  (item
+    (env-stmt
+      (kw-env)
+      name: (ident)
+      (eq)
+      (arg-tok
+        (number))
+      (nl)))
+  (item
+    (inst-stmt
+      name: (inst-kw
+        (kw-expose))
+      (arg-tok
+        (number))
+      (nl))))

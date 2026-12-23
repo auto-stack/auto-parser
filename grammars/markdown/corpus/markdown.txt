@@ -1,0 +1,30 @@
+=== markdown headings and fences ===
+# Architecture
+## Backtick Fence
+```py
+def ok() -> int:
+    return 1
+```
+## Tilde Fence
+~~~docker
+FROM alpine:3.20 AS run
+~~~
+---
+(program
+  (block
+    (heading
+      name: (heading-1)))
+  (block
+    (heading
+      name: (heading-2)))
+  (block
+    (code-fence))
+  (block
+    (heading
+      name: (heading-2)))
+  (block
+    (tilde-fence)))
+=== outline-tree
+section Architecture
+  section Backtick Fence
+  section Tilde Fence

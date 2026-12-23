@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.dockerfile",
+    version: "0.1.0",
+    language: "dockerfile",
+    suffixes: [".dockerfile"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

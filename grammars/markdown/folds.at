@@ -1,0 +1,4 @@
+folds(version: 1) {
+    token(of: "code-fence", kind: "region", min-lines: 2)
+    token(of: "tilde-fence", kind: "region", min-lines: 2)
+}

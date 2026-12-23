@@ -1,0 +1,6 @@
+symbols(version: 1) {
+    decl(rule: "from-stmt", kind: "module", name: "@stage")
+    decl(rule: "arg-stmt", kind: "const", name: "@name")
+    decl(rule: "env-stmt", kind: "variable", name: "@name")
+    ref-token(token: "ident")
+}

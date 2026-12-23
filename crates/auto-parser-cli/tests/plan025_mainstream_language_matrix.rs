@@ -289,7 +289,7 @@ fn p025_v02_pack_all_16_verify_dist_tamper_and_single_store_install() {
         String::from_utf8_lossy(&pack_out.stderr)
     );
     let pack_json: Value = serde_json::from_slice(&pack_out.stdout).unwrap();
-    assert_eq!(pack_json["package_count"], 16);
+    assert_eq!(pack_json["package_count"], 20);
 
     let verify_out = run_cli(&["verify-dist", dist_dir.to_str().unwrap(), "--json"]);
     assert!(
@@ -298,9 +298,9 @@ fn p025_v02_pack_all_16_verify_dist_tamper_and_single_store_install() {
         String::from_utf8_lossy(&verify_out.stderr)
     );
     let verify_json: Value = serde_json::from_slice(&verify_out.stdout).unwrap();
-    assert_eq!(verify_json["verified"], 16);
+    assert_eq!(verify_json["verified"], 20);
 
-    // Install ALL 16 packs into ONE autoedit PackageStore (zero suffix conflict).
+    // Install ALL 20 packs into ONE autoedit PackageStore (zero suffix conflict).
     let store = PackageStore::for_host(tmp.path().join("autoedit-store"), "autoedit").unwrap();
     let reg = ExtensionRegistry::autoedit_default();
     let mut rev = 0u64;

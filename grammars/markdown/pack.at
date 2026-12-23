@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.markdown",
+    version: "0.1.0",
+    language: "markdown",
+    suffixes: [".md", ".markdown"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

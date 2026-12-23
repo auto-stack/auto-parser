@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.java",
+    version: "0.1.0",
+    language: "java",
+    suffixes: [".java"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)
