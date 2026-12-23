@@ -1,0 +1,8 @@
+pack(
+    id: "auto.lang.cpp",
+    version: "0.1.0",
+    language: "cpp",
+    suffixes: [".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"],
+    host: "autoedit",
+    host_api: "1.0.0"
+)

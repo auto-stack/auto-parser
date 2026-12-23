@@ -200,7 +200,7 @@ fn p007_v02_mainstream_grammars_check_corpus_and_lossless() {
         false,
     )
     .unwrap();
-    assert_eq!(corpus.total_packs, 16);
+    assert_eq!(corpus.total_packs, 20);
     assert_eq!(corpus.failed, 0, "corpus failures found: {corpus:#?}");
     assert!(corpus.passed >= 28);
 
@@ -362,10 +362,10 @@ fn p007_v04_pack_all_dist_manifest_and_verify_tamper() {
     );
     let pack_json: Value = serde_json::from_slice(&pack_out.stdout).unwrap();
     assert_eq!(pack_json["schema"], "auto-parser.dist/v1");
-    assert_eq!(pack_json["package_count"], 16);
+    assert_eq!(pack_json["package_count"], 20);
 
     let pkgs = pack_json["packages"].as_array().unwrap();
-    assert_eq!(pkgs.len(), 16);
+    assert_eq!(pkgs.len(), 20);
     let html_entry = pkgs.iter().find(|p| p["language"] == "html").unwrap();
     assert_eq!(html_entry["has_outline"], true);
     assert_eq!(html_entry["has_injections"], true);
@@ -391,8 +391,8 @@ fn p007_v04_pack_all_dist_manifest_and_verify_tamper() {
         String::from_utf8_lossy(&verify_out.stderr)
     );
     let verify_json: Value = serde_json::from_slice(&verify_out.stdout).unwrap();
-    assert_eq!(verify_json["package_count"], 16);
-    assert_eq!(verify_json["verified"], 16);
+    assert_eq!(verify_json["package_count"], 20);
+    assert_eq!(verify_json["verified"], 20);
 
     // 3. Negative control: 1-byte tamper of `yaml.apepkg` causes `verify-dist` to fail.
     let yaml_pkg = dist_dir.join("yaml.apepkg");

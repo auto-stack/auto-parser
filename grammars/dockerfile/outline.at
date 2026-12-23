@@ -1,0 +1,5 @@
+outline(version: 1) {
+    symbol(rule: "from-stmt", kind: "module", name: "@name")
+    symbol(rule: "arg-stmt", kind: "variable", name: "@name")
+    symbol(rule: "env-stmt", kind: "variable", name: "@name")
+}

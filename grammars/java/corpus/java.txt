@@ -1,0 +1,158 @@
+=== java basic declarations ===
+package com.example;
+import java.util.List;
+public class Service {
+    private int count = 0;
+    public int add(int x) {
+        return count + x;
+    }
+}
+---
+(program
+  (item
+    (package-decl
+      (kw-package)
+      name: (qual-ident
+        (ident)
+        (__group_qual-ident_13
+          (dot)
+          (ident)))
+      (semi)))
+  (item
+    (import-decl
+      (kw-import)
+      path: (import-path
+        (ident)
+        (__group_import-path_0
+          (dot)
+          (ident-or-star
+            (ident)))
+        (__group_import-path_0
+          (dot)
+          (ident-or-star
+            (ident))))
+      (semi)))
+  (item
+    (class-decl
+      (mod-or-anno
+        (modifier
+          (kw-public)))
+      (kw-class)
+      name: (ident)
+      body: (block
+        (lbrace)
+        (item
+          (field-decl
+            (mod-or-anno
+              (modifier
+                (kw-private)))
+            (type-ref
+              (type-base
+                (prim-type
+                  (kw-int))))
+            name: (ident)
+            (__group_field-decl_10
+              (eq)
+              (expr-tok
+                (number)))
+            (semi)))
+        (item
+          (method-decl
+            (mod-or-anno
+              (modifier
+                (kw-public)))
+            ret: (type-ref
+              (type-base
+                (prim-type
+                  (kw-int))))
+            name: (ident)
+            params: (paren-group
+              (lparen)
+              (paren-item
+                (expr-tok
+                  (prim-type
+                    (kw-int))))
+              (paren-item
+                (expr-tok
+                  (ident)))
+              (rparen))
+            body: (method-body
+              (block
+                (lbrace)
+                (item
+                  (stmt
+                    (kw-return)
+                    (expr-tok
+                      (ident))
+                    (expr-tok
+                      (plus))
+                    (expr-tok
+                      (ident))
+                    (semi)))
+                (rbrace)))))
+        (rbrace)))))
+
+=== java error recovery ===
+public class Broken( { return ; }
+public class Ok {
+    public int value() {
+        return 1;
+    }
+}
+---
+=== expect-error
+(program
+  (item ERROR
+    (MISSING)
+    (kw-public))
+  (item ERROR
+    (MISSING)
+    (kw-class))
+  (item ERROR
+    (MISSING)
+    (ident))
+  (item ERROR
+    (MISSING)
+    (lparen))
+  (item
+    (stmt
+      (block
+        (lbrace)
+        (item
+          (stmt
+            (kw-return)
+            (semi)))
+        (rbrace))))
+  (item
+    (class-decl
+      (mod-or-anno
+        (modifier
+          (kw-public)))
+      (kw-class)
+      name: (ident)
+      body: (block
+        (lbrace)
+        (item
+          (method-decl
+            (mod-or-anno
+              (modifier
+                (kw-public)))
+            ret: (type-ref
+              (type-base
+                (prim-type
+                  (kw-int))))
+            name: (ident)
+            params: (paren-group
+              (lparen)
+              (rparen))
+            body: (method-body
+              (block
+                (lbrace)
+                (item
+                  (stmt
+                    (kw-return)
+                    (expr-tok
+                      (number))
+                    (semi)))
+                (rbrace)))))
+        (rbrace)))))

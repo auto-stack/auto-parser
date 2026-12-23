@@ -70,7 +70,7 @@ fn p008_v01_autodown_host_v2_pack_verify_and_multilevel_outline() {
 
     // Multi-level headings extract at levels 1..=4 with stripped titles.
     let (pkg, outline_c, _) = cat
-        .select_contribution(OUTLINE_POINT, ".md")
+        .select_contribution(OUTLINE_POINT, ".ad")
         .unwrap()
         .expect("expected editor.outline/v1 contribution");
     let outline_bytes = store.read_contribution_payload(pkg, &outline_c).unwrap();
@@ -85,7 +85,7 @@ fn p008_v01_autodown_host_v2_pack_verify_and_multilevel_outline() {
 
     // Non-trivia `# ` headings must NOT be misclassified as `Category::Comment` in syntax_v2.
     let (pkg_s, syn_c, _) = cat
-        .select_contribution(SYNTAX_V2_POINT, ".md")
+        .select_contribution(SYNTAX_V2_POINT, ".ad")
         .unwrap()
         .expect("expected editor.syntax/v2 contribution");
     let syn_bytes = store.read_contribution_payload(pkg_s, &syn_c).unwrap();
@@ -131,7 +131,7 @@ fn p008_v02_autoedit_all_9_packs_syntax_folding_outline_and_sql_ignore_case() {
         String::from_utf8_lossy(&pack_out.stderr)
     );
     let manifest: Value = serde_json::from_slice(&pack_out.stdout).unwrap();
-    assert_eq!(manifest["package_count"], 16);
+    assert_eq!(manifest["package_count"], 20);
 
     let store = PackageStore::for_host(&store_root, "autoedit").unwrap();
     let reg = ExtensionRegistry::autoedit_default();
@@ -233,7 +233,8 @@ fn p008_v02_autoedit_all_9_packs_syntax_folding_outline_and_sql_ignore_case() {
 
     // 4. Outlines work across autodown, toml, tsmini, pymini, sql.
     for (suffix, sample_rel) in [
-        (".md", "grammars/autodown/samples/sample.md"),
+        (".ad", "grammars/autodown/samples/sample.md"),
+        (".md", "grammars/markdown/samples/sample.md"),
         (".toml", "grammars/toml/samples/sample.toml"),
         (".ts", "grammars/tsmini/samples/sample.ts"),
         (".py", "grammars/pymini/samples/sample.py"),

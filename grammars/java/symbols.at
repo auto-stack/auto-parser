@@ -1,0 +1,11 @@
+symbols(version: 1) {
+    decl(rule: "package-decl", kind: "module", name: "@name")
+    decl(rule: "class-decl", kind: "class", name: "@name")
+    decl(rule: "interface-decl", kind: "interface", name: "@name")
+    decl(rule: "enum-decl", kind: "enum", name: "@name", body: "@body")
+    decl(rule: "record-decl", kind: "struct", name: "@name", params: "@params")
+    decl(rule: "method-decl", kind: "function", name: "@name", params: "@params", ret: "@ret", body: "@body")
+    decl(rule: "field-decl", kind: "variable", name: "@name")
+    import(rule: "import-decl", path: "@path")
+    ref-token(token: "ident")
+}

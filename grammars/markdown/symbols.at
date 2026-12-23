@@ -1,0 +1,4 @@
+symbols(version: 1) {
+    decl(rule: "heading", kind: "module", name: "@name")
+    ref-token(token: "word")
+}

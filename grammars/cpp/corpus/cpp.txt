@@ -1,0 +1,140 @@
+=== cpp basic declarations ===
+#include <vector>
+#define LIMIT 16
+namespace demo {
+class Counter {
+public:
+    int add(int x) {
+        return total + x;
+    }
+private:
+    int total = 0;
+};
+}
+---
+(program
+  (item
+    (namespace-decl
+      (kw-namespace)
+      name: (qual-ident
+        (ident))
+      body: (block
+        (lbrace)
+        (item
+          (class-decl
+            (kw-class)
+            name: (ident)
+            body: (block
+              (lbrace)
+              (item
+                (access-label
+                  (access-kw
+                    (kw-public))
+                  (colon)))
+              (item
+                (fn-decl
+                  ret: (type-spec
+                    (type-prefix
+                      (prim-type
+                        (kw-int))))
+                  name: (qual-ident
+                    (ident))
+                  params: (paren-group
+                    (lparen)
+                    (paren-item
+                      (expr-tok
+                        (prim-type
+                          (kw-int))))
+                    (paren-item
+                      (expr-tok
+                        (ident)))
+                    (rparen))
+                  body: (fn-body
+                    (block
+                      (lbrace)
+                      (item
+                        (stmt
+                          (kw-return)
+                          (expr-tok
+                            (ident))
+                          (expr-tok
+                            (plus))
+                          (expr-tok
+                            (ident))
+                          (semi)))
+                      (rbrace)))))
+              (item
+                (access-label
+                  (access-kw
+                    (kw-private))
+                  (colon)))
+              (item
+                (var-decl
+                  (type-spec
+                    (type-prefix
+                      (prim-type
+                        (kw-int))))
+                  name: (ident)
+                  (__group_var-decl_5
+                    (eq)
+                    (expr-tok
+                      (number)))
+                  (semi)))
+              (rbrace))
+            (semi)))
+        (rbrace)))))
+
+=== cpp error recovery ===
+int broken( { return ; }
+int ok(int x) {
+    return x;
+}
+---
+=== expect-error
+(program
+  (item ERROR
+    (MISSING)
+    (kw-int))
+  (item ERROR
+    (MISSING)
+    (ident))
+  (item ERROR
+    (MISSING)
+    (lparen))
+  (item
+    (stmt
+      (block
+        (lbrace)
+        (item
+          (stmt
+            (kw-return)
+            (semi)))
+        (rbrace))))
+  (item
+    (fn-decl
+      ret: (type-spec
+        (type-prefix
+          (prim-type
+            (kw-int))))
+      name: (qual-ident
+        (ident))
+      params: (paren-group
+        (lparen)
+        (paren-item
+          (expr-tok
+            (prim-type
+              (kw-int))))
+        (paren-item
+          (expr-tok
+            (ident)))
+        (rparen))
+      body: (fn-body
+        (block
+          (lbrace)
+          (item
+            (stmt
+              (kw-return)
+              (expr-tok
+                (ident))
+              (semi)))
+          (rbrace))))))
