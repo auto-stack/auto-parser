@@ -177,7 +177,7 @@ fn v04_eight_configs_rebuild_twice_check_and_reject_tamper() {
 #[test]
 fn v04_cli_written_scalar_and_overlay_bundles_run_on_av() {
     let started = std::time::Instant::now();
-    run_on_big_stack(|| {
+    run_on_big_stack(move || {
         let lang_root = auto_lang_root();
         let tmp = tempfile::tempdir().unwrap();
         let mut written = |config: &str, profile: &str, overlay: Option<&str>| -> auto_parser_dialect::AaceFrontendBundle {
