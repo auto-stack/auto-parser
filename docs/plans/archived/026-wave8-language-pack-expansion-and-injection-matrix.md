@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-026
-status: executing
+status: archived
 feature_name: Phase 10：Wave VIII 语言包扩充（C++ / Java / Dockerfile / Markdown）与多语言代码围栏注入矩阵
 author: [Antigravity]
 created_at: 2026-12-23
 updated_at: 2026-12-23
 plan_revision: 1
-current_step: 1
+current_step: 4
 total_steps: 4
 depends_on: [PLAN-025]
 ---
@@ -31,7 +31,16 @@ depends_on: [PLAN-025]
 
 ## 3. 任务清单
 
-- [ ] **T-01**：编写 `cpp` / `java` / `dockerfile` / `markdown` 语言包并更新 `autodown`
-- [ ] **T-02**：更新 `plan007` 20 包目录并新增 `plan026_wave8_ecosystem_and_injection_matrix.rs`
-- [ ] **T-03**：`auto-ui` 补 `Dockerfile` basename 匹配与 `plan026` E2E 测试（并迁移 2 处 `.md` 旧用例为 `.ad`）
-- [ ] **T-04**：全量回归验证、独立复审、合入主分支、更新路线图并归档推送
+- [x] **T-01**：编写 `cpp` / `java` / `dockerfile` / `markdown` 语言包并更新 `autodown`
+- [x] **T-02**：更新 `plan007` 20 包目录并新增 `plan026_wave8_ecosystem_and_injection_matrix.rs`
+- [x] **T-03**：`auto-ui` 补 `Dockerfile` basename 匹配与 `plan026` E2E 测试（并迁移 2 处 `.md` 旧用例为 `.ad`）
+- [x] **T-04**：全量回归验证、独立复审、合入主分支、更新路线图并归档推送
+
+## 4. 验证与复审记录
+
+- 合并提交：`auto-parser` `47ece6e` → `a0ebfdc` (`main`)；`auto-ui` `e76c8b8e6` → `22d5f4143` (`master`)；前置 `auto-lang` `PLAN-1436` (`d51298ef65`) 与 EOF 检查点越界修复 (`17617e9745`)。
+- `auto-parser-core`: **23/23 PASS**。
+- `auto-parser-cli`: `plan005` 4/4、`plan007` 4/4（20/20 包）、`plan008` 2/2、`plan023` 1/1、`plan024` 3/3、`plan025` 3/3、`plan026` 3/3（13/13 围栏注入 + `reused_children >= 12` + 20/20 `pack-all`/`verify-dist`/单 `PackageStore` 零冲突 + 篡改负控）全绿。
+- Layer A 纯净度：`cargo check -p auto-parser-cli --no-default-features --offline -j 4` PASS（`auto-parser-core`/`auto-parser-cli` 零警告）。
+- `auto-ui`: `cargo test -p auto-ui-runtime --lib ape::tests --offline -j 4` **19/19 PASS**（含 `Dockerfile`/`Dockerfile.prod` 无后缀匹配、`markdown` 多语言 `INJ1` 联调与卸载 GC 归零）。
+- 独立复审：已核 `cpp`/`java` `symbols.at` 不在容器节点上误置 `body`（保证方法/函数进入骨架），`dockerfile` 支持 `flag-name`/`stage-name`/`line-cont` 多行续行折叠，`markdown` 与 `autodown`（`.ad`）零后缀冲突，无残余临时改动。

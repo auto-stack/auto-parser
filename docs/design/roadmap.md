@@ -148,6 +148,14 @@
 
 > **并行边界**：Phase 9 全程位于 Layer A（`auto-parser-core` + `auto-ape` + `auto-ui-runtime` + `auto-edit`），与 Phase 8（AACE 生成式纯 Auto 前端）职责正交、互不阻塞。
 
+---
+
+## Phase 10：Wave VIII 语言包生态扩充与 Markdown 多语言围栏注入矩阵（✅ 已完成）
+
+- 1. ✅ **[PLAN-026](../plans/archived/026-wave8-language-pack-expansion-and-injection-matrix.md) · Phase 10（APE Wave VIII）· `cpp`/`java`/`dockerfile`/`markdown` 语言包与 13 语言围栏注入矩阵**（`archived` @ `a0ebfdc`，配对 `auto-ui` @ `22d5f4143` / 前置 `auto-lang` `PLAN-1436` @ `d51298ef65` & EOF 越界修复 @ `17617e9745`）
+  - 新增 4 套生产级 `.apepkg` 语言包（总计 **20/20** 通过 `pack-all`/`verify-dist` 且单 `autoedit` `PackageStore` 零冲突）：`cpp`、`java`、`dockerfile`（含 `line-cont` 多行续行折叠、`flag-name`/`stage-name` 关键词避让及 `auto-ui` `Dockerfile`/`Dockerfile.*` 无后缀匹配）、`markdown`（` ``` ` 与 `~~~` 双围栏 + 13 语言别名注入矩阵，`autodown` 后缀收窄为 `[".ad"]` 并对齐别名）。
+  - `auto-parser-core` 23/23、`plan005`/`007`/`008`/`023`/`024`/`025`/`026` 全绿（13/13 围栏注入零错误、单围栏编辑 `reused_children >= 12`）、`--no-default-features` Layer A 纯净零警告；`auto-ui` `ape::tests` 19/19 PASS（卸载 GC 归零）。
+
 <a id="spark-4-5"></a>
 
 ## Phase 4B 至 5B 的开工与交接
