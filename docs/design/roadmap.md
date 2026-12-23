@@ -20,7 +20,7 @@
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（✅ 已收口 / 旧轨冻结）** | 同源生成零开销 Rust/Auto 静态投影代码，并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态（注：`project.rs` 替换路线已随 [06](06-aace-generated-auto-frontend.md) 冻结） | Phase 4 完成 | `PLAN-014`（`reviewed`：生成器已合入 `main`，Wave 0 试点已并入 `PLAN-017/018` 合入 `master`）；`PLAN-015`（已归档） |
 | **Phase 6 · 双轨并行前端替换与生态收口（✅ 已完成 · 随 M8 RACE 退役）** | `auto-parser` 侧补齐 `host-crate`/Wave 1/`diag-rules`/Stage A Auto AST/`codegen-bundle`；`auto-lang` 抽离 `ace-source-ast` + 独立 `ace-frontend-autoparser` + feature flag 双轨分波迁移并通过 AutoUI/AGE/AutoOS 门禁与默认切换（不再继续扩展 `project.rs`） | Phase 5A 完成 | `PLAN-016`（已归档）；`PLAN-017`（已归档）；`PLAN-018`（已归档） |
 | **Phase 7 · Stage A AACE 前端与 Stage B 自举不动点（✅ 已完成）** | 同源 `--lang auto` 生成前端原型，Auto 发射器读取 Rust 预处理的 APIR1，核对 Stage A 三份输出字节相同 | Phase 6C 完成 | `PLAN-019`（已归档） |
-| **[Phase 8 · 生成式 Auto 前端](#phase8)** | M4 提前接入，M5 固化生成并启动 Auto 直读，M6 交服务，M7 自举，M8 生产接管 | 生成器按 Parser-020 输入启动，真实消费按模块依赖接续 | Parser-020 已归档，021 r3 执行中，022 r2 仍为草案 |
+| **[Phase 8 · 生成式 Auto 前端](#phase8)** | M4 提前接入，M5 固化生成并启动 Auto 直读，M6 交服务，M7 自举，M8 生产接管 | 生成器按 Parser-020 输入启动，真实消费按模块依赖接续 | Parser-020 已归档，021 r3 执行中，027 可独立验证候选，022 r2 仍为草案 |
 
 ---
 
@@ -128,7 +128,8 @@
 | 主责计划与状态 | 可开始的工作 | 下游接收 |
 |---|---|---|
 | [Parser-020](../plans/archived/020-aace-aot-auto-frontend-codegen.md) · 已归档 | `eeb5acd` 已交 `--target aace-frontend`，Windows 样本覆盖九种语法或配置、100 步增量、生成核验与 AV。最大单函数 1,755,104 B | 作为 Spark 复建输入。真实独立模块、完整映射及语义消费由 021 复验 |
-| [Parser-021 r3](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) · executing，5/7 | T-01～04 及 T-04b 已交 Spark 并通过阶段复审。1428 的八套配置锁定 `8125b5c`，含大文件格式捕获、宿主页转换、增量字节域、严格 `--check` 和 CLI 校验。断言加固见 `0ee413d` | [语言仓](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#entry)已归档 1422～1429、1431。1430 进行中，1432 先准备、后合流。T-05 继续 M5 SDK、插件与旧工具替代证明。V-05 待 Windows/Aunix，T-06 待最终复核 |
+| [Parser-021 r3](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) · executing，5/7 | T-01～04 及 T-04b 已交 Spark 并通过阶段复审。1428 的八套配置锁定 `8125b5c`，含大文件格式捕获、宿主页转换、增量字节域、严格 `--check` 和 CLI 校验。断言加固见 `0ee413d` | [语言仓](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#entry)已归档 1422～1429、1431。1430 进行中，1432 先做 T-00、后合流。T-05 本仓 SDK 重建和插件测试已通过阶段复审。[语言仓 1438、1439](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-third)分别交外部包消费和旧表重建，实际退役及 V-05 双端复验仍待办，T-06 待最终复核 |
+| [Parser-027](../plans/027-aace-incremental-diagnostics-and-host-output.md) · drafting，0/6 | 确认后从 `main` 另开专树，修复增量词法诊断、编辑头范围与宿主输出，独立交[候选](06-aace-generated-auto-frontend.md#candidate) | 可与 1430、1432 T-00、1438 并行。八配置对照与旧版恢复交语言仓。维持 1428 原锁，采纳新生成器需另验 |
 | [Parser-022 r2](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md) · drafting，0/6 | 接 021 和实际所需 M6 服务后进入 M7。独立验证生成器、前端和编译器三代及 AA2R 恢复，再删旧语法机 | M8 退役 Rust 过渡桥，重建 CLI、SDK、IDE、应用与安装包并恢复。产品验收后才切换 |
 
 **平台进度分列。** 普通研发在 Spark Linux ARM64 完成。Windows 和 Aunix x64 在各期迁移案接收对应版本，按 [M4～M13 平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#stage) 集中复验。M7 在 Spark、Windows 各自验宿主自举，Aunix 核实际输出和产品。未执行、排除、失败与通过分别记录。

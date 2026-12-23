@@ -146,9 +146,7 @@ depends_on: [PLAN-020]
   - **复审后测试加固提交**：`plan-021-dev@0ee413d`（仅 `plan021_aace_integration.rs` 与 `crates/auto-parser-cli/Cargo.toml`，**生成器与 8 配置 bundle 字节不变**）。release 复跑：`plan021_aace_integration` 13/13 PASS（`49.33s`，峰值 RSS `1,736,472 kB`）；`plan021_t04b_cli_guards` 3/3 PASS（`0.67s`）；`plan020_aace_aot_frontend` 5/5 PASS（`288.31s`；v05 `scalar 100/100 MATCH total_reused_decls=100`、`json 100/100 MATCH total_reused_containers=600`；re-run 绑定 `0ee413d`；日志见 `t04b/plan021-release-final.log`、`t04b/cli-guards-release.log`、`t04b/plan020-release.log`）。
   - 未闭环项不变：T-05 `generate-grammar.rs` 退役（需语言仓替代证明）、V-05 Windows/Aunix、T-06 最终复核/合入/归档；1428 已基于 `8125b5c` 重锁 `aace-dev@94a3e0c2c`。
 
-<a id="m4-handoff"></a>
-
-### 2026-12-23 · 当前交接与实施顺序
+### 2026-12-23 · T-05 本仓测试前的交接快照
 
 按 §4 勾选及阶段复审记录，T-01、T-02、T-03、T-04、T-04b 共五项完成，校正为 `executing` 5/7。保留 r3 的验收范围。V-05 双端实测及 T-06 最终复审仍待执行。
 
@@ -166,3 +164,12 @@ depends_on: [PLAN-020]
 - **`auto-lang` 状态与 `generate-grammar.rs` 退役审计**　只读核查 `~/autostack/auto-lang` `aace-dev@7018b42c7`：`1422`–`1429` 与 `1431` 均已 `archived`（`1428` 已将 40 个生成夹具重锁至 `auto-parser@8125b5c`，`r55-union10` 10/10 组 513 执行全绿，1427 适配器调序后严格路径 `STRICT=66`），仅余 `1430` 与 `1432` 为 `drafting`（0/7）。`tests/aac-syntax/Cargo.toml` 已不再注册 `[[bin]] name = "generate-grammar"`，但源文件与 3 处注释/文档引用（`aac/syntax/syntax_grammar_data.at:1`、`docs/specs/auto-ac/aac-source-frontend.md:79`、`docs/specs/auto-syntax/grammar-contract.md:57`）仍待 `auto-lang` 专案在跨端干净消费复验后删除。已刷新 `~/autostack/plan-artifacts/parser-plan-021/m5-m6-handoff.md`。
 - **仍阻塞 `T-06` 归档的外部项**：① `V-05` Windows（`M4-W`/`M5-W`）与 Aunix x64（`M4-A`/`M5-A`）实机回执；② `auto-lang` 侧物理删除 `generate-grammar.rs` 与 3 处引用（`PLAN-021 r3` 禁止写入 `auto-lang`）；③ `auto-lang` `1430`/`1432`（仍 `drafting`）。
 - **T-05 本仓侧独立复审**：`2026-12-23` · scope: `b0bd837`（`4eb960b..b0bd837`）· outcome: **pass** · reviewer: independent read-only subagent（`70943efb-a8a9-4cdd-a628-e1f656b830ff`）· 确认仅改 4 个文件、`Cargo.lock` 与生成器字节（`8125b5c`）零变动、`plan021_m5_sdk_and_plugins` 无伪通过断言且具 `required-features = ["dialect"]`、文档与 `m5-m6-handoff.md` 事实一致。
+
+<a id="m4-handoff"></a>
+
+### 2026-12-23 · 第三批交接
+
+- 维持 r3 `executing` 5/7。T-05 在本仓的重建与插件测试已通过阶段复审，记录见上。语言仓 [1438 与 1439](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-third)分别准备外部五模块装配和无旧表重建。旧工具可能由 Cargo 自动发现，须核实际目标。保留旧工具和手写对照，替代证明、物理退役、Windows/Aunix 及 T-06 仍按原约定核验。
+- 语言仓状态以 Spark `master` 计划簿为准。1430 正在实施，1432 r3 可先做 T-00，事件结果在 1430 合入后复验。此前按研发分支读到的两案草案状态为历史快照。
+- 1428 原锁来源是 `8125b5c`。本次核对的 `main@e7a09b4` 含变基后生成器 `6ca4374`、断言加固 `d086940` 和消费测试 `cfaab0d`。模板相同，core 有变动，不能直接沿用原工具的全部验证结论。
+- [Parser-027](027-aace-incremental-diagnostics-and-host-output.md) 接 F3、F6 和宿主输出风险。另树研发并交候选，不改 021 历史记录或 1428 锁。原组合如触发差异，保留其实际判定，采纳后再复验。

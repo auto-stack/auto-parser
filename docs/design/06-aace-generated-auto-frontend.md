@@ -149,6 +149,17 @@ grammar.at + overlays/*.at + dialect.at (Schema v2 / Codec v6)
 
 每批交换两仓提交、工具与依赖锁、配置、生成模块摘要、测试输入和实际执行者。Parser-021 先交可消费的中间版本，语言仓再交真实集成结果。双方无需互等对方整案归档。共用文件只设一名写入方。未通过时保留上一组已验组合。
 
+<a id="candidate"></a>
+
+#### 2026-12-23 · 生成器候选与已锁版本并行验证提案
+
+Parser-021 已交的生成器 `8125b5c` 是语言仓 1428 的八配置锁来源。1430、1432 可继续使用该版本。增量词法诊断、编辑头整数范围与宿主输出一致性可独立修复，按 [Phase 8](roadmap.md#phase8)交出新的候选提交、实测差异和复建命令。查验 Parser-021 既有证据要区分原提交与变基后提交，保留原记录。
+
+- 增量路径必须从自身的词法过程保留诊断，重用区间需换算原字节位置。以独立冷解析核对内容、次数和次序。真正增量、明确退回冷解析、输入拒绝分开报告。
+- 宿主严格语法拒绝仍应返回可用的原文诊断。格式、布局或转换失败不得把未完成的行或捕获交给调用方。
+- 进入解析器仓 `main` 与语言仓采用是两步。候选不能覆盖 1428 的锁、夹具或 021 的证据。语言仓另验同源双路、重新装配和旧版恢复，实际采用时才更新固定身份。若原版问题影响当前验收，按失败记录并阻塞相应结论。
+- 语言仓独立做仓外目录消费与旧表重建，见 [Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#m4-parallel)。旧表面向手写对照，不能用五模块的生成成功推断可删旧工具。Parser-021 的退役、两端复验和最终复审义务保留。
+
 ### 4.2 已同步的语言仓入口
 
 [联合路线](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13) 管里程碑出口，[Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#generated-frontend) 管共享语义，[平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m4) 管双端迁移，[AAC 路线](../../../auto-lang/docs/design/strategy/aac-delivery-roadmap.md#frontend) 管自举交接。M4 联合签收仍须复核最终矩阵、宿主与目标差异。
