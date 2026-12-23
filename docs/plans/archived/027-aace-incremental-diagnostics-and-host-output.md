@@ -168,6 +168,8 @@ cargo test --workspace --offline -j 4
 - **验证终态**　release 档 `plan027_aace_incremental` 12/12、`plan027_candidate_rebuild` 2/2、plan021 CLI 两目标通过；V-05 scalar/JSON 各 100 步全部 `MATCH`，冷回退 0；workspace debug 130 过 / 7 败，7 败均为既有项（见上）。`auto-parser` crate 零新增告警。
 - **剩余**　语言仓采用候选、重锁与旧版恢复另案；1428 锁未动。Windows、Aunix 未验。语言仓需提供一个同时含 `auto-ape::parse_editor_parser_manifest` 与 `aace-dev` 适配器文件的检出，并处理 `#![script]` 参考解析差异。候选八配置与交接材料在归档时折入上表，临时目录按仓规清理。
 
+2026-12-24 · stage: cleaned · 专树 `~/.codex/worktrees/parser-027/{auto-parser,auto-lang}` 与分支 `plan-027-dev` 已移除（移除前核：无符号链接，0 个未落地提交，仅 `Cargo.lock` 的 `rustix` 一行未提交）。Spark 无 `wt-guard.ps1`，以等价的手动链接检查代替。材料目录只保留 `t01/`、`s6/`、`t04/`（约 69 MB）：候选与基面八配置、摘要、锁副本、复建脚本和交接说明，以 `P027-H1` 登记保留至语言仓完成重锁；构建缓存与基面源码已删。
+
 ## 10. 待澄清事项
 
 如修复必须改变外部签名、页格式、错误码或兼容协议，由生成器负责人给出最小反例、影响配置与下游迁移决策后再改。候选导致语言仓锁失配属预期差异，不能绕过锁。
