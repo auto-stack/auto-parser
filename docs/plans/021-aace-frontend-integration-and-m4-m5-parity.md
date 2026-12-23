@@ -45,7 +45,7 @@ depends_on: [PLAN-020]
 - [x] T-03 · work · 接 T-02。在 `crates/auto-parser-cli/src/dialect_cmd.rs` 与生成器接入声明式领域映射，补齐格式串及 Codec v6 反例，交 1424、1425。V-02、V-03。
 - [x] T-04 · work · 接 T-03 与 1422～1426 首批组合。双路核真实调用、增量及性能，独立复核本期差异后交 M4-W、M4-A。V-01、V-02、V-03、V-05。（Spark 侧已完成：`plan-021-dev@288c0bc`，生成式前端补上真实格式串规整/捕获，独立复核 pass；交 1428–1432 与 M4-W/M4-A。**V-05 双端复验仍待 Windows/Aunix 实际执行**，见[本次交接](#m4-handoff)。）
 - [x] T-04b · work · **Phase 8B-fix（首批复审质量修复与反例加固，阻塞 1428 重锁大文件/宿主消费与 T-06）**。接 T-04，在 `crates/auto-parser-dialect/src/aace_codegen.rs`、`crates/auto-parser-cli/src/dialect_cmd.rs` 与 `crates/auto-parser-dialect/tests/plan021_aace_integration.rs` 逐项闭环：① 修复 `parse_semantic_source_host` 对 `rows`/`diagnostic`/`captures` 的 256↔32768 双向转换并校验 `parse_semantic_source` 输出缓冲布局与空缓冲，新增 >256 元素（>25 AST 行）宿主实跑测试；② 解除 `rt_fstr_format_room` 遗留的 `65536` 扁平上限并按 512 KiB 与分页预算准入，新增 >65,536 B 含 `f"..."` 的格式串捕获测试；③ 修复 `rt_hex_to_bytes`/`rt_parse_int`/`identifier` 的 `len_bytes()` 与标量 `char_at()` 混用，补非 ASCII 输入返回 `APG -1`（零 `StrIndex` trap）反例；④ 修复 `aace_incremental_report` 的标量下标与 UTF-8 字节偏移混用，补含中文/emoji 的非 ASCII 增量编辑 0-Diff 测试；⑤ 修复 `--check` 的 `normalize_lf(&actual)` 放行磁盘 CRLF 篡改，改为严格逐字节对比并补 CRLF 篡改拒绝反例；加固 `parse_cst` 保留 `lexd` 诊断、`project_format_text` 拒绝 `ordinal < 0` 且原子失败、`paged_push_with` 页大小守卫及 `dialect_cmd.rs` 拒绝重复 `--target` 与静默忽略标志；⑥ 移除 `plan021_aace_integration.rs` 中 `adm_fast_caller` 恒真 `if (ok_len <= 524288)` 伪准入并改为真实入口校验，补齐 `t02` 精确错误码断言、`t03` `cfg-node`/YAML 嵌套缩进/PyMini 差分与 `LOSSLESS 1` 及 CLI 落盘产物直接装配验证；完成后刷新交接摘要供 1428 重锁。V-01、V-02、V-03。
-- [ ] T-05 · work · M5 接 T-04/T-04b 的接口。锁定 SDK、缓存和插件协议，复核旧工具退役条件。在 `bootstrap/auto-parser-auto/` 验直读原型，给 M6 服务清单及 022 复建输入。V-04、V-05。（**`auto-parser` 侧已完成**：纯 Auto 直读原型 `bootstrap/auto-parser-auto/direct_reader.at`、干净消费重建与失配拒收、`APG1`→`APG2` 真实插件加载/更新/坏包拒收/回滚与 `rt_validate_apg_header` 钩子均已在 `plan021_m5_sdk_and_plugins` 实测通过；`m5-m6-handoff.md` 已刷新至 `auto-lang/aace-dev@7018b42c7`。**仅余跨仓/跨端外部项**：Windows/Aunix 干净消费复验及在 `auto-lang` 计划内物理删除未注册的 `tests/aac-syntax/src/bin/generate-grammar.rs` 与更新 3 处注释/文档引用。）
+- [ ] T-05 · work · M5 接 T-04/T-04b 的接口。锁定 SDK、缓存和插件协议，复核旧工具退役条件。在 `bootstrap/auto-parser-auto/` 验直读原型，给 M6 服务清单及 022 复建输入。V-04、V-05。（**`auto-parser` 侧已完成**：纯 Auto 直读原型 `bootstrap/auto-parser-auto/direct_reader.at`、干净消费重建与失配拒收、`APG1`→`APG2` 真实插件加载/更新/坏包拒收/回滚与 `rt_validate_apg_header` 钩子均已在 `plan021_m5_sdk_and_plugins` 实测通过；`m5-m6-handoff.md` 已刷新至 `auto-lang/aace-dev@7018b42c7`。**外部进度**　语言仓 1438 已验仓外装配，1439 已在 `aace-dev` 移除 Cargo 自动发现的旧工具并更新表头和两份规范。Windows/Aunix 干净消费仍待实测，详见[最新交接](#m4-handoff)。）
 - [ ] T-06 · review / merge · 独立逐项复核 V-01 至 V-05、未验项和回退。记录两仓版本、采用范围和警告，更新路线，归档后按守卫清理。
 
 ## 5. 复审记录
@@ -167,9 +167,11 @@ depends_on: [PLAN-020]
 
 <a id="m4-handoff"></a>
 
-### 2026-12-23 · 第三批交接
+### 2026-12-23 晚 · 第三批交接
 
-- 维持 r3 `executing` 5/7。T-05 在本仓的重建与插件测试已通过阶段复审，记录见上。语言仓 [1438 与 1439](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-third)分别准备外部五模块装配和无旧表重建。旧工具可能由 Cargo 自动发现，须核实际目标。保留旧工具和手写对照，替代证明、物理退役、Windows/Aunix 及 T-06 仍按原约定核验。
-- 语言仓状态以 Spark `master` 计划簿为准。1430 正在实施，1432 r3 可先做 T-00，事件结果在 1430 合入后复验。此前按研发分支读到的两案草案状态为历史快照。
-- 1428 原锁来源是 `8125b5c`。本次核对的 `main@e7a09b4` 含变基后生成器 `6ca4374`、断言加固 `d086940` 和消费测试 `cfaab0d`。模板相同，core 有变动，不能直接沿用原工具的全部验证结论。
+- 保持 r3 `executing` 5/7。T-05 本仓重建与插件测试已通过阶段复审。语言仓 V-04 所需的两项 Spark 交付已归档，跨端消费尚待 M4-W/A、M5-W/A 分期核验。T-06 需复核 V-01～V-05、实际采用、未验范围和回退。
+- [1438](../../../auto-lang/docs/reports/plan-1438.md) 在 `e279d405a` 验证八套外部包 40/40 字节一致、原子装配和磁盘重开 AV。原工具构建曾因 `ace-native` 的 `rustix` 锁依赖缺失退出 101，单次获准离线重建后已还原锁，未证明原组合可直接按锁构建。
+- [1439 r2](../../../auto-lang/docs/reports/plan-1439.md) 在 `ef7e6bf27` 核实旧工具原由 Cargo 自动发现，已用 `aac-grammar-table` 替代、删除旧入口并更新表头和两处规范。手写对照继续可用。此结论限 `aace-dev`，不改变语言仓产品候选。
+- [语言仓排期](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#entry)以 Spark 计划簿为准。1430 执行中，1432 r3 的 T-00 已提交到 `94c431444`，等 1430 复审合入再执行 T-01。AGE 参考测试因 UI 锁首败待复验。此前关于旧工具和两案的进度记录仅反映当时检出。
+- 1428 原锁来源是 `8125b5c`。本次核对的 `main@c0136aa` 含变基后生成器 `6ca4374`、断言加固 `d086940` 和消费测试 `cfaab0d`。模板相同，core 有变动，不能直接沿用原工具的全部验证结论。
 - [Parser-027](027-aace-incremental-diagnostics-and-host-output.md) 接 F3、F6 和宿主输出风险。另树研发并交候选，不改 021 历史记录或 1428 锁。原组合如触发差异，保留其实际判定，采纳后再复验。
