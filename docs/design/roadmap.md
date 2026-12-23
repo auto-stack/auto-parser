@@ -129,7 +129,7 @@
 |---|---|---|
 | [Parser-020](../plans/archived/020-aace-aot-auto-frontend-codegen.md) · 已归档 | `eeb5acd` 已交 `--target aace-frontend`，Windows 样本覆盖九种语法或配置、100 步增量、生成核验与 AV。最大单函数 1,755,104 B | 作为 Spark 复建输入。真实独立模块、完整映射及语义消费由 021 复验 |
 | [Parser-021 r3](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) · executing，5/7 | T-01～T-04 和 T-04b 已交。T-05 本仓 SDK、插件已完成阶段复审，语言仓 [1438](../../../auto-lang/docs/reports/plan-1438.md) 已验八配置外部装配，[1439](../../../auto-lang/docs/reports/plan-1439.md) 已在研发线退役旧工具 | 待 M4/M5 对应的 Windows、Aunix 消费结果及 T-06 最终复核。语言仓 1432 已完成 T-00，等 1430 合入后再核同版事件 |
-| [Parser-027](../plans/027-aace-incremental-diagnostics-and-host-output.md) · drafting，0/6 | **当前可分配**。确认后另开专树，先固定增量词法诊断、整数范围和宿主输出反例，再交[候选](06-aace-generated-auto-frontend.md#candidate) | 不等 1430、1432 或 021 归档。以 1438 的外部消费路径作对照，交新旧八配置差异与恢复命令。沿用 1428 原锁至正式采用 |
+| [Parser-027](../plans/027-aace-incremental-diagnostics-and-host-output.md) · executing，4/6 | 候选 `v3-inc-diags-host-output` 已在 `plan-027-dev` 交 T-01～T-04：增量词法诊断、含错声明不复用、编辑头整数拒绝、宿主输出一并发布，见[候选实测](06-aace-generated-auto-frontend.md#candidate)。待独立复审与合入 | 语言仓采用时以候选八配置差异（各 +8,002 B，`grammar_id` 不变）与恢复命令重锁，并验旧版恢复。沿用 1428 原锁至正式采用。语言仓检出须同时含 `auto-ape::parse_editor_parser_manifest` 与 `aace-dev` 适配器文件，现有提交无一满足，plan020 V-04 `#![script]` 与 plan021 适配器用例因此待语言仓处理 |
 | [Parser-022 r2](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md) · drafting，0/6 | 接 021 和实际所需 M6 服务后进入 M7。独立验证生成器、前端和编译器三代及 AA2R 恢复，再删旧语法机 | M8 退役 Rust 过渡桥，重建 CLI、SDK、IDE、应用与安装包并恢复。产品验收后才切换 |
 
 **平台进度分列。** 普通研发在 Spark Linux ARM64 完成。Windows 和 Aunix x64 在各期迁移案接收对应版本，按 [M4～M13 平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#stage) 集中复验。M7 在 Spark、Windows 各自验宿主自举，Aunix 核实际输出和产品。未执行、排除、失败与通过分别记录。

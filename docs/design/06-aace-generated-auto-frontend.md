@@ -160,6 +160,17 @@ Parser-021 已交的生成器 `8125b5c` 是语言仓 1428 的八配置锁来源�
 - 进入解析器仓 `main` 与语言仓采用是两步。候选不能覆盖 1428 的锁、夹具或 021 的证据。语言仓另验同源双路、重新装配和旧版恢复，实际采用时才更新固定身份。若原版问题影响当前验收，按失败记录并阻塞相应结论。
 - [1438](../../../auto-lang/docs/reports/plan-1438.md) 已交 `8125b5c` 的仓外五模块装配与重开结果。1439 将手写表的生成工具换为 `aac-grammar-table`。二者仅在 Spark 研发线验收，见 [Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#m4-parallel)。Parser-021 还需两端复验和最终复审。
 
+**2026-12-24 · SD-01（[Parser-027](../plans/027-aace-incremental-diagnostics-and-host-output.md)）· 候选的实测条件。** 适用版本是生成器修订 `v3-inc-diags-host-output`（Parser-027 合入 `auto-parser/main` 的提交；contract 仍为 `aace-frontend/v2`、codec v6、页宽 256/32768、`max_source_bytes` 524288）。语言仓 1428 的锁仍是 `8125b5c`（`v2-fstr-capture-t04b`）。本节只约束候选，采用前不改锁、夹具和 021 的证据。
+
+- **增量词法诊断**（`aace_incremental_report`）。拼接记号时同时重建词法诊断：保留的旧前缀按原字节，重扫段按本次扫描，保留的旧后缀按实际字节差平移；重扫范围内的旧诊断丢弃，只留重扫结果。增量解析合并这些诊断后再与冷解析比较。实测新增、平移、修复、撤销和删除五类编辑在真实拼接（`FALLBACK 0`）下词法行（`LEX s..e`）与其余诊断逐行等于冷解析，含多字节文本。v05 的 scalar、JSON 各 100 步仍全部 `MATCH 1`，冷回退 0。
+- **含错误节点的顶层声明不复用**。嫁接只复制树节点，丢该声明当初的恢复诊断。此类声明重新解析，与 `@reuse` 容器的既有规则一致。旧前缀或后缀带词法错的编辑由此与冷解析一致。
+- **报告格式与回退原因不变**。`MATCH 1`/`MATCH 0` 行、`FALLBACK 0/1/2/4/5` 含义照旧。编辑点之后不足 8 个可对齐记号（如文件末尾）时仍报 `FALLBACK 2` 并取冷结果，调用方须按原因区分真实增量与冷回退。
+- **编辑头整数**。四个非负十进制字段以载荷字节数为上限，累加前用减法核对，溢出和越界返回 `BAD_BOUNDS`，不再触发 AV 整数溢出 trap。分隔数量错仍 `BAD_HEADER`，无换行仍 `BAD_PAYLOAD`。合法零、前导零、空插入和文件末尾插入照常接受。
+- **宿主输出**。`parse_semantic_source_host` 先证明 `rows` 与 `captures` 都可转换，再写任一宿主缓冲；转换失败返回 `-9` 且两者皆空。严格语法拒绝仍只发布原始诊断。该失败只能由内部坏页触发，合法外部输入不可达（已用定向端点验证真实转换路径）。256 与 32768 跨页时宿主输出与内部入口逐元素一致。
+- **八配置差异**。基面 `main@cbd94fc` 与 1428 锁 40/40 文件逐字节一致。候选八配置一致变化：`grammar_id` 不变，`source_hash` 变；`aace_frontend_rt.at`、`aace_gen_kinds.at`、`aace_gen_parser.at` 各只改横幅的 `source_hash` 一行，`aace_gen_lexer.at` +43/−1 行，`aace_gen_ast.at` +151/−14 行，总字节各 +8,002。两次生成逐字节一致，`--check` 通过，单字节和 CRLF 篡改均拒收。候选与现锁失配属预期，语言仓采用时另行重锁并验旧版恢复。
+- **单束 AV 路径不覆盖模块可见性**。新增跨模块调用须在生成模块的 `use` 清单中显式引入。以 CLI 落盘五模块做真实多模块装配是必要验证，单束路径会掩盖私有函数和缺失引入。
+- **实测限制**。以上为 Spark Linux ARM64 的 AV release 结果；Windows 与 Aunix 未验。当前只读语言仓检出下，plan020 V-04 的 `auto` `#![script]` 样本与 Rust 参考解析不一致，plan021 的适配器用例缺 `aace-dev` 文件，二者在未改动的基面同样失败，不计入本候选的结论。
+
 ### 4.2 已同步的语言仓入口
 
 [联合路线](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13) 管里程碑出口，[Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#generated-frontend) 管共享语义，[平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m4) 管双端迁移，[AAC 路线](../../../auto-lang/docs/design/strategy/aac-delivery-roadmap.md#frontend) 管自举交接。M4 联合签收仍须复核最终矩阵、宿主与目标差异。
