@@ -54,3 +54,8 @@ required-features = ["dialect"]
 name = "plan021_m5_sdk_and_plugins"
 path = "tests/plan021_m5_sdk_and_plugins.rs"
 required-features = ["dialect"]
+
+[[test]]
+name = "plan027_candidate_rebuild"
+path = "tests/plan027_candidate_rebuild.rs"
+required-features = ["dialect"]
