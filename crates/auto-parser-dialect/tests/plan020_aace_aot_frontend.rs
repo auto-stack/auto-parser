@@ -436,6 +436,8 @@ fn v05_incremental_100_step_edit_sequences_and_reuse() {
             base.push_str(&format!("fn f{i}() int {{ return {i} }}\n"));
         }
         let mut total_reused_decls = 0i64;
+        // PLAN-027: a `MATCH 1` may come from the cold fallback; count both kinds.
+        let mut cold_fallbacks = 0usize;
         let mut cur = base.clone();
         for step in 0..100usize {
             let (e_start, e_end, ins) = if step % 10 == 4 {
@@ -484,13 +486,18 @@ fn v05_incremental_100_step_edit_sequences_and_reuse() {
                 let n: i64 = rest.split_whitespace().next().unwrap().parse().unwrap();
                 total_reused_decls += n;
             }
+            if !out.ends_with("FALLBACK 0\n") {
+                cold_fallbacks += 1;
+            }
             cur = format!("{}{ins}{}", &cur[..e_start], &cur[e_end..]);
         }
         assert!(
             total_reused_decls > 0,
             "expected scalar 100-step sequence to reuse declarations, got 0"
         );
-        println!("V-05 [scalar]: 100/100 MATCH, total_reused_decls={total_reused_decls}");
+        println!(
+            "V-05 [scalar]: 100/100 MATCH, total_reused_decls={total_reused_decls}, cold_fallbacks={cold_fallbacks}"
+        );
 
         // 2. JSON @reuse: 100-step edit sequence verifying container reuse > 0
         let json_g = compile_grammar(
@@ -505,6 +512,7 @@ fn v05_incremental_100_step_edit_sequences_and_reuse() {
             "[\n  {\"id\": 0, \"ok\": true},\n  {\"id\": 1, \"ok\": false},\n  {\"id\": 2, \"ok\": true},\n  {\"id\": 3, \"ok\": false},\n  {\"id\": 4, \"ok\": true},\n  {\"id\": 5, \"ok\": false}\n]\n",
         );
         let mut total_reused_containers = 0i64;
+        let mut cold_fallbacks = 0usize;
         for step in 0..100usize {
             let needle = "\"id\": 3, \"ok\": ";
             let pos = jcur.find(needle).unwrap() + needle.len();
@@ -521,13 +529,18 @@ fn v05_incremental_100_step_edit_sequences_and_reuse() {
                 let n: i64 = rest.split_whitespace().next().unwrap().parse().unwrap();
                 total_reused_containers += n;
             }
+            if !out.ends_with("FALLBACK 0\n") {
+                cold_fallbacks += 1;
+            }
             jcur = format!("{}{ins}{}", &jcur[..pos], &jcur[end..]);
         }
         assert!(
             total_reused_containers > 0,
             "expected JSON @reuse 100-step sequence to reuse containers, got 0"
         );
-        println!("V-05 [json]: 100/100 MATCH, total_reused_containers={total_reused_containers}");
+        println!(
+            "V-05 [json]: 100/100 MATCH, total_reused_containers={total_reused_containers}, cold_fallbacks={cold_fallbacks}"
+        );
     });
 }
 
