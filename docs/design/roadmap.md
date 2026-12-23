@@ -128,7 +128,7 @@
 | 主责计划与状态 | 可开始的工作 | 下游接收 |
 |---|---|---|
 | [Parser-020](../plans/archived/020-aace-aot-auto-frontend-codegen.md) · 已归档 | `eeb5acd` 已交 `--target aace-frontend`，Windows 样本覆盖九种语法或配置、100 步增量、生成核验与 AV。最大单函数 1,755,104 B | 作为 Spark 复建输入。真实独立模块、完整映射及语义消费由 021 复验 |
-| [Parser-021 r2](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) · executing，3/6 | T-01～03 已通过阶段复审。T-04 接[首批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 1422～1425 已交成果，等 1426 合流复验。可先复现原文捕获缺口 | [第二批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-second) 1427～1429 消费配置、捕获与角色映射，1432 复核同版结论。T-05 已有 Auto 直读原型，M5 仍须验 SDK、实际插件装载与回退 |
+| [Parser-021 r3](../plans/021-aace-frontend-integration-and-m4-m5-parity.md) · executing，4/7（T-01～T-04b 已完成并合入 `main`：`6093321` / 生成器 `8125b5c`） | T-04b 已解除格式捕获 65,536 上限并统一增量字节域、宿主 32768 输出转换、严格 `--check` 与 CLI 守卫；8 配置重生成并由 1428 重锁到 `aace-dev@94a3e0c2c`。独立阶段复审 pass（`8125b5c`，加固 `0ee413d`） | 第二批 1427～1432 消费配置、捕获与角色映射（1428/1429 已合入）；1432 复核同版结论。T-05 仍有 `generate-grammar.rs` 退役（待语言仓替代证明）、SDK/插件与 M6 清单；V-05 待 Windows/Aunix 复验；T-06 最终复核归档待办 |
 | [Parser-022 r2](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md) · drafting，0/6 | 接 021 和实际所需 M6 服务后进入 M7。独立验证生成器、前端和编译器三代及 AA2R 恢复，再删旧语法机 | M8 退役 Rust 过渡桥，重建 CLI、SDK、IDE、应用与安装包并恢复。产品验收后才切换 |
 
 **平台进度分列。** 普通研发在 Spark Linux ARM64 完成。Windows 和 Aunix x64 在各期迁移案接收对应版本，按 [M4～M13 平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#stage) 集中复验。M7 在 Spark、Windows 各自验宿主自举，Aunix 核实际输出和产品。未执行、排除、失败与通过分别记录。
