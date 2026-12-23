@@ -106,7 +106,7 @@ fn v04_eight_configs_rebuild_twice_check_and_reject_tamper() {
         let (rc, so, se) = run_args(&codegen_args(&lang_root, profile, overlay, &first, &[]));
         assert_eq!(rc, 0, "{config}: codegen failed: {se}");
         assert!(so.contains("\"source_hash\""), "{config}: expected a JSON report:\n{so}");
-        let (rc, so, se) = run_args(&codegen_args(&lang_root, profile, overlay, &second, &[]));
+        let (rc, _so, se) = run_args(&codegen_args(&lang_root, profile, overlay, &second, &[]));
         assert_eq!(rc, 0, "{config}: second codegen failed: {se}");
         let (one, two) = (read_bundle(&first), read_bundle(&second));
         assert_eq!(one, two, "{config}: two runs must be byte-identical");
@@ -180,7 +180,7 @@ fn v04_cli_written_scalar_and_overlay_bundles_run_on_av() {
     run_on_big_stack(move || {
         let lang_root = auto_lang_root();
         let tmp = tempfile::tempdir().unwrap();
-        let mut written = |config: &str, profile: &str, overlay: Option<&str>| -> auto_parser_dialect::AaceFrontendBundle {
+        let written = |config: &str, profile: &str, overlay: Option<&str>| -> auto_parser_dialect::AaceFrontendBundle {
             let dir = tmp.path().join(config);
             let (rc, _, se) = run_args(&codegen_args(&lang_root, profile, overlay, &dir, &[]));
             assert_eq!(rc, 0, "{config}: codegen failed: {se}");

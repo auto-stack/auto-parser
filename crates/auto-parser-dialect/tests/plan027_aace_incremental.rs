@@ -237,7 +237,7 @@ fn v01_scalar_prefix_error_and_fix() {
     run_on_big_stack(|| {
         let _t = Timed::start("v01_prefix_and_fix");
         let diag = diag_endpoint(&scalar_bundle());
-        let (_base, val0, val2, _fn1, fn3, ins) = scalar_doc();
+        let (_base, val0, _val2, _fn1, fn3, ins) = scalar_doc();
 
         // (c) Lexer error in the retained prefix, edit after it.
         let prefix_err = scalar_src(Some(0), None);
@@ -518,7 +518,7 @@ fn v03_host_outputs_equal_internal_entry_across_pages() {
         let field = |line: &str, name: &str| -> String {
             line.split(&format!(" {name}=")).nth(1).unwrap().split(' ').next().unwrap().to_string()
         };
-        let mut check = |dump: &LoadedModule, src: &str, rc: i64, rows: usize, diags: usize, caps: usize, pages: &str| {
+        let check = |dump: &LoadedModule, src: &str, rc: i64, rows: usize, diags: usize, caps: usize, pages: &str| {
             let out = run_aace_frontend_on_av(dump, src).unwrap();
             assert_eq!(field(&out, "irc"), rc.to_string(), "{src:?}\n{out}");
             assert_eq!(field(&out, "hrc"), rc.to_string(), "{src:?}\n{out}");
