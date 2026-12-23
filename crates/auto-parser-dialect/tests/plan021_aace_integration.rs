@@ -474,13 +474,48 @@ fn t03_declarative_domain_mapping_cfg_prefixless_and_negative_controls() {
         // `cfg-node` sample: named node with optional body, plus pair rows.
         let cfg_node_sample = "name: \"auto-calc\"\nengine \"main\" {\n    mode: \"fast\"\n}\n";
         let cfg_node_out = run_aace_frontend_on_av(&cfg_ast_loaded, cfg_node_sample).unwrap();
-        assert!(
-            cfg_node_out.contains("cfg-node cfg-node "),
-            "expected explicit cfg-node role row, got:\n{cfg_node_out}"
+        // Role rows are `<row> <kind> <role> <start>..<end>` (two cfg- tokens);
+        // AST lines containing `_ cfg-pair 0..17` are not role rows.
+        let is_role_row = |l: &str| {
+            let toks: Vec<&str> = l.split_whitespace().collect();
+            toks.len() == 4
+                && (toks[1] == "cfg-pair" || toks[1] == "cfg-node")
+                && (toks[2] == "cfg-pair" || toks[2] == "cfg-node")
+        };
+        let role_rows: Vec<&str> = cfg_node_out.lines().filter(|l| is_role_row(l)).collect();
+        assert_eq!(
+            role_rows.len(),
+            3,
+            "expected one cfg-node row + one top-level cfg-pair + one nested cfg-pair, got:\n{cfg_node_out}"
         );
         assert!(
-            cfg_node_out.contains("cfg-pair cfg-pair "),
-            "expected nested cfg-pair rows in cfg-node body, got:\n{cfg_node_out}"
+            role_rows.iter().any(|l| l.split_whitespace().nth(1) == Some("cfg-node")),
+            "expected explicit cfg-node role row, got:\n{cfg_node_out}"
+        );
+        // Nested pair row must lie strictly inside the cfg-node row's range.
+        let range_of = |line: &str| -> (i64, i64) {
+            let tok = line.split_whitespace().last().unwrap_or("");
+            let (a, b) = tok.split_once("..").unwrap_or(("0", "0"));
+            (a.parse().unwrap_or(-1), b.parse().unwrap_or(-1))
+        };
+        let node_range = role_rows
+            .iter()
+            .find(|l| l.split_whitespace().nth(1) == Some("cfg-node"))
+            .map(|l| range_of(l))
+            .unwrap();
+        let pair_ranges: Vec<(i64, i64)> = role_rows
+            .iter()
+            .filter(|l| l.split_whitespace().nth(1) == Some("cfg-pair"))
+            .map(|l| range_of(l))
+            .collect();
+        assert_eq!(pair_ranges.len(), 2, "expected two cfg-pair rows:\n{cfg_node_out}");
+        assert!(
+            pair_ranges.iter().any(|(a, b)| *a >= node_range.0 && *b <= node_range.1),
+            "nested cfg-pair must lie inside cfg-node {node_range:?}: {pair_ranges:?}\n{cfg_node_out}"
+        );
+        assert!(
+            pair_ranges.iter().any(|(a, b)| *b <= node_range.0 || *a >= node_range.1),
+            "top-level cfg-pair must lie outside cfg-node {node_range:?}: {pair_ranges:?}\n{cfg_node_out}"
         );
         println!("  config-document roles: cfg-node sample parsed ({} bytes)", cfg_node_sample.len());
 
@@ -1472,47 +1507,54 @@ fn t04b_nonascii_incremental_edit_zero_diff() {
         let (loaded, _) =
             compile_aace_frontend_on_av(&bundle, "aace_incremental_report").unwrap();
 
-        // UTF-8 multi-byte source: CJK comment + emoji. Header numbers MUST be
-        // UTF-8 byte offsets/lengths (previously scalar indices -> BAD_BOUNDS).
-        let base = "fn main() int {\n    // 中文注释 😀\n    let x = 1\n    return x\n}\n";
-        assert!(base.len() > "fn main() int {\n    // 中文注释 😀\n    let x = 1\n    return x\n}\n".chars().count());
+        // UTF-8 multi-byte source: CJK comments + emoji in 3 functions. An edit
+        // inside f0 leaves an unchanged suffix (f1+f2, >8 tokens) so the
+        // incremental lexer aligns and the comparison is a real
+        // incremental-vs-fresh match (FALLBACK 0), not the lexer-fallback path.
+        // Header numbers MUST be UTF-8 byte offsets/lengths (previously scalar
+        // indices -> BAD_BOUNDS / wrong slice).
+        let mut base = String::new();
+        for i in 0..3 {
+            base.push_str(&format!(
+                "// 注释 {i} 😀\nfn f{i}() int {{\n    let x = {i}\n    return x\n}}\n"
+            ));
+        }
+        assert!(base.len() > base.chars().count(), "base must contain multi-byte UTF-8");
 
-        // Edit 1: replace the numeric literal `1` after the non-ASCII comment.
-        let marker = "let x = ";
+        // Edit 1: replace the numeric literal inside f0's body (after a CJK comment).
+        let marker = "fn f0() int {\n    let x = ";
         let mpos = base.find(marker).unwrap() + marker.len();
         let mend = mpos + 1;
-        let edit1 = "2";
-        let payload1 = format!(
-            "{mpos}|{mend}|{}|{}\n{base}{edit1}",
-            edit1.len(),
-            base.len()
-        );
+        let edit1 = "99";
+        let payload1 = format!("{mpos}|{mend}|{}|{}\n{base}{edit1}", edit1.len(), base.len());
         let out1 = run_aace_frontend_on_av(&loaded, &payload1).unwrap();
-        assert!(out1.starts_with("MATCH 1 "), "non-ASCII edit 1 0-Diff failed:\n{out1}");
+        assert!(
+            out1.starts_with("MATCH 1 ") && out1.contains("FALLBACK 0"),
+            "non-ASCII edit 1 0-Diff failed (must compare real incremental result):\n{out1}"
+        );
 
-        // Edit 2: insert a CJK+emoji comment line before the return.
-        let rpos = base.find("    return x").unwrap();
+        // Edit 2: insert a CJK+emoji comment line before f1's return.
+        let rpos = base.find("fn f1() int {\n    let x = 1\n").unwrap()
+            + "fn f1() int {\n    let x = 1\n".len();
         let edit2 = "    // 增量 😀 编辑\n";
-        let payload2 = format!(
-            "{rpos}|{rpos}|{}|{}\n{base}{edit2}",
-            edit2.len(),
-            base.len()
-        );
+        let payload2 = format!("{rpos}|{rpos}|{}|{}\n{base}{edit2}", edit2.len(), base.len());
         let out2 = run_aace_frontend_on_av(&loaded, &payload2).unwrap();
-        assert!(out2.starts_with("MATCH 1 "), "non-ASCII insert 0-Diff failed:\n{out2}");
-
-        // Edit 3: replace a multi-byte CJK comment chunk with emoji text,
-        // exercising a byte range covering UTF-8 continuation bytes.
-        let cpos = base.find("中文注释").unwrap();
-        let cend = cpos + "中文注释".len();
-        let edit3 = "文字编辑";
-        let payload3 = format!(
-            "{cpos}|{cend}|{}|{}\n{base}{edit3}",
-            edit3.len(),
-            base.len()
+        assert!(
+            out2.starts_with("MATCH 1 ") && out2.contains("FALLBACK 0"),
+            "non-ASCII insert 0-Diff failed:\n{out2}"
         );
+
+        // Edit 3: replace a multi-byte CJK+emoji comment chunk with CJK+emoji,
+        // exercising a byte range covering UTF-8 continuation bytes.
+        let cpos = base.find("注释 0 😀").unwrap() + "注释 ".len();
+        let cend = cpos + "0 😀".len();
+        let edit3 = "九😀";
+        let payload3 = format!("{cpos}|{cend}|{}|{}\n{base}{edit3}", edit3.len(), base.len());
         let out3 = run_aace_frontend_on_av(&loaded, &payload3).unwrap();
-        assert!(out3.starts_with("MATCH 1 "), "non-ASCII replace 0-Diff failed:\n{out3}");
+        assert!(
+            out3.starts_with("MATCH 1 ") && out3.contains("FALLBACK 0"),
+            "non-ASCII replace 0-Diff failed:\n{out3}"
+        );
 
         // Negative: scalar offsets that are not valid byte bounds are refused.
         let bad_bounds = format!("0|999999|0|{}\n{base}", base.len());
@@ -1572,7 +1614,7 @@ fn t04b_over_64k_format_capture_native() {
         let report = stdout.strip_prefix("value:").unwrap_or(&stdout);
         let first = report.lines().next().unwrap_or("");
         assert!(first.starts_with("RC ") && !first.starts_with("RC -"), "over-64K parse rejected: {report}");
-        assert!(!report.contains("rc=-3"), "over-64K must not hit resource refusal: {report}");
+        assert!(!report.contains("RC -3"), "over-64K must not hit resource refusal: {report}");
         assert!(first.contains("CAPS 2 "), "expected 2 captures: {first}");
         assert!(first.contains("DIAGS 0"), "expected no diagnostics: {first}");
         let cap_lines: Vec<&str> = report.lines().filter(|l| l.starts_with("CAP ")).collect();

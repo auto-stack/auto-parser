@@ -44,3 +44,8 @@ required-features = ["dialect"]
 name = "plan015_dialect_package"
 path = "tests/plan015_dialect_package.rs"
 required-features = ["dialect"]
+
+[[test]]
+name = "plan021_t04b_cli_guards"
+path = "tests/plan021_t04b_cli_guards.rs"
+required-features = ["dialect"]
