@@ -6,7 +6,7 @@ author: [Antigravity]
 created_at: 2026-12-20
 updated_at: 2026-12-23
 plan_revision: 3
-current_step: 4
+current_step: 5
 total_steps: 7
 depends_on: [PLAN-020]
 ---
@@ -45,7 +45,7 @@ depends_on: [PLAN-020]
 - [x] T-03 · work · 接 T-02。在 `crates/auto-parser-cli/src/dialect_cmd.rs` 与生成器接入声明式领域映射，补齐格式串及 Codec v6 反例，交 1424、1425。V-02、V-03。
 - [x] T-04 · work · 接 T-03 与 1422～1426 首批组合。双路核真实调用、增量及性能，独立复核本期差异后交 M4-W、M4-A。V-01、V-02、V-03、V-05。（Spark 侧已完成：`plan-021-dev@288c0bc`，生成式前端补上真实格式串规整/捕获，独立复核 pass；交 1428–1432 与 M4-W/M4-A。**V-05 双端复验仍待 Windows/Aunix 实际执行**，见[本次交接](#m4-handoff)。）
 - [x] T-04b · work · **Phase 8B-fix（首批复审质量修复与反例加固，阻塞 1428 重锁大文件/宿主消费与 T-06）**。接 T-04，在 `crates/auto-parser-dialect/src/aace_codegen.rs`、`crates/auto-parser-cli/src/dialect_cmd.rs` 与 `crates/auto-parser-dialect/tests/plan021_aace_integration.rs` 逐项闭环：① 修复 `parse_semantic_source_host` 对 `rows`/`diagnostic`/`captures` 的 256↔32768 双向转换并校验 `parse_semantic_source` 输出缓冲布局与空缓冲，新增 >256 元素（>25 AST 行）宿主实跑测试；② 解除 `rt_fstr_format_room` 遗留的 `65536` 扁平上限并按 512 KiB 与分页预算准入，新增 >65,536 B 含 `f"..."` 的格式串捕获测试；③ 修复 `rt_hex_to_bytes`/`rt_parse_int`/`identifier` 的 `len_bytes()` 与标量 `char_at()` 混用，补非 ASCII 输入返回 `APG -1`（零 `StrIndex` trap）反例；④ 修复 `aace_incremental_report` 的标量下标与 UTF-8 字节偏移混用，补含中文/emoji 的非 ASCII 增量编辑 0-Diff 测试；⑤ 修复 `--check` 的 `normalize_lf(&actual)` 放行磁盘 CRLF 篡改，改为严格逐字节对比并补 CRLF 篡改拒绝反例；加固 `parse_cst` 保留 `lexd` 诊断、`project_format_text` 拒绝 `ordinal < 0` 且原子失败、`paged_push_with` 页大小守卫及 `dialect_cmd.rs` 拒绝重复 `--target` 与静默忽略标志；⑥ 移除 `plan021_aace_integration.rs` 中 `adm_fast_caller` 恒真 `if (ok_len <= 524288)` 伪准入并改为真实入口校验，补齐 `t02` 精确错误码断言、`t03` `cfg-node`/YAML 嵌套缩进/PyMini 差分与 `LOSSLESS 1` 及 CLI 落盘产物直接装配验证；完成后刷新交接摘要供 1428 重锁。V-01、V-02、V-03。
-- [ ] T-05 · work · M5 接 T-04/T-04b 的接口。锁定 SDK、缓存和插件协议，复核旧工具退役条件。在 `bootstrap/auto-parser-auto/` 验直读原型，给 M6 服务清单及 022 复建输入。V-04、V-05。（**部分完成**：已完成纯 Auto 直读原型 `bootstrap/auto-parser-auto/direct_reader.at`、`APG2` 篡改拒收、SDK/M6/022 清单；退役 `generate-grammar.rs` 与跨端消费验待语言仓与 T-04b。）
+- [ ] T-05 · work · M5 接 T-04/T-04b 的接口。锁定 SDK、缓存和插件协议，复核旧工具退役条件。在 `bootstrap/auto-parser-auto/` 验直读原型，给 M6 服务清单及 022 复建输入。V-04、V-05。（**部分完成**：已完成纯 Auto 直读原型 `bootstrap/auto-parser-auto/direct_reader.at`、`APG2` 篡改拒收、SDK/M6/022 清单；T-04b 已交付。退役 `generate-grammar.rs` 仍需语言仓替代证明，跨端消费待实际复验。）
 - [ ] T-06 · review / merge · 独立逐项复核 V-01 至 V-05、未验项和回退。记录两仓版本、采用范围和警告，更新路线，归档后按守卫清理。
 
 ## 5. 复审记录
@@ -87,8 +87,6 @@ depends_on: [PLAN-020]
   - 修复独立复审 3 项发现及加固建议：`direct_reader.at` 全量 `len_bytes()` 改为 `len()`（补测 `// 中文注释 😀`、`你好`、`😀` 通过）；`dialect_cmd.rs` 拒绝非 `--target aace-frontend` 场景传入 `--domain-map`（`NEG_DM_RC=1`）；`handoff-1422-1426.md` 明确披露 `parse_cst_for_semantics` 暂不规整 `f"..."`、`parse_semantic_source` 6 参 vs 9 参签名差异及 `-1` 返回码；加固 `paged_from_host_checked`/`paged_to_host_checked` 空 `out` 校验、`project_format_text` 对齐与 `start < base` 校验、及 `aace_incremental_report` `payload.len()`。
   - 复跑 `plan021_aace_integration`（`--release` fast 7）：**7/7 PASS**（`9.32s`）。待独立复审员复核确认 `phase pass`。
 - 2026-12-21 · stage: review · PLAN-021 r2 · scope: phase (`T-01..T-03` + `T-05` auto-parser side) · outcome: pass · reviewed_commit: `e27a0a2` (base `a6832e3`, worktree `plan-021-dev`, readonly sibling `auto-lang@3e839ef02`) · reviewer: independent read-only research subagent (`70c0fe4d-640b-4254-880d-65fe9773895e`) · next: pause at `executing` (`3/6`) pending user decision on phase `--ff-only` merge to `auto-parser/main` and external execution of `auto-lang` `1422`–`1426` / `M4-W` / `M4-A`.
-
-<a id="m4-handoff"></a>
 
 ### 2026-12-22 · T-04 开工交接快照（已由下方执行记录取代）
 
@@ -147,3 +145,13 @@ depends_on: [PLAN-020]
   - 复核发现摘要：F1 `det-check/` 实为 CRLF 篡改副本（非第二次生成）→ 已把 `det-check/` 重建为干净第二次生成，并新增 `crlf-tamper/` 负控目录及 `profiles-summary.json` 字段；F2 非 ASCII 增量断言只查 `MATCH 1 ` 前缀（fallback 也命中）→ 改为要求 `FALLBACK 0`，并把基准改为 3 函数多字节源使增量路径真正对齐（未走 fallback），3 类编辑 + 越界字节 `BAD_BOUNDS` 均过；F4 死断言 `rc=-3` 改为 `RC -3`，cfg-node 改为结构化 3 行（1 cfg-node + 1 顶层 cfg-pair + 1 嵌套 cfg-pair）与区间包含断言；F5 `plan020-release.log` 需对 HEAD 重绑；F6 补 `no-default-features` 日志与 CLI test `required-features=["dialect"]`。F3（增量路径未合并 `lexd`）会改变生成包字节、破坏 1428 已锁定的 `8125b5c`，故不改生成器，记为后续生成器修订项并写入交接。
   - **复审后测试加固提交**：`plan-021-dev@0ee413d`（仅 `plan021_aace_integration.rs` 与 `crates/auto-parser-cli/Cargo.toml`，**生成器与 8 配置 bundle 字节不变**）。release 复跑：`plan021_aace_integration` 13/13 PASS（`49.33s`，峰值 RSS `1,736,472 kB`）；`plan021_t04b_cli_guards` 3/3 PASS（`0.67s`）；`plan020_aace_aot_frontend` 5/5 PASS（`288.31s`；v05 `scalar 100/100 MATCH total_reused_decls=100`、`json 100/100 MATCH total_reused_containers=600`；re-run 绑定 `0ee413d`；日志见 `t04b/plan021-release-final.log`、`t04b/cli-guards-release.log`、`t04b/plan020-release.log`）。
   - 未闭环项不变：T-05 `generate-grammar.rs` 退役（需语言仓替代证明）、V-05 Windows/Aunix、T-06 最终复核/合入/归档；1428 已基于 `8125b5c` 重锁 `aace-dev@94a3e0c2c`。
+
+<a id="m4-handoff"></a>
+
+### 2026-12-23 · 当前交接与实施顺序
+
+按 §4 勾选及阶段复审记录，T-01、T-02、T-03、T-04、T-04b 共五项完成，校正为 `executing` 5/7。保留 r3 的验收范围。V-05 双端实测及 T-06 最终复审仍待执行。
+
+1. **M4 版本已交付。** 语言仓 [1428](../../../auto-lang/docs/reports/plan-1428.md) 的八套配置锁定 `8125b5c`。该提交已在本地 `main`，后续 `0ee413d` 加固测试，未改生成器。核对接收树时区分原阶段复审的语言仓 `434d6f74e` 与后续合流提交。
+2. **语言仓先完成 1430，再由 1432 合流。** 按[当前排期](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#entry)，1431 的诊断输入已可用。1432 T-02b 核对同版真实调用和连续增量，保留 F3 的 `lexd` 差异。变更生成包须重新锁定并复验受影响项。
+3. **解析器仓接 T-05。** M5 的 SDK、插件与替代证明可按依赖推进，M4 合流无需等待。Windows、Aunix 按 V-05 分别验收，T-06 核齐证据后再归档。Parser-022 仍按 M7 的输入条件启动。
