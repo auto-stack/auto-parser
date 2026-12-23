@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-027
-status: reviewed
+status: archived
 feature_name: "Phase 8 · AACE 增量诊断与宿主输出一致性"
 author: [Codex]
 created_at: 2026-12-23
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 5
+current_step: 6
 total_steps: 6
 depends_on: []
 supersedes_spec_components: []
@@ -18,7 +18,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-承接 [Parser-021](021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) 的 T-04b 复审遗留 F3、F6 和宿主输出风险。交下一版生成器候选，可在 1430 进行中独立验证。
+承接 [Parser-021](../021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) 的 T-04b 复审遗留 F3、F6 和宿主输出风险。交下一版生成器候选，可在 1430 进行中独立验证。
 
 ## 1. 目标
 
@@ -34,7 +34,7 @@ Spark Linux ARM64、Rust 生成器、Auto 模块、AV。确认后从 `main` 分�
 
 ## 4. 需求分析与背景调查
 
-[Design 06](../design/06-aace-generated-auto-frontend.md#candidate) · [Phase 8](../design/roadmap.md#phase8) · [下游排期](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-third)
+[Design 06](../../design/06-aace-generated-auto-frontend.md#candidate) · [Phase 8](../../design/roadmap.md#phase8) · [下游排期](../../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-third)
 
 以 `main@e7a09b4` 和已交的 021 T-04b 为基面。依赖其实现，不要求 021 最终归档。1428 锁定 `8125b5c`。变基后 `6ca4374` 的模板相同，但 core 有差异，必须实测基面和候选。仅授权起草，不占用 021 的专树、生成目录或 1430 的未提交结果。
 
@@ -89,13 +89,13 @@ cargo test --workspace --offline -j 4
 - [x] T-03 · work · 接 T-01，核 `paged_to_host_checked` 与宿主输出顺序，补一致性保证和失败测试。V-03，AC-02。
 - [x] T-04 · work · 接 T-02、T-03，复建八配置，执行 §6，报告候选对照和回退路径。V-04，AC-02。
 - [x] T-05 · review · 独立追踪词法错误来源、错件和恢复，复核 SD-01。AC-03。
-- [ ] T-06 · merge · 通过后按仓规合回 `main`，回填 Design、路线和交接，归档与守卫清理。AC-04。
+- [x] T-06 · merge · 通过后按仓规合回 `main`，回填 Design、路线和交接，归档与守卫清理。AC-04。
 
 ## 9. 复审记录
 
 2026-12-23 · stage: new · PLAN-027 r1 · outcome: pass · next: work（确认后）。§4 为提案基面。0/6，尚未实施或验收。
 
-2026-12-23 晚 · 排期核对。维持 r1 `drafting` 0/6，尚未实施。确认后可从 T-01 独立开始，保留 §3 的原始对照。[1438](../../../auto-lang/docs/reports/plan-1438.md) 已在语言仓 `e279d405a` 提供外部五模块装配和重开验证，`aace-dev@c0db8f28f` 已含该交付。交接时区分原始对照、原锁和新候选。基线工具重建还要单列 1438 的 `rustix` 锁差异，不沿用其单次构建例外。本案不等待 1430、1432 或 021 归档。
+2026-12-23 晚 · 排期核对。维持 r1 `drafting` 0/6，尚未实施。确认后可从 T-01 独立开始，保留 §3 的原始对照。[1438](../../../../auto-lang/docs/reports/plan-1438.md) 已在语言仓 `e279d405a` 提供外部五模块装配和重开验证，`aace-dev@c0db8f28f` 已含该交付。交接时区分原始对照、原锁和新候选。基线工具重建还要单列 1438 的 `rustix` 锁差异，不沿用其单次构建例外。本案不等待 1430、1432 或 021 归档。
 
 2026-12-24 · stage: work · PLAN-027 r2 · outcome: execution_done（T-01～T-04 完成，待 T-05 独立复审）。
 
@@ -160,6 +160,13 @@ cargo test --workspace --offline -j 4
 - **裁决**　§6 自 r1 起即为该 AV 套件指定 release，debug 超时属 AV 解释器随测试二进制编译的既有性质，判可接受；今后向本通道增例须保持 release ≤10s 并披露 debug 值。`v03_host_outputs_cross_32768_native` 的 `rustc` 属原生 A2R 集成通道，32768 跨页在 AV 通道不可达，判可接受，合并报告单列成本。
 - **发现（均 note，不阻塞）**　① 核验端点 `aace_incremental_diag_report` 对畸形载荷以 AV 执行失败返回（早退分支不填元数据）；不在 contract 内，已在 SD-01 标注为仅测试用，分类以 `aace_incremental_report` 为准。未改代码，以免改变已复审的生成物字节。② 占用记录措辞已改为“无 Cargo/rustc 作业”。
 - **留给 T-06**　以终态提交执行 §6、合回 `main`、回填归档、守卫清理。Windows、Aunix 未验；语言仓采用与重锁另案。
+
+2026-12-24 · stage: merge · PLAN-027 r2 · outcome: **pass**（已交付并归档）。
+
+- **落地**　`main` 自 `cbd94fc` 快进至 `64219b2`（`git merge --ff-only plan-027-dev`），落地提交即复审提交 `0dc08f0` 加仅文档的后继 `64219b2`；实现 `2d96747` 与依赖未变，§6 证据按 `3be4806` 复用（review 至 landing 间只有文档提交）。归档提交另记于下。
+- **交付范围**　生成器修订 `v3-inc-diags-host-output`：增量词法诊断、含错声明不重新嫁接、编辑头整数拒绝、宿主输出一并发布；14 个新用例与 V-05 冷回退计数；SD-01、Phase 8 与 021 交接注记。
+- **验证终态**　release 档 `plan027_aace_incremental` 12/12、`plan027_candidate_rebuild` 2/2、plan021 CLI 两目标通过；V-05 scalar/JSON 各 100 步全部 `MATCH`，冷回退 0；workspace debug 130 过 / 7 败，7 败均为既有项（见上）。`auto-parser` crate 零新增告警。
+- **剩余**　语言仓采用候选、重锁与旧版恢复另案；1428 锁未动。Windows、Aunix 未验。语言仓需提供一个同时含 `auto-ape::parse_editor_parser_manifest` 与 `aace-dev` 适配器文件的检出，并处理 `#![script]` 参考解析差异。候选八配置与交接材料在归档时折入上表，临时目录按仓规清理。
 
 ## 10. 待澄清事项
 

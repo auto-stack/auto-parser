@@ -160,7 +160,7 @@ Parser-021 已交的生成器 `8125b5c` 是语言仓 1428 的八配置锁来源�
 - 进入解析器仓 `main` 与语言仓采用是两步。候选不能覆盖 1428 的锁、夹具或 021 的证据。语言仓另验同源双路、重新装配和旧版恢复，实际采用时才更新固定身份。若原版问题影响当前验收，按失败记录并阻塞相应结论。
 - [1438](../../../auto-lang/docs/reports/plan-1438.md) 已交 `8125b5c` 的仓外五模块装配与重开结果。1439 将手写表的生成工具换为 `aac-grammar-table`。二者仅在 Spark 研发线验收，见 [Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#m4-parallel)。Parser-021 还需两端复验和最终复审。
 
-**2026-12-24 · SD-01（[Parser-027](../plans/027-aace-incremental-diagnostics-and-host-output.md)）· 候选的实测条件。** 适用版本是生成器修订 `v3-inc-diags-host-output`（Parser-027 合入 `auto-parser/main` 的提交；contract 仍为 `aace-frontend/v2`、codec v6、页宽 256/32768、`max_source_bytes` 524288）。语言仓 1428 的锁仍是 `8125b5c`（`v2-fstr-capture-t04b`）。本节只约束候选，采用前不改锁、夹具和 021 的证据。
+**2026-12-24 · SD-01（[Parser-027](../plans/archived/027-aace-incremental-diagnostics-and-host-output.md)）· 候选的实测条件。** 适用版本是生成器修订 `v3-inc-diags-host-output`（Parser-027 合入 `auto-parser/main` 的提交；contract 仍为 `aace-frontend/v2`、codec v6、页宽 256/32768、`max_source_bytes` 524288）。语言仓 1428 的锁仍是 `8125b5c`（`v2-fstr-capture-t04b`）。本节只约束候选，采用前不改锁、夹具和 021 的证据。
 
 - **增量词法诊断**（`aace_incremental_report`）。拼接记号时同时重建词法诊断：保留的旧前缀按原字节，重扫段按本次扫描，保留的旧后缀按实际字节差平移；重扫范围内的旧诊断丢弃，只留重扫结果。增量解析合并这些诊断后再与冷解析比较。实测新增、平移、修复、撤销和删除五类编辑在真实拼接（`FALLBACK 0`）下词法行（`LEX s..e`）与其余诊断逐行等于冷解析，含多字节文本。v05 的 scalar、JSON 各 100 步仍全部 `MATCH 1`，冷回退 0。
 - **含错误节点的顶层声明不复用**。嫁接只复制树节点，丢该声明当初的恢复诊断。此类声明重新解析，与 `@reuse` 容器的既有规则一致。旧前缀或后缀带词法错的编辑由此与冷解析一致。
