@@ -168,6 +168,7 @@ Parser-021 已交的生成器 `8125b5c` 是语言仓 1428 的八配置锁来源�
 - **编辑头整数**。四个非负十进制字段以载荷字节数为上限，累加前用减法核对，溢出和越界返回 `BAD_BOUNDS`，不再触发 AV 整数溢出 trap。分隔数量错仍 `BAD_HEADER`，无换行仍 `BAD_PAYLOAD`。合法零、前导零、空插入和文件末尾插入照常接受。
 - **宿主输出**。`parse_semantic_source_host` 先证明 `rows` 与 `captures` 都可转换，再写任一宿主缓冲；转换失败返回 `-9` 且两者皆空。严格语法拒绝仍只发布原始诊断。该失败只能由内部坏页触发，合法外部输入不可达（已用定向端点验证真实转换路径）。256 与 32768 跨页时宿主输出与内部入口逐元素一致。
 - **八配置差异**。基面 `main@cbd94fc` 与 1428 锁 40/40 文件逐字节一致。候选八配置一致变化：`grammar_id` 不变，`source_hash` 变；`aace_frontend_rt.at`、`aace_gen_kinds.at`、`aace_gen_parser.at` 各只改横幅的 `source_hash` 一行，`aace_gen_lexer.at` +43/−1 行，`aace_gen_ast.at` +151/−14 行，总字节各 +8,002。两次生成逐字节一致，`--check` 通过，单字节和 CRLF 篡改均拒收。候选与现锁失配属预期，语言仓采用时另行重锁并验旧版恢复。
+- **核验端点仅用于测试**。新增的 `aace_incremental_diag_report`、`aace_host_semantic_dump`、`aace_host_publish_neg` 不在 v2 contract 内。其中 `aace_incremental_diag_report` 遇畸形载荷（无分隔、超长字段）在早退分支不填元数据，会以 AV 执行失败返回，而不给出 `BAD_HEADER`/`BAD_BOUNDS`；分类行为以契约端点 `aace_incremental_report` 为准。
 - **单束 AV 路径不覆盖模块可见性**。新增跨模块调用须在生成模块的 `use` 清单中显式引入。以 CLI 落盘五模块做真实多模块装配是必要验证，单束路径会掩盖私有函数和缺失引入。
 - **实测限制**。以上为 Spark Linux ARM64 的 AV release 结果；Windows 与 Aunix 未验。当前只读语言仓检出下，plan020 V-04 的 `auto` `#![script]` 样本与 Rust 参考解析不一致，plan021 的适配器用例缺 `aace-dev` 文件，二者在未改动的基面同样失败，不计入本候选的结论。
 

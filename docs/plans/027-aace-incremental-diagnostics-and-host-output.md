@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-027
-status: execution_done
+status: reviewed
 feature_name: "Phase 8 · AACE 增量诊断与宿主输出一致性"
 author: [Codex]
 created_at: 2026-12-23
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 4
+current_step: 5
 total_steps: 6
 depends_on: []
 supersedes_spec_components: []
@@ -88,7 +88,7 @@ cargo test --workspace --offline -j 4
 - [x] T-02 · work · 接 T-01，修复 `incremental_lex` 到 `aace_incremental_report` 的诊断传递及头部运算。V-01、V-02，AC-01。
 - [x] T-03 · work · 接 T-01，核 `paged_to_host_checked` 与宿主输出顺序，补一致性保证和失败测试。V-03，AC-02。
 - [x] T-04 · work · 接 T-02、T-03，复建八配置，执行 §6，报告候选对照和回退路径。V-04，AC-02。
-- [ ] T-05 · review · 独立追踪词法错误来源、错件和恢复，复核 SD-01。AC-03。
+- [x] T-05 · review · 独立追踪词法错误来源、错件和恢复，复核 SD-01。AC-03。
 - [ ] T-06 · merge · 通过后按仓规合回 `main`，回填 Design、路线和交接，归档与守卫清理。AC-04。
 
 ## 9. 复审记录
@@ -114,7 +114,7 @@ cargo test --workspace --offline -j 4
 - **V-03**　宿主与内部入口逐元素一致（`same=111`）：1 函数 200 元素、4 函数 770 元素跨 256 页、`auto` 配置 f-string 捕获 6 元素；语法拒绝与词法错均 `-7` 且诊断一致。`bad_caps`/`bad_rows` 经真实发布路径返回 `-1`，行与捕获皆空；预填缓冲拒绝且原样保留。32768 跨页在原生 A2R 通道验证：3277 函数 622,640 元素 20 页、16,400 条诊断 65,600 元素 3 页。末步失败只能由内部坏页触发，合法外部输入不可达。
 - **V-04**　`P/t04/`：`rebuild.py <cli> <lang> <out> --tamper` 两次生成、`--check`、单字节与 CRLF 篡改、恢复后 `--check`；`compare.py` 出 `comparison.json`。基面 CLI（`git archive cbd94fc` 导出 + 同一语言仓副本，`P/base/auto-parser-bin`，SHA-256 `088f236a…`）与 1428 锁 **40/40 文件逐字节一致**（锁取自 `aace-dev@68a8f25d8`）。候选 CLI（SHA-256 `020bf0cb…`）八配置一致变化：`grammar_id` 不变、`source_hash` 变；`rt`/`kinds`/`parser` 各仅横幅 `source_hash` 一行，`lexer` +43/−1，`ast` +151/−14，总字节各 +8,002（scalar 290,027→298,029）。逐文件 SHA-256 见 `candidate/summary.json`。
 - **恢复路径**　语言仓锁未动。需要旧组合时用基面 CLI 按 `rebuild.py` 复建，或直接使用 `8125b5c` 的锁与夹具；候选只是 `plan-027-dev` 的生成物，未写入任何语言仓文件。
-- **§6 实测**（Spark Linux ARM64，`rustc 1.100.1`；占用检查连续两次空闲后启动，等待 15s；日志在 `P/s6/`）
+- **§6 实测**（Spark Linux ARM64，`rustc 1.100.1`；启动前两次检查均无 Cargo/rustc 作业（系统负载约 8～10，20 核），等待 15s；日志在 `P/s6/`）
 
 | 命令 / 目标 | 结果 | 提交 | 耗时 |
 |---|---|---|---|
@@ -153,6 +153,13 @@ cargo test --workspace --offline -j 4
   - workspace 另 5 例为 Spark 上既有的 C 后端 `io.h` 失败（`p010_cli_dialect…`、`p010_v02…`、`p010_v03…`、`p010_v04…`、`p012_v01…`），021 的 `t04b/workspace-tests.txt` 已有同样记录。
 - **文档**　SD-01 已写入 Design 06 `#candidate`，Phase 8 路线行与 021 交接注记已更新。
 - **未验与限制**　Windows、Aunix 未验；语言仓采用、重锁与旧版恢复未做（另案）。AV 单次增量报告约 2.1s，约 4 KB 以上的源在 400M 步预算内无法完成三次解析，属 AV 验证通道的既有规模限制。语言仓检出缺适配器文件与 `#![script]` 参考差异待语言仓处理。
+
+2026-12-24 · stage: review · PLAN-027 r2 · scope: final · outcome: **pass** · reviewed_commit: `0dc08f0`（实现 `2d96747`；其后仅测试与文档）· worktree `plan-027-dev`，基面 `main@cbd94fc`，只读 `auto-lang@e20293713` · reviewer: 独立只读复审子代理（独立上下文，未参与实现）。
+
+- **复审独立复现**　`plan027_aace_incremental` 12/12（51.76s）、`plan027_candidate_rebuild` 2/2（3.28s）、plan020 4/5 与 plan021 12/13（既有失败同型复现）、V-05 冷回退 0、CLI 两目标通过、debug 12/12。候选 CLI 重跑八配置与 `t04/candidate/` 40/40 文件 SHA-256 一致，基面 CLI 与 1428 锁 40/40 一致。自制反例 4 组全部通过：旧后缀词法错加新增重扫段词法错的双错编辑、重扫段内移动与消除错误、不同错误字节与编辑端点自替换、最小载荷的头部边界。本仓 crate 零新增告警。
+- **裁决**　§6 自 r1 起即为该 AV 套件指定 release，debug 超时属 AV 解释器随测试二进制编译的既有性质，判可接受；今后向本通道增例须保持 release ≤10s 并披露 debug 值。`v03_host_outputs_cross_32768_native` 的 `rustc` 属原生 A2R 集成通道，32768 跨页在 AV 通道不可达，判可接受，合并报告单列成本。
+- **发现（均 note，不阻塞）**　① 核验端点 `aace_incremental_diag_report` 对畸形载荷以 AV 执行失败返回（早退分支不填元数据）；不在 contract 内，已在 SD-01 标注为仅测试用，分类以 `aace_incremental_report` 为准。未改代码，以免改变已复审的生成物字节。② 占用记录措辞已改为“无 Cargo/rustc 作业”。
+- **留给 T-06**　以终态提交执行 §6、合回 `main`、回填归档、守卫清理。Windows、Aunix 未验；语言仓采用与重锁另案。
 
 ## 10. 待澄清事项
 
