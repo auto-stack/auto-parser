@@ -127,5 +127,5 @@ auto-parser/
   - [PLAN-019: Phase 7 — Stage A 完整 AACE Auto 前端生成与 Stage B `auto-parser-auto` 自举不动点（已归档）](docs/plans/archived/019-stage-a-aace-auto-frontend-and-stage-b-bootstrap.md)
 - Phase 8 计划（对齐 `auto-lang` v0.6 M4～M8）：
   - [PLAN-020: Phase 8A — 面向 AACE 的 AOT 纯 Auto 前端代码生成器（`--target aace-frontend`，已归档）](docs/plans/archived/020-aace-aot-auto-frontend-codegen.md)
-  - [PLAN-021: Phase 8B — M4 生成式前端接入与 M5 工程交付（`executing`，T-01～T-04b 及 T-05 本仓侧已合入；待双端复验与语言仓退役旧工具）](docs/plans/021-aace-frontend-integration-and-m4-m5-parity.md)
+  - [PLAN-021: Phase 8B — M4 生成式前端接入与 M5 工程交付（已归档，`T-01`～`T-06` 闭环，外部遗留移交 `M4-W`/`M4-A` 与 `Parser-027`）](docs/plans/archived/021-aace-frontend-integration-and-m4-m5-parity.md)
   - [PLAN-022: Phase 8C — M7 纯 Auto 自举与 M8 生产接管（`drafting`）](docs/plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md)

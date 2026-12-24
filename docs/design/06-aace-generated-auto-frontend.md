@@ -164,7 +164,7 @@ Parser-021 已交的生成器 `8125b5c` 是语言仓 1428 的八配置锁来源�
 
 [联合路线](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13) 管里程碑出口，[Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#generated-frontend) 管共享语义，[平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m4) 管双端迁移，[AAC 路线](../../../auto-lang/docs/design/strategy/aac-delivery-roadmap.md#frontend) 管自举交接。M4 联合签收仍须复核最终矩阵、宿主与目标差异。
 
-**2026-12-22 · 生成结果与使用证据。** [Parser-021 交接记录](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff)区分三类证据。生成器能输出模块后，还须由原始源码在生成路径产生捕获及角色行，再核语言仓消费者的实际结果。角色行按同版 AST 的行号、种类、角色、起点和终点解释，不能将字段名当作领域角色。宿主沿用原实现时只记参考结果。
+**2026-12-22 · 生成结果与使用证据。** [Parser-021 交接记录](../plans/archived/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff)区分三类证据。生成器能输出模块后，还须由原始源码在生成路径产生捕获及角色行，再核语言仓消费者的实际结果。角色行按同版 AST 的行号、种类、角色、起点和终点解释，不能将字段名当作领域角色。宿主沿用原实现时只记参考结果。
 
 <a id="m4-integration"></a>
 

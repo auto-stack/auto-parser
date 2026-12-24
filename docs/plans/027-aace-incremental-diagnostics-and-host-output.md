@@ -18,7 +18,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-承接 [Parser-021](021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) 的 T-04b 复审遗留 F3、F6 和宿主输出风险。交下一版生成器候选，可在 1430 进行中独立验证。
+承接 [Parser-021](archived/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) 的 T-04b 复审遗留 F3、F6 和宿主输出风险。交下一版生成器候选，可在 1430 进行中独立验证。
 
 ## 1. 目标
 

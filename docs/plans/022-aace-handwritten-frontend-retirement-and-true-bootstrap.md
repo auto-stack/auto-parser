@@ -13,7 +13,7 @@ depends_on: [PLAN-021]
 
 # PLAN-022 · M7 纯 Auto 自举与 M8 生产接管
 
-[Design 06](../design/06-aace-generated-auto-frontend.md#handoff) · [Parser-021](021-aace-frontend-integration-and-m4-m5-parity.md) · [M7 自举合同](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#bootstrap) · [M8 生产接管](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#cutover)
+[Design 06](../design/06-aace-generated-auto-frontend.md#handoff) · [Parser-021](archived/021-aace-frontend-integration-and-m4-m5-parity.md) · [M7 自举合同](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#bootstrap) · [M8 生产接管](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#cutover)
 
 ## 1. 目标
 

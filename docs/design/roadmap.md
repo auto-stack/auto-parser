@@ -20,7 +20,7 @@
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（✅ 已收口 / 旧轨冻结）** | 同源生成零开销 Rust/Auto 静态投影代码，并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态（注：`project.rs` 替换路线已随 [06](06-aace-generated-auto-frontend.md) 冻结） | Phase 4 完成 | `PLAN-014`（`reviewed`：生成器已合入 `main`，Wave 0 试点已并入 `PLAN-017/018` 合入 `master`）；`PLAN-015`（已归档） |
 | **Phase 6 · 双轨并行前端替换与生态收口（✅ 已完成 · 随 M8 RACE 退役）** | `auto-parser` 侧补齐 `host-crate`/Wave 1/`diag-rules`/Stage A Auto AST/`codegen-bundle`；`auto-lang` 抽离 `ace-source-ast` + 独立 `ace-frontend-autoparser` + feature flag 双轨分波迁移并通过 AutoUI/AGE/AutoOS 门禁与默认切换（不再继续扩展 `project.rs`） | Phase 5A 完成 | `PLAN-016`（已归档）；`PLAN-017`（已归档）；`PLAN-018`（已归档） |
 | **Phase 7 · Stage A AACE 前端与 Stage B 自举不动点（✅ 已完成）** | 同源 `--lang auto` 生成前端原型，Auto 发射器读取 Rust 预处理的 APIR1，核对 Stage A 三份输出字节相同 | Phase 6C 完成 | `PLAN-019`（已归档） |
-| **[Phase 8 · 生成式 Auto 前端](#phase8)** | M4 提前接入，M5 固化生成并启动 Auto 直读，M6 交服务，M7 自举，M8 生产接管 | 生成器按 Parser-020 输入启动，真实消费按模块依赖接续 | Parser-020 已归档，021 r3 执行中，027 可独立验证候选，022 r2 仍为草案 |
+| **[Phase 8 · 生成式 Auto 前端](#phase8)** | M4 提前接入，M5 固化生成并启动 Auto 直读，M6 交服务，M7 自举，M8 生产接管 | 生成器按 Parser-020 输入启动，真实消费按模块依赖接续 | Parser-020、021 r3 已归档，027 可独立验证候选，022 r2 仍为草案 |
 
 ---
 
@@ -128,7 +128,7 @@
 | 主责计划与状态 | 可开始的工作 | 下游接收 |
 |---|---|---|
 | [Parser-020](../plans/archived/020-aace-aot-auto-frontend-codegen.md) · 已归档 | `eeb5acd` 已交 `--target aace-frontend`，Windows 样本覆盖九种语法或配置、100 步增量、生成核验与 AV。最大单函数 1,755,104 B | 作为 Spark 复建输入。真实独立模块、完整映射及语义消费由 021 复验 |
-| [Parser-021 r3](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) · executing，5/7 | T-01～T-04 和 T-04b 已交。T-05 本仓 SDK、插件已完成阶段复审，语言仓 [1438](../../../auto-lang/docs/reports/plan-1438.md) 已验八配置外部装配，[1439](../../../auto-lang/docs/reports/plan-1439.md) 已在研发线退役旧工具。**2026-12-24 已补齐 Win x64（`M4-W`/`M5-W`）与 Aunix x86-64（`M4-A`/`M5-A`）实机验收**：8 配置+角色映射 45 文件 Win==Aunix 100% 逐字节一致，原生 ELF `60K/200K/512K`+`>64K` 捕获及 `APG1`/`APG2` 签名包全绿，Windows `ace-aac-frontend` 62/62、`ace-aac-syntax` 56/56、`ace-aac-incremental` 23/24（1 例 `session_restore.rs:476` `OS error 32` 清理句柄），`plan020` `V-04 [auto]` 检出 `master` `PLAN-1436` vs `aace-dev` EOF trivia 跨分支差异 | 语言仓 1432 已完成 T-00，等 1430 合入后再核同版事件。T-05 三端干净消费重建均已通过（实时宿主升级/回滚在 Spark/Win 实测，Aunix 完成签名 `APG1`/`APG2` `pack`/`inspect-pkg`/坏包拒收）。待外部收口：`1430`/`1432`、`session_restore.rs:476` Windows 清理、Aunix Wayland 桌面会话及 `PLAN-1436` 对齐，完成后进 T-06 |
+| [Parser-021 r3](../plans/archived/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) · 已归档（7/7） | T-01～T-06 已完成并归档（`a535518`）。Spark/Win x64/Aunix x86-64 三端验证通过：8 配置+角色映射 45/45 文件 Win==Aunix 100% 逐字节一致，原生 ELF `60K/200K/512K`+`>64K` 捕获及 `APG1`/`APG2` 签名包全绿，Windows `ace-aac-frontend` 62/62、`ace-aac-syntax` 56/56、`ace-aac-incremental` 23/24；语言仓 `1438` 已验外部装配、`1439` 已在 `aace-dev` 退役旧工具 | 4 项非本仓外部遗留已移交：`1430`/`1432` 与 `aace-dev` 同步、`session_restore.rs:476` Windows 句柄清理（`OS error 32`）、Aunix Wayland 桌面会话真窗验收、`PLAN-1436` EOF trivia 跨分支对齐（交 `aace-dev` 同步 / Parser-027） |
 | [Parser-027](../plans/027-aace-incremental-diagnostics-and-host-output.md) · drafting，0/6 | **当前可分配**。确认后另开专树，先固定增量词法诊断、整数范围和宿主输出反例，再交[候选](06-aace-generated-auto-frontend.md#candidate) | 不等 1430、1432 或 021 归档。以 1438 的外部消费路径作对照，交新旧八配置差异与恢复命令。沿用 1428 原锁至正式采用 |
 | [Parser-022 r2](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md) · drafting，0/6 | 接 021 和实际所需 M6 服务后进入 M7。独立验证生成器、前端和编译器三代及 AA2R 恢复，再删旧语法机 | M8 退役 Rust 过渡桥，重建 CLI、SDK、IDE、应用与安装包并恢复。产品验收后才切换 |
 
