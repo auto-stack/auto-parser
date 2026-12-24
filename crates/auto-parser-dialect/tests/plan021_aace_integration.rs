@@ -1072,9 +1072,25 @@ fn t03_dialect_file_domain_map_and_codec_v6_negatives() {
 fn t04_real_auto_lang_adapter_dual_path() {
     run_on_big_stack(|| {
         let lang_root = auto_lang_root();
-        let adapter_src =
-            fs::read_to_string(lang_root.join("tests/aac-syntax/aace_generated_frontend.at"))
-                .expect("read auto-lang generated frontend adapter (aace-dev)");
+        let adapter_path = if let Ok(custom) = std::env::var("AUTO_LANG_AACE_DEV_ROOT") {
+            PathBuf::from(custom).join("tests/aac-syntax/aace_generated_frontend.at")
+        } else {
+            let direct = lang_root.join("tests/aac-syntax/aace_generated_frontend.at");
+            if direct.is_file() {
+                direct
+            } else {
+                lang_root
+                    .parent()
+                    .expect("group dir")
+                    .join("auto-lang-aace-dev/tests/aac-syntax/aace_generated_frontend.at")
+            }
+        };
+        let adapter_src = fs::read_to_string(&adapter_path).unwrap_or_else(|e| {
+            panic!(
+                "read auto-lang generated frontend adapter (aace-dev) at `{}`: {e}",
+                adapter_path.display()
+            )
+        });
         let paged_src =
             fs::read_to_string(lang_root.join("aac/support/paged.at")).expect("read paged.at");
 
@@ -1447,7 +1463,9 @@ pub fn main() Str {{
         )
         .expect("emit native large-source fileset");
         assert!(names.contains(&"main.rs".to_string()), "{names:?}");
-        let exe = tmp.path().join("aace_large_native");
+        let exe = tmp
+            .path()
+            .join(format!("aace_large_native{}", std::env::consts::EXE_SUFFIX));
         let compile = std::process::Command::new("rustc")
             .args(["--edition", "2021", "-C", "opt-level=1", "main.rs", "-o"])
             .arg(&exe)
@@ -1596,7 +1614,9 @@ fn t04b_over_64k_format_capture_native() {
         )
         .expect("emit native Rust fileset for >64 KiB capture");
         assert!(names.contains(&"main.rs".to_string()), "{names:?}");
-        let exe = tmp.path().join("aace_over64k");
+        let exe = tmp
+            .path()
+            .join(format!("aace_over64k{}", std::env::consts::EXE_SUFFIX));
         let compile = std::process::Command::new("rustc")
             .args(["--edition", "2021", "-C", "opt-level=1", "main.rs", "-o"])
             .arg(&exe)

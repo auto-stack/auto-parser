@@ -20,7 +20,7 @@
 | **Phase 5 · 双模 AOT Codegen 与 APE 动态方言闭环（✅ 已收口 / 旧轨冻结）** | 同源生成零开销 Rust/Auto 静态投影代码，并交付 `compiler.dialect/v1` `.apepkg` 动态方言插件生态（注：`project.rs` 替换路线已随 [06](06-aace-generated-auto-frontend.md) 冻结） | Phase 4 完成 | `PLAN-014`（`reviewed`：生成器已合入 `main`，Wave 0 试点已并入 `PLAN-017/018` 合入 `master`）；`PLAN-015`（已归档） |
 | **Phase 6 · 双轨并行前端替换与生态收口（✅ 已完成 · 随 M8.5-E RACE 退役）** | `auto-parser` 侧补齐 `host-crate`/Wave 1/`diag-rules`/Stage A Auto AST/`codegen-bundle`；`auto-lang` 抽离 `ace-source-ast` + 独立 `ace-frontend-autoparser` + feature flag 双轨分波迁移并通过 AutoUI/AGE/AutoOS 门禁与默认切换（不再继续扩展 `project.rs`） | Phase 5A 完成 | `PLAN-016`（已归档）；`PLAN-017`（已归档）；`PLAN-018`（已归档） |
 | **Phase 7 · Stage A AACE 前端与 Stage B 自举不动点（✅ 已完成）** | 同源 `--lang auto` 生成前端原型，Auto 发射器读取 Rust 预处理的 APIR1，核对 Stage A 三份输出字节相同 | Phase 6C 完成 | `PLAN-019`（已归档） |
-| **[Phase 8 · 生成式 Auto 前端](#phase8)** | M4～M8 仅 Spark，M7 自举，M8 全能力候选，M8.5 双轨与正式替换 | 先复核 021 的 Spark 证据，再按 M6 真实服务启动 022 | 020、027 已归档，021 r4 执行中，022 r3 草案 |
+| **[Phase 8 · 生成式 Auto 前端](#phase8)** | M4～M8 仅 Spark，M7 自举，M8 全能力候选，M8.5 双轨与正式替换 | 021 已交，022 尚需 M5 冻结输入与必要 M6 服务 | 020、021 r3、027 已归档，022 r3 草案 |
 
 ---
 
@@ -128,11 +128,13 @@
 | 主责计划与状态 | 可开始的工作 | 下游接收 |
 |---|---|---|
 | [Parser-020](../plans/archived/020-aace-aot-auto-frontend-codegen.md) · 已归档 | `eeb5acd` 已交 `--target aace-frontend`，Windows 样本覆盖九种语法或配置、100 步增量、生成核验与 AV。最大单函数 1,755,104 B | 作为 Spark 复建输入。真实独立模块、完整映射及语义消费由 021 复验 |
-| [Parser-021 r4](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#spark-close) · executing，5/7 | **当前先做 T-05**。T-01～04b 已交。核本仓 SDK、插件、直读原型及语言仓 [1438](../../../auto-lang/docs/reports/plan-1438.md) 外部消费、[1439](../../../auto-lang/docs/reports/plan-1439.md) 独立重建，分清 027 复验差额 | 以 V-01～05 同版 Spark 证据进入 T-06 独立复审与归档。无须等待 1430、1432、M5 整期或平台回签，影响本案的实际缺项仍须闭环 |
-| [Parser-027](../plans/archived/027-aace-incremental-diagnostics-and-host-output.md) · 已归档，6/6 | `64219b2` 已交生成器候选 `v3-inc-diags-host-output`：增量词法诊断、含错声明不复用、编辑头整数拒绝、宿主输出一并发布，见[候选实测](06-aace-generated-auto-frontend.md#candidate)。Spark Linux ARM64 已验，Windows、Aunix 未验 | 语言仓采用时以候选八配置差异（各 +8,002 B，`grammar_id` 不变）与恢复命令重锁，并验旧版恢复。沿用 1428 原锁至正式采用。语言仓检出须同时含 `auto-ape::parse_editor_parser_manifest` 与 `aace-dev` 适配器文件，027 复验时的提交无一满足，plan020 V-04 `#![script]` 与 plan021 适配器用例因此待语言仓处理 |
-| [Parser-022 r3](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md) · drafting，0/6 | 接 021 和必要 M6 服务的 Spark 交件。T-01～04 纯 Auto 直读、原生三代、AA2R 快照恢复和隔离复建 | M7 签收后 T-05～06 验 M8 独立产品候选及三路恢复，在 Spark 归档。生产退役交 M8.5-E |
+| [Parser-021 r3](../plans/archived/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) · 已归档 7/7 | `a535518` 终审，`2ecf7a3` 归档。Windows 与 Aunix x64 比对 45/45 文件一致，Windows 前端 62/62、语法 56/56、增量 23/24。Aunix 已验原生捕获和 APG1/APG2，真实 Wayland 交互未验 | 语言仓 [1438](../../../auto-lang/docs/reports/plan-1438.md)、[1439](../../../auto-lang/docs/reports/plan-1439.md) 已交。余项按下方分工承接，不重开 021 |
+| [Parser-027](../plans/archived/027-aace-incremental-diagnostics-and-host-output.md) · 已归档 6/6 | `64219b2` 交 [v3-inc-diags-host-output](06-aace-generated-auto-frontend.md#candidate)，修复增量诊断、编辑头范围与宿主输出。八配置各 +8,002 B，`grammar_id` 不变 | 1428 仍锁 `8125b5c`。语言仓采用时核差异，另行重锁、同源复验和旧版恢复。021 的平台证据不能直接用于新候选 |
+| [Parser-022 r3](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md) · drafting，0/6 | 021 前置已满足，待语言仓 M5 输入和必要的 M6 服务就绪。T-01～04 纯 Auto 直读、原生三代、AA2R 快照恢复和隔离复建 | M7 签收后 T-05～06 验 M8 独立产品候选及三路恢复，在 Spark 归档。生产退役交 M8.5-E |
 
-**执行顺序。** M4～M8 只在 Spark Linux ARM64 实施签收。021 原树先对账，027 已归档的候选与 1428 原锁分列。跨仓采用按固定提交复核，不因版本相同省掉差异检查。M7、M8 隔离验证不能改变产品默认。按 [M8.5 统一顺序](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m85)先验 Spark 双轨，再验 Aunix ARM64 KVM，通过后交 Windows x64，再验 VMware Aunix x64，最后冻结 RACE 并清理日常依赖。后文旧阶段的分端记录保持原范围。
+**021 的外部交接。** M4 在语言仓按 [1430 → 1432](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#entry) 接续，核 1436 引起的三行 EOF trivia 差异和 `#![script]` 参考解析。原 027 复验缺少适配器时，可按 `a535518` 的测试入口显式提供只读 `AUTO_LANG_AACE_DEV_ROOT`，分别记录基础库和适配器提交，不据此标记复验通过。Windows `session_restore.rs:476` 句柄清理错误 32 交 M8.5-C，Aunix x64 实际 Wayland 交互交 M8.5-D。原归档的分端名称只描述当时安排。
+
+**执行顺序。** M4～M8 只在 Spark Linux ARM64 实施签收。021 与 027 均已归档，区分 1428 原锁和 027 候选。跨仓采用按固定提交复核，不因版本相同省掉差异检查。M7、M8 隔离验证不能改变产品默认。按 [M8.5 统一顺序](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m85)先验 Spark 双轨，再验 Aunix ARM64 KVM，通过后交 Windows x64，再验 VMware Aunix x64，最后冻结 RACE 并清理日常依赖。后文旧阶段的分端记录保持原范围。
 
 ---
 

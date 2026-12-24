@@ -83,7 +83,7 @@ auto-parser/
 │   │   └── roadmap.md                       # Phase 1–9 分期实施路线
 │   └── plans/
 │       ├── 014-*.md                         # Phase 5A（reviewed，生成器已合入 main，旧轨已冻结）
-│       ├── 021..022-*.md                    # Phase 8B/8C，021 r4 执行中，022 r3 待启动
+│       ├── 022-*.md                         # Phase 8C，021 已归档，022 r3 待启动
 │       ├── 023..025-*.md                    # Phase 9（APE Wave VII）草案，配对 auto-lang PLAN-1433..1435
 │       └── archived/                        # 已归档计划 (PLAN-001 ~ PLAN-013, 015 ~ 020)
 ├── crates/
@@ -127,5 +127,5 @@ auto-parser/
   - [PLAN-019: Phase 7 — Stage A 完整 AACE Auto 前端生成与 Stage B `auto-parser-auto` 自举不动点（已归档）](docs/plans/archived/019-stage-a-aace-auto-frontend-and-stage-b-bootstrap.md)
 - Phase 8 计划（对齐 `auto-lang` v0.6 M4～M8.5）：
   - [PLAN-020: Phase 8A — 面向 AACE 的 AOT 纯 Auto 前端代码生成器（`--target aace-frontend`，已归档）](docs/plans/archived/020-aace-aot-auto-frontend-codegen.md)
-  - [PLAN-021: Phase 8B — M4 生成式前端接入与 M5 工程交付（`executing`，5/7，在 Spark 复核 T-05 后独立终审）](docs/plans/021-aace-frontend-integration-and-m4-m5-parity.md)
+  - [PLAN-021 · Phase 8B · 生成式前端与工程交付（r3 已归档 7/7，外部事项见交接）](docs/plans/archived/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff)
   - [PLAN-022: Phase 8C — M7 纯 Auto 自举与 M8 Spark 独立候选（`drafting`）](docs/plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md)

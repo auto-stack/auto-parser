@@ -13,7 +13,7 @@ depends_on: [PLAN-021]
 
 # PLAN-022 · M7 纯 Auto 自举与 M8 Spark 独立候选
 
-[Design 06](../design/06-aace-generated-auto-frontend.md#handoff) · [Parser-021](021-aace-frontend-integration-and-m4-m5-parity.md) · [M7 自举合同](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#bootstrap) · [M8 独立候选与 M8.5 接管](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#cutover)
+[Design 06](../design/06-aace-generated-auto-frontend.md#handoff) · [Parser-021](archived/021-aace-frontend-integration-and-m4-m5-parity.md) · [M7 自举合同](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#bootstrap) · [M8 独立候选与 M8.5 接管](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#cutover)
 
 ## 1. 目标
 
@@ -21,12 +21,12 @@ depends_on: [PLAN-021]
 
 ## 2. 开工与交接
 
-- **输入条件**　M5 由 021 先做 Auto 直读原型与 SDK 固化。022 主体接 021 已验接口、[语言仓 M4 首批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 和 M5 冻结清单，核 [M6 实际所需 Rust 服务](../../../auto-lang/docs/design/strategy/ace-ffi-completion-roadmap.md#v06-m6) 的逐项可用证据。缺失服务阻塞对应迁移，其他输入可先核对。M8 接 M7 正式结果。
+- **输入条件**　021 已交 Auto 直读原型与 SDK 验证。022 主体接 021 已验接口、[语言仓 M4 首批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 和 M5 冻结清单，核 [M6 实际所需 Rust 服务](../../../auto-lang/docs/design/strategy/ace-ffi-completion-roadmap.md#v06-m6) 的逐项可用证据。缺失服务阻塞对应迁移，其他输入可先核对。M8 接 M7 正式结果。
 - **分仓**　Spark 从 `auto-parser/main` 建 `plan-022-dev`，专树 `~/.codex/worktrees/parser-022/auto-parser`，同组只读对应语言仓提交。材料登记到 `~/autostack/plan-artifacts/parser-plan-022/`。语言仓的切换、清理、恢复及产品变更由各责任计划实施，在 Spark 各仓主检出统一取号。沿用 [独立分支约定](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#aace-dev)。分阶段复审并交付，M7 不等待本案 M8 部分归档。
 - **历史证据**　[019 的三个输出](../specs/phase7-frozen-contracts.md) 使用 Rust 准备的 APIR1，020 的五文件由 Rust 工具发射。M7 要求 Auto 解析 Grammar、Schema、profile、Overlay 和方言映射，完成校验、合并、构造及发射，可复用语言仓 `aac/support/atom_data.at`。正式路径不能调用 Rust 解析器代读源码或预置下一代输出。
 - **失败处理**　保留兼容种子、最后成功版本、独立预期与重建材料。缺种子、缺服务或模块摘要错误明确拒绝，不能静默退回旧前端。列明仍允许使用的原生服务及 rustc。保留上一代已验 ACE、Rust 快照和冻结 RACE 的独立恢复入口。
 
-**依赖次序。** 021 以 r4 在 Spark 签收。核语言仓实际采用的生成器及锁，027 的交付不自动改变输入。M6 只要求对应服务在 Spark 本机的调用、ABI、错误、生命周期与恢复证据。禁止以未执行的 Windows、Aunix 项阻塞本案，也不得把 Spark 的结果外推到其他平台。
+**依赖次序。** 021 r3 已于 `2ecf7a3` 归档，前置已满足。核语言仓实际采用的生成器及锁，027 的交付不自动改变输入。M6 只要求对应服务在 Spark 本机的调用、ABI、错误、生命周期与恢复证据。禁止以未执行的 Windows、Aunix 项阻塞本案，也不得把 Spark 的结果外推到其他平台。
 
 ## 3. 验收标准（均未执行）
 
@@ -57,4 +57,4 @@ depends_on: [PLAN-021]
 
 2026-12-21 · stage: new · PLAN-022 r2 · outcome: pass · next: 021 与所需 M6 服务交付并确认后进入 work。直读原型前移到 021 的 M5 部分，正式自举和恢复先于物理删除，修正 Python 归属。r1 无已执行证据，仍为 drafting，0/6。
 
-2026-12-24 · stage: new · PLAN-022 r3 · outcome: pass · next: 021 签收与所需 M6 服务就绪后确认 T-01。依据用户裁定和 [Design 06](../design/06-aace-generated-auto-frontend.md#handoff)，修订 V-04、V-05 和 T-04～06。仅签 Spark，M8.5 接全平台双轨及最终退役。drafting 0/6，旧记录保留，尚无实施证据。
+2026-12-24 · stage: new · PLAN-022 r3 · outcome: pass · next: 021 已归档，待 M5 冻结输入及所需 M6 服务就绪后确认 T-01。依据用户裁定和 [Design 06](../design/06-aace-generated-auto-frontend.md#handoff)，修订 V-04、V-05 和 T-04～06。仅签 Spark，M8.5 接全平台双轨及最终退役。drafting 0/6，旧记录保留，尚无实施证据。
