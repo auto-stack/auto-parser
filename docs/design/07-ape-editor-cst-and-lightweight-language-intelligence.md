@@ -83,6 +83,6 @@
 
 ## 5. 与 Phase 8（AACE 生成式前端）的并行关系
 
-- **Phase 8（`PLAN-020`～`022`）** 聚焦生成纯 Auto（`.at`）代码取代 AACE（`auto-lang/aac/`）手写前端，对齐 `auto-lang` v0.6 M4～M8；
+- **[Phase 8](roadmap.md#phase8)（`PLAN-020`～`022`、`027`）** 为 AACE 生成纯 Auto 前端。M4～M8 仅 Spark，M8.5 负责双轨和正式替换。
 - **Phase 9（APE Wave VII）** 聚焦 **Layer A `auto-parser-core` + `auto-ape` + `auto-ui-runtime` + `auto-edit`** 编辑器语言引擎生态，两条线职责正交、互不阻塞；
 - 中长期 `editor.parser/v1` 包内 `grammar.apg` 与 `symbols.at` 也可直接被 Phase 8/M5 生态工具链复用，保持单一语法事实源。

@@ -13,7 +13,7 @@
   - **Phase 3（PLAN-009 / PLAN-010 已归档）**：独立 Layer B 方言投影器 `crates/auto-parser-dialect`（`CST → ACE HIR`）、`auto-parser dialect {check,hir,run,emit,diff,test}`（支持 `scalar-i32` / `text` / `record` / `text-record` / `collections` 五档 profile、`AV VM == rustc == C11` 三后端差分 Oracle 与 `.dtest` 语料回归）、并通过 `cargo check -p auto-parser-cli --no-default-features` 保持 Layer A 零污染纯语法边界。
   - **Phase 4–7（PLAN-014 已复审，其余已归档）**：完成可组合 Overlay、`dialect-schema/2`、增量单元投影、双模 AOT Codegen、`compiler.dialect/v1` `.apepkg` 插件、`auto-lang` 默认轨切换（`PLAN-018`，`auto-lang` `32913f2c1b`），以及纯 Auto `auto-parser-auto`（`bootstrap/auto-parser-auto/auto_parser_auto.at`）在全部 7/7 方言上的 `Gen1 == Gen2 == Gen3` **0-Byte-Diff** 自举不动点（`PLAN-019`，`auto-parser` `e9860e6`，收据见 `docs/receipts/plan019-bootstrap-fixed-point.json`）。
 
-> **[Phase 8 · 生成式 Auto 前端](docs/design/roadmap.md#phase8)**　Parser-020 已实现 `--target aace-frontend`。Spark 可在 M3 和 M3.5 期间提前开展 M4，向 `auto-lang/aace-dev` 交付生成模块。M5 开始 Auto 直读语法源，M6 验所需服务，M7 自举，M8 生产接管。详见 [Design 06](docs/design/06-aace-generated-auto-frontend.md#handoff)。
+> **[Phase 8 · 生成式 Auto 前端](docs/design/roadmap.md#phase8)**　M4～M8 仅 Spark Linux ARM64 开发与签收。021 核本机消费，022 做纯 Auto 自举及独立候选，M8.5 逐站验证双轨并正式替换。见 [Design 06](docs/design/06-aace-generated-auto-frontend.md#handoff)。
 >
 > **[Phase 9 · APE Wave VII 编辑器增量 CST 与轻量符号引擎](docs/design/07-ape-editor-cst-and-lightweight-language-intelligence.md)**　并行于 Phase 8，纯 Layer A 路线（`PLAN-023`～`025`）：打通 `editor.parser/v1` 增量 CST 运行时与进程内 Tier A 轻量符号索引（默认替代重型外部 LSP），并交付 Python 3 / C / Shell / JS-TS / Lua / Go / Rust 生产级 `.apepkg` 语言包矩阵。
 
@@ -78,12 +78,12 @@ auto-parser/
 │   │   ├── 03-dialect-hir-architecture.md   # Layer B 声明式 CST -> ACE HIR 方言映射与三后端架构
 │   │   ├── 04-overlay-dialect-v2-and-codegen.md # Phase 4-5：Overlay / dialect-schema/2 / Tier A / 双模 Codegen / APE 方言插件
 │   │   ├── 05-parallel-frontend-cutover-and-auto-bootstrap.md # Phase 6-7：双轨并行前端与两阶段 Auto 自举
-│   │   ├── 06-aace-generated-auto-frontend.md # Phase 8：面向 AACE 的全生成式纯 Auto 前端与 M4~M8 对齐
+│   │   ├── 06-aace-generated-auto-frontend.md # Phase 8：面向 AACE 的全生成式纯 Auto 前端与 M4~M8.5 对齐
 │   │   ├── 07-ape-editor-cst-and-lightweight-language-intelligence.md # Phase 9（APE Wave VII）：编辑器增量 CST、Tier A 轻量符号引擎与主流语言包
 │   │   └── roadmap.md                       # Phase 1–9 分期实施路线
 │   └── plans/
 │       ├── 014-*.md                         # Phase 5A（reviewed，生成器已合入 main，旧轨已冻结）
-│       ├── 021..022-*.md                    # Phase 8B/8C r2 草案，021 可先做 Spark 接入
+│       ├── 021..022-*.md                    # Phase 8B/8C，021 r4 执行中，022 r3 待启动
 │       ├── 023..025-*.md                    # Phase 9（APE Wave VII）草案，配对 auto-lang PLAN-1433..1435
 │       └── archived/                        # 已归档计划 (PLAN-001 ~ PLAN-013, 015 ~ 020)
 ├── crates/
@@ -100,7 +100,7 @@ auto-parser/
 - [Layer B 方言 HIR 架构 (03-dialect-hir-architecture.md)](docs/design/03-dialect-hir-architecture.md)
 - [Phase 4–5 架构设计：Overlay、`dialect-schema/2`、双模 Codegen 与 APE 方言插件 (04-overlay-dialect-v2-and-codegen.md)](docs/design/04-overlay-dialect-v2-and-codegen.md)
 - [Phase 6–7 架构设计：双轨并行前端切换与两阶段 Auto 自举 (05-parallel-frontend-cutover-and-auto-bootstrap.md)](docs/design/05-parallel-frontend-cutover-and-auto-bootstrap.md)
-- [Phase 8 架构设计：面向 AACE 的全生成式 Auto 前端与 v0.6 M4～M8 对齐 (06-aace-generated-auto-frontend.md)](docs/design/06-aace-generated-auto-frontend.md)
+- [Phase 8 架构设计：面向 AACE 的全生成式 Auto 前端与 v0.6 M4～M8.5 对齐 (06-aace-generated-auto-frontend.md)](docs/design/06-aace-generated-auto-frontend.md)
 - [Phase 9 架构设计：APE + AutoEdit 增量 CST、Tier A 轻量符号引擎与主流语言包生态 (07-ape-editor-cst-and-lightweight-language-intelligence.md)](docs/design/07-ape-editor-cst-and-lightweight-language-intelligence.md)
 - [分期路线图 (roadmap.md)](docs/design/roadmap.md)
 - [AGENTS 工作流规范](AGENTS.md)
@@ -125,7 +125,7 @@ auto-parser/
   - [PLAN-017: Phase 6B — `auto-lang` 双轨并行前端 crate 与 Wave 0 试点迁入（已归档）](docs/plans/archived/017-autolang-parallel-frontend-crate-and-wave0.md)
   - [PLAN-018: Phase 6C — 规则族分波迁移（Wave 1–4）、全生态门禁与默认切换（已归档）](docs/plans/archived/018-rule-family-cutover-waves-and-ecosystem-gate.md)
   - [PLAN-019: Phase 7 — Stage A 完整 AACE Auto 前端生成与 Stage B `auto-parser-auto` 自举不动点（已归档）](docs/plans/archived/019-stage-a-aace-auto-frontend-and-stage-b-bootstrap.md)
-- Phase 8 计划（对齐 `auto-lang` v0.6 M4～M8）：
+- Phase 8 计划（对齐 `auto-lang` v0.6 M4～M8.5）：
   - [PLAN-020: Phase 8A — 面向 AACE 的 AOT 纯 Auto 前端代码生成器（`--target aace-frontend`，已归档）](docs/plans/archived/020-aace-aot-auto-frontend-codegen.md)
-  - [PLAN-021: Phase 8B — M4 生成式前端接入与 M5 工程交付（`executing`，T-01～T-04b 及 T-05 本仓侧已合入；待双端复验与语言仓退役旧工具）](docs/plans/021-aace-frontend-integration-and-m4-m5-parity.md)
-  - [PLAN-022: Phase 8C — M7 纯 Auto 自举与 M8 生产接管（`drafting`）](docs/plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md)
+  - [PLAN-021: Phase 8B — M4 生成式前端接入与 M5 工程交付（`executing`，5/7，在 Spark 复核 T-05 后独立终审）](docs/plans/021-aace-frontend-integration-and-m4-m5-parity.md)
+  - [PLAN-022: Phase 8C — M7 纯 Auto 自举与 M8 Spark 独立候选（`drafting`）](docs/plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md)

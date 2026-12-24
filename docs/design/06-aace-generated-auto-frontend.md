@@ -1,6 +1,6 @@
-# 06 · 面向 AACE 的全生成式 Auto 前端架构与 v0.6 M4～M8 对齐
+# 06 · 面向 AACE 的全生成式 Auto 前端架构与 v0.6 M4～M8.5 对齐
 
-> **2026-12-21 · r2 · 设计已确认**　[前序设计 04](04-overlay-dialect-v2-and-codegen.md) · [设计 05](05-parallel-frontend-cutover-and-auto-bootstrap.md) · [Phase 7 合同](../specs/phase7-frozen-contracts.md) · [Phase 8 进度](roadmap.md#phase8)
+> **2026-12-24 · r3 · 设计已确认**　[前序设计 04](04-overlay-dialect-v2-and-codegen.md) · [设计 05](05-parallel-frontend-cutover-and-auto-bootstrap.md) · [Phase 7 合同](../specs/phase7-frozen-contracts.md) · [Phase 8 进度](roadmap.md#phase8)
 
 **M4 与 M3、M3.5 并行。** Spark 可提前把生成式 Auto 前端接入 `auto-lang/aace-dev`。`auto-lang/master` 继续承担产品和平台候选。Parser-021 按已交能力和指定输入开工，正式签收时再核对 M3、M3.5 最终差异。本修订取代 r1 的整期等待和仅限解析器仓研发的约束。
 
@@ -20,7 +20,7 @@
 | Profile 门禁、`@host` 属性、`on`/`task` 脱糖、`ct_expr` 折叠 | ~20% | 语法外语义/脱糖逻辑 |
 | 标准 CST → AST 投影 | **~25%–30%** | 真正属于 `auto-parser` 职责的部分 |
 
-约 **70%–75%** 的 `project.rs` 是历史包袱，且按照 `auto-lang` v0.6 设计（Design 78），手写 Rust 版 RACE 本就计划在 **M8** 冻结退役。继续投入重构 Rust `project.rs` 既违背 `auto-parser` 初衷，也会制造短期即弃的双份维护。
+约 **70%–75%** 的 `project.rs` 是历史包袱，且按照 `auto-lang` v0.6 设计（Design 78），手写 Rust 版 RACE 本就计划在 **M8.5-E** 冻结退役。继续投入重构 Rust `project.rs` 既违背 `auto-parser` 初衷，也会制造短期即弃的双份维护。
 
 ### 1.2 AACE 前端实测审计：为何它是理想终局目标
 
@@ -43,7 +43,7 @@
 
 > **终局效果**：**AACE 完全替代 ACE，且 AACE 的整个前端（Lexer + Parser + Pratt + 错误恢复 + CST/AST 投影 + 领域 Overlay）由 `auto-parser` 从语法配置直接生成纯 Auto（`.at`）代码，彻底取代手写 `aac/syntax/` 解释器与 390 KB hex 裸表。**
 
-- **生产与工具分开管理**　Rust `project.rs` 的替换工作已停止扩面。M4～M6 保留 Rust 生成器作离线制备和参考，保留现有 RACE 产品入口。M7 从 AACE 日常生成和自举链中隔离 Rust 生成器，M8 再退役产品中的 Rust 前端与过渡桥。
+- **生产与工具分开管理**　Rust `project.rs` 的替换工作已停止扩面。M4～M6 保留 Rust 生成器作离线制备和参考，保留现有 RACE 产品入口。M7 从 AACE 日常生成和自举链中隔离 Rust 生成器，M8 在 Spark 独立候选中验证无 Rust 前端或过渡桥依赖。产品保留 RACE 至 M8.5-E。
 - **当前实现**　[Parser-020](../plans/archived/020-aace-aot-auto-frontend-codegen.md) 已实现 `--target aace-frontend` 的五文件输出，完成指定 Windows AV 样本。M4 的真实模块接入和 M7 纯 Auto 生成闭环仍待验证。
 
 ---
@@ -133,15 +133,18 @@ grammar.at + overlays/*.at + dialect.at (Schema v2 / Codec v6)
 
 <a id="handoff"></a>
 
+**2026-12-24 裁定。** 只在 Spark Linux ARM64 开发、验证并签收 M4～M8。021、022 分别按本仓实际负责的 Spark 范围归档。Windows 继续使用 RACE，两种 Aunix 都不参与本阶段签收。[M8.5](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m85) 使用冻结组合，分开记录前端版本与 ACE 实现。M4 的手写/生成前端差分不能代替整套 RACE/AACE 双轨。M5 对接独立的实现选择、缓存和插件身份，显式选择失败须报告，不能互相兜底。
+
 ## 4. 接入顺序与双仓职责
 
 | 里程碑 | 解析器仓交付 | 语言仓验收 |
 |---|---|---|
 | M4 可配置生成式前端与共享语言语义统一 | Parser-021 先交冻结接口、五文件产物、配置和引入差异的正反例 | [首批 1422～1426](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 按同版输入装配并双路验证。[第二批 1427～1432](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-second)验多配置、真实目录、领域与受检执行，向 AGE、AutoUI、LSP 交同源结果 |
-| M5 模块与 SDK | Parser-021 固化生成清单、离线重建、方言包和缓存身份。开始用 Auto 直读语法源并验证生成的一组模块 | 验独立消费、缺件、升级和回退。[1439 r2](../../../auto-lang/docs/reports/plan-1439.md) 已在 `aace-dev` 重建旧表并退役 `generate-grammar.rs`，手写前端保留，目标复验归 M5-W、M5-A |
+| M5 模块与 SDK | Parser-021 固化生成清单、离线重建、方言包和缓存身份。开始用 Auto 直读语法源并验证生成的一组模块 | 验独立消费、缺件、升级和回退。[1439 r2](../../../auto-lang/docs/reports/plan-1439.md) 已在 `aace-dev` 重建旧表并退役 `generate-grammar.rs`，手写前端保留，平台复验归 M8.5-B～D |
 | M6 Rust 服务 | 列实际调用的加载、诊断、缓存、宿主与插件接口、版本及生命周期 | 按相应 ABI 验批量调用、双向错误、取消和恰好一次释放，按服务交付给 M7 |
-| M7 完整自举 | Parser-022 以 Auto 直读语法源和 Overlay，逐代重生成前端，核对独立预期 | 在 AACE 内默认使用生成版，隔离旧语法机和 Rust 生成器，验证原生三代与 AA2R 恢复。通过后再删旧实现并复建 |
-| M8 生产接管 | Parser-022 交独立重建与恢复清单 | 生产 ACE 移除 Rust `project.rs` 和 `ace-frontend-autoparser` 依赖，复验真实产品，冻结 RACE。获准原生服务按合同保留 |
+| M7 完整自举 | Parser-022 以 Auto 直读语法源和 Overlay，逐代重生成前端，核对独立预期 | 在 AACE 内默认使用生成版，隔离旧语法机和 Rust 生成器，验证原生三代与 AA2R 恢复。从隔离输入移除旧实现后复建，保留独立对照 |
+| M8 Spark 全能力候选 | Parser-022 交独立重建、三路恢复及差异清单 | 在 Spark 验 CLI、SDK、IDE、真应用和宿主均可脱离 Rust `project.rs`、`ace-frontend-autoparser` 和旧生成器运行。产品默认不动 |
+| M8.5 双轨与替换 | 使用 M8 同一源码、锁、配置及样本逐站复验 | Spark 双轨 → Aunix ARM64 KVM → Windows x64 → Aunix x64 VMware → 联合批准切换。仅末站退役日常 RACE 和过渡桥，保留冻结恢复材料和必要原生服务 |
 
 ### 4.1 实施分支与版本交接
 
@@ -158,7 +161,7 @@ Parser-021 已交的生成器 `8125b5c` 是语言仓 1428 的八配置锁来源�
 - 增量路径必须从自身的词法过程保留诊断，重用区间需换算原字节位置。以独立冷解析核对内容、次数和次序。真正增量、明确退回冷解析、输入拒绝分开报告。
 - 宿主严格语法拒绝仍应返回可用的原文诊断。格式、布局或转换失败不得把未完成的行或捕获交给调用方。
 - 进入解析器仓 `main` 与语言仓采用是两步。候选不能覆盖 1428 的锁、夹具或 021 的证据。语言仓另验同源双路、重新装配和旧版恢复，实际采用时才更新固定身份。若原版问题影响当前验收，按失败记录并阻塞相应结论。
-- [1438](../../../auto-lang/docs/reports/plan-1438.md) 已交 `8125b5c` 的仓外五模块装配与重开结果。1439 将手写表的生成工具换为 `aac-grammar-table`。二者仅在 Spark 研发线验收，见 [Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#m4-parallel)。Parser-021 还需两端复验和最终复审。
+- [1438](../../../auto-lang/docs/reports/plan-1438.md) 已交 `8125b5c` 的仓外五模块装配与重开结果。1439 将手写表的生成工具换为 `aac-grammar-table`。二者仅在 Spark 研发线验收，见 [Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#m4-parallel)。Parser-021 r4 在 Spark 复核 T-05 后做 T-06 独立终审，平台验收后移。
 
 **2026-12-24 · SD-01（[Parser-027](../plans/archived/027-aace-incremental-diagnostics-and-host-output.md)）· 候选的实测条件。** 适用版本是生成器修订 `v3-inc-diags-host-output`（Parser-027 合入 `auto-parser/main` 的提交；contract 仍为 `aace-frontend/v2`、codec v6、页宽 256/32768、`max_source_bytes` 524288）。语言仓 1428 的锁仍是 `8125b5c`（`v2-fstr-capture-t04b`）。本节只约束候选，采用前不改锁、夹具和 021 的证据。
 
@@ -174,7 +177,7 @@ Parser-021 已交的生成器 `8125b5c` 是语言仓 1428 的八配置锁来源�
 
 ### 4.2 已同步的语言仓入口
 
-[联合路线](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13) 管里程碑出口，[Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#generated-frontend) 管共享语义，[平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m4) 管双端迁移，[AAC 路线](../../../auto-lang/docs/design/strategy/aac-delivery-roadmap.md#frontend) 管自举交接。M4 联合签收仍须复核最终矩阵、宿主与目标差异。
+[联合路线](../../../auto-lang/docs/roadmap-v0.6.md#joint-m4-m13) 管里程碑出口，[Design 78](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#generated-frontend) 管共享语义，[平台分工](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m4) 管 Spark 签收和 M8.5 迁移，[AAC 路线](../../../auto-lang/docs/design/strategy/aac-delivery-roadmap.md#frontend) 管自举交接。M4 签收复核 Spark 最终矩阵和真实宿主，平台差额只登记。
 
 **2026-12-22 · 生成结果与使用证据。** [Parser-021 交接记录](../plans/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff)区分三类证据。生成器能输出模块后，还须由原始源码在生成路径产生捕获及角色行，再核语言仓消费者的实际结果。角色行按同版 AST 的行号、种类、角色、起点和终点解释，不能将字段名当作领域角色。宿主沿用原实现时只记参考结果。
 
@@ -195,4 +198,4 @@ Parser-021 已交的生成器 `8125b5c` 是语言仓 1428 的八配置锁来源�
 
 1. 生成层负责无损 CST、10 列 AST、领域结构侧表、源码位置和语法诊断。领域映射保留作用域与展开来源。绑定、类型、所有权、单态化、`#in sys` 裁剪、脱糖及 Checked HIR 归共享语义。
 2. 保留真实 `verify_abc`、单函数 16 MiB 上限、无损重建、增量和篡改负控。共同能力逐字节对照，有争议的旧输出用独立预期裁定。新增能力须有真实样本和参考依据，缺执行者单列。
-3. M4、M5 保留显式手写对照。M7 先在隔离构建中禁用旧实现。通过同源对照、三代及恢复验证后才物理删除。M8 才改变生产采用，禁止静默回退。
+3. M4、M5 保留显式手写对照。M7～M8 在 AACE 闭包中移除旧实现并验证同源结果、三代和恢复。生产切换与物理清理须等 M8.5-E，禁止静默回退。
