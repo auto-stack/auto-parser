@@ -130,7 +130,7 @@
 | [Parser-020](../plans/archived/020-aace-aot-auto-frontend-codegen.md) · 已归档 | `eeb5acd` 已交 `--target aace-frontend`，Windows 样本覆盖九种语法或配置、100 步增量、生成核验与 AV。最大单函数 1,755,104 B | 作为 Spark 复建输入。真实独立模块、完整映射及语义消费由 021 复验 |
 | [Parser-021 r3](../plans/archived/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) · 已归档 7/7 | `a535518` 终审，`2ecf7a3` 归档。Windows 与 Aunix x64 比对 45/45 文件一致，Windows 前端 62/62、语法 56/56、增量 23/24。Aunix 已验原生捕获和 APG1/APG2，真实 Wayland 交互未验 | 语言仓 [1438](../../../auto-lang/docs/reports/plan-1438.md)、[1439](../../../auto-lang/docs/reports/plan-1439.md) 已交。余项按下方分工承接，不重开 021 |
 | [Parser-027](../plans/archived/027-aace-incremental-diagnostics-and-host-output.md) · 已归档 6/6 | `64219b2` 交 [v3-inc-diags-host-output](06-aace-generated-auto-frontend.md#candidate)，修复增量诊断、编辑头范围与宿主输出。八配置各 +8,002 B，`grammar_id` 不变 | [1451](../../../auto-lang/docs/reports/plan-1451.md) 已核 1428 原锁 `8125b5c` 并采用含 027 的 `c72274ca`。021 的平台证据仅限原组合 |
-| [Parser-028 r1](../plans/028-m5-auto-overlay-source-reader.md) · M5 第三批 P0 · drafting，0/6 | 可立即从 T-01 开始，与 1461 的独立准备并行。纯 Auto 直读真实 AGE 与 UI Component 两份 Overlay，核事实、位置、反例、重复性和独立 Rust 对照 | 向 1461、022 交子集、版本、测试和未支持项。独立回本仓，C4 锁不变 |
+| [Parser-028 r1](../plans/archived/028-m5-auto-overlay-source-reader.md) · 已归档 6/6 | `939d0eb` 实现、[复审](../reviews/plan-028.md) `adc59e3` PASS。新增 `overlay_reader.at`（0 `std.*`、AV `8.58 MiB`）与 `plan028_overlay_reader.rs`（4/4，dev ≤1.79s / rel ≤0.22s），三路验证真实 `auto-age.at` 与 `auto-ui-component.at` 事实、UTF-8 区间、19 真错与 9 项 `ERR_UNSUPPORTED` | 已交 1461（V-01/V-02 真实直读重放）与 022。C4 生成器锁 `c72274ca` 未动，不构成第二个获准生成器 |
 | [Parser-022 r3](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md) · drafting，0/6 | 021 前置已满足，待语言仓 M5 输入和必要的 M6 服务就绪。T-01～04 纯 Auto 直读、原生三代、AA2R 快照恢复和隔离复建 | M7 签收后 T-05～06 验 M8 独立产品候选及三路恢复，在 Spark 归档。生产退役交 M8.5-E |
 
 **021 的外部交接。** 语言仓 [1430 → 1432](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#entry) 已交，历史差异包括 1436 引起的三行 EOF trivia 差异和 `#![script]` 参考解析。原 027 复验缺少适配器时，可按 `a535518` 的测试入口显式提供只读 `AUTO_LANG_AACE_DEV_ROOT`，分别记录基础库和适配器提交，不据此标记复验通过。Windows `session_restore.rs:476` 句柄清理错误 32 交 M8.5-C，Aunix x64 实际 Wayland 交互交 M8.5-D。原归档的分端名称只描述当时安排。
@@ -139,11 +139,11 @@
 
 ### M5 第三批与合流后的执行顺序
 
-**排期基准。** 核至 `auto-lang/master@38a98df708`，[语言仓 M5](../../../auto-lang/docs/design/strategy/v06-m5-delivery-roadmap.md#third) 已归档 9/13。除 1439 和 1441～1444 外，[1458](../../../auto-lang/docs/reports/plan-1458.md)、[1459](../../../auto-lang/docs/reports/plan-1459.md)、[1463](../../../auto-lang/docs/reports/plan-1463.md)、[1464](../../../auto-lang/docs/reports/plan-1464.md) 均已合回并归档。外仓 028、UI-292 均为 `drafting` 0/6，另计 0/2。M5 尚未签收。
+**排期基准。** [Parser-028](../plans/archived/028-m5-auto-overlay-source-reader.md)（实现 `939d0eb`、复审 [plan-028](../reviews/plan-028.md) `adc59e3`）与 UI-292 均已完成独立复审并归档（外仓 2/2 齐备），语言仓继续推进 1457/1460/1461/1462 后交 M5 联合签收。
 
-1. **现在并行开工。** Spark 可独立分派 028 T-01，按 [Design 06 §4.2](06-aace-generated-auto-frontend.md#m5-overlay-reader) 冻结 C4 原件和独立宿主版本。语言仓 1457（`executing` 3/6）可在原专树做 T-04 迁移复验。1460、1461、1462 均为 `drafting` 0/6，可从主线启动。UI-292 可独立开始，向 1462 交 LSP 对照。
-2. **028 与 1461 分别验收。** 1461 可先按 1459 交件准备独立重建和插件。028 独立复审后合回本仓，交出已验读取器提交、输入、预期、反例和命令。1461 在 V-01、V-02 重放两份 Overlay 的直读与对照，另验插件效果、升级和回退。交件前保留直读待验，021 行式原型不能代签。
-3. **交接与后续。** 将 C4、M2 和接收时已验 `master` 分列，按语法、宿主、依赖和锁的差额复验。028 已归档时由接收方补证。若合流回退或差异未闭，暂停采用新组合并保留 C4。022 的 M7 部分仍等 M5 冻结输入与必要 M6 服务。
+1. **028 已交付并交接 1461。** 028 已在 Spark Linux ARM64 完成纯 Auto 直读 C4（且经核与 M2 `67eb8bdc2d`、`master@7f98e9c2a6` Git blob 逐字节相同）两份真实 Overlay 的三路验收与 SD-01 沉淀，已 `--ff-only` 合回本仓 `main` 并归档。
+2. **1461 接收与补验。** 1461 可直接采用 028 已验提交重放两份真实 Overlay 的直读、字节区间、变体与 Rust 对照，另验独立复建、插件升级与回退。028 保持 C4 生成器锁 `c72274ca` 不变，不提供第二个获准生成器。
+3. **交接与后续。** 022 的 M7 部分仍等 M5 冻结输入与必要 M6 服务；若语言仓后续变动原文或锁，由 1461 在接收记录中按差额补证。
 
 **后续平台。** M4～M8 只在 Spark Linux ARM64 实施签收。M7、M8 隔离验证不能改变产品默认。按 [M8.5 统一顺序](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m85)先验 Spark 双轨，再验 Aunix ARM64 KVM，通过后交 Windows x64，再验 VMware Aunix x64，最后冻结 RACE 并清理日常依赖。后文旧阶段的分端记录保持原范围。
 

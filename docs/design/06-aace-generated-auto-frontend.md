@@ -2,7 +2,7 @@
 
 > **2026-12-25 · r5 · 设计已确认**　[前序设计 04](04-overlay-dialect-v2-and-codegen.md) · [设计 05](05-parallel-frontend-cutover-and-auto-bootstrap.md) · [Phase 7 合同](../specs/phase7-frozen-contracts.md) · [Phase 8 进度](roadmap.md#phase8)
 
-**M4 已在 Spark 联合签收。** [1454 C4](../../../auto-lang/docs/reports/plan-1454.md) 固定了语言仓、生成器和宿主组合。[1455 r2](../../../auto-lang/docs/reports/plan-1455.md) 已合入 `master@67eb8bdc2d` 并生效。M5 第三批 [Parser-028](#m5-overlay-reader) 可独立开工。M3、M3.5 的产品线继续使用 RACE。
+**M4 已在 Spark 联合签收。** [1454 C4](../../../auto-lang/docs/reports/plan-1454.md) 固定了语言仓、生成器和宿主组合。[1455 r2](../../../auto-lang/docs/reports/plan-1455.md) 已合入 `master@67eb8bdc2d` 并生效。M5 第三批 [Parser-028](#m5-overlay-reader) 已独立复审并归档（`939d0eb`），交 1461 与 022。M3、M3.5 的产品线继续使用 RACE。
 
 ---
 
@@ -140,7 +140,7 @@ grammar.at + overlays/*.at + dialect.at (Schema v2 / Codec v6)
 | 里程碑 | 解析器仓交付 | 语言仓验收 |
 |---|---|---|
 | M4 可配置生成式前端与共享语言语义统一 | Parser-021 先交冻结接口、五文件产物、配置和引入差异的正反例 | [首批 1422～1426](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 按同版输入装配并双路验证。[第二批 1427～1432](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-second)验多配置、真实目录、领域与受检执行，向 AGE、AutoUI、LSP 交同源结果 |
-| M5 模块与 SDK | 021 已交清单、离线重建、插件与直读原型，027 修复生成器，028 计划在真实 Overlay 上验证直读子集 | [1459](../../../auto-lang/docs/reports/plan-1459.md) 已交同一生成器跨配置的 SDK 升级与回退。1461 可开始独立重建和插件准备，直读验收接 028。手写前端保留，平台复验归 M8.5-B～D |
+| M5 模块与 SDK | 021 已交清单、离线重建、插件与直读原型，027 修复生成器，[028](../plans/archived/028-m5-auto-overlay-source-reader.md) 已归档 6/6（`939d0eb`）并验证两份真实 Overlay 的纯 Auto 直读子集 | [1459](../../../auto-lang/docs/reports/plan-1459.md) 已交同一生成器跨配置的 SDK 升级与回退。1461 可接收 028 已验版本补直读对照并验插件升级与回退。手写前端保留，平台复验归 M8.5-B～D |
 | M6 Rust 服务 | 列实际调用的加载、诊断、缓存、宿主与插件接口、版本及生命周期 | 按相应 ABI 验批量调用、双向错误、取消和恰好一次释放，按服务交付给 M7 |
 | M7 完整自举 | Parser-022 以 Auto 直读语法源和 Overlay，逐代重生成前端，核对独立预期 | 在 AACE 内默认使用生成版，隔离旧语法机和 Rust 生成器，验证原生三代与 AA2R 恢复。从隔离输入移除旧实现后复建，保留独立对照 |
 | M8 Spark 全能力候选 | Parser-022 交独立重建、三路恢复及差异清单 | 在 Spark 验 CLI、SDK、IDE、真应用和宿主均可脱离 Rust `project.rs`、`ace-frontend-autoparser` 和旧生成器运行。产品默认不动 |
@@ -179,13 +179,14 @@ Parser-021 已交的生成器 `8125b5c` 是语言仓 1428 的八配置锁来源�
 
 ### 4.2 M5 第三批 · 纯 Auto 直读真实 Overlay
 
-**交付边界。** [1451](../../../auto-lang/docs/reports/plan-1451.md) 已将上文 1428 的历史锁 `8125b5c` 升至含 027 的 `c72274ca`。`M4-1454-C4` 使用 `auto-lang@a62544e3e8`、`auto-parser@c72274ca`、`auto-ui@5edaca1e`。独立记录三种身份，即 C4 源文件与锁、运行测试所用的语言仓宿主依赖、[028](../plans/028-m5-auto-overlay-source-reader.md) 的读取器提交。028 合回本仓不会改变已采用的生成器，也不能补作 1459 同配置升级所需的第二个获准生成器。
+**交付边界。** [1451](../../../auto-lang/docs/reports/plan-1451.md) 已将上文 1428 的历史锁 `8125b5c` 升至含 027 的 `c72274ca`。`M4-1454-C4` 使用 `auto-lang@a62544e3e8`、`auto-parser@c72274ca`、`auto-ui@5edaca1e`。独立记录三种身份，即 C4 源文件与锁、运行测试所用的语言仓宿主依赖、[028](../plans/archived/028-m5-auto-overlay-source-reader.md) 的读取器提交（实现 `939d0eb2`，复审 [plan-028](../reviews/plan-028.md) `adc59e35`）。028 合回本仓不改变已采用的生成器，也不能补作 1459 同配置升级所需的第二个获准生成器。
 
-**输入到输出。** 021 T-05 已验证行式子集。028 让纯 Auto 在 AV 上直接处理 `grammars/overlays/auto-age.at` 和 `auto-ui-component.at` 的原始 UTF-8 字节。支持这两份文件的单一 `grammar` 头、`contextual.name`、`rules` 内单条命名规则与 `name(of, field)` 引用。输出有序的头字段、声明、规则、引用关系和原文半开字节区间。注释和换行只影响位置。未知结构、缺失或重复字段、错误基文法、悬空引用和截断输入须报告首个错误码和位置，整份拒绝。范围外合法语法单列为不支持。
-
-**独立验收。** 禁止 Rust 分词、APIR1 或生成表为 Auto 路径预填结果。手写预期逐项复核事实与原文切片，独立 Rust 路径以同源基文法和各自 profile 核 Overlay 清单。改变拼写、标记和引用须产生可预测差异，重复读取和失败后重读结果一致。M5 不扩承诺到全语法、五文件发射或自举。
-
-**交接。** [1461](../../../auto-lang/docs/plans/1461-m5-aace-dialect-plugin-rebuild.md) 的语言仓前置已满足，可先按 1459 交件准备复建和插件。028 从 T-01 独立推进，复审后交读取器版本、输入摘要、预期、反例、运行命令和限制。1461 在 V-01、V-02 接收已验版本，重放两份真实 Overlay 的直读、位置、变体与 Rust 对照，自行验证插件装载、语法效果、升级和回退。
+**2026-12-25 · SD-01（[Parser-028](../plans/archived/028-m5-auto-overlay-source-reader.md)）· 已交付纯 Auto 直读子集与实测边界。**
+- **入口与约束**：`bootstrap/auto-parser-auto/overlay_reader.at`（`sha256: c1535521…8d34`，LF-only，0 `use std.*`，AV MIR `analysis_bytes = 8,576,880 B ≤ 16 MiB`）导出 `read_overlay(source str) Str`，零 Rust 分词、零 APIR1、零预生成表、零失败回退，跨调用零共享状态。
+- **支持子集**：UTF-8（含多字节中文/emoji/`—`）、LF/CRLF、空白与 `//` 行注释；规范字段顺序的单个 `grammar(name, revision: <pos-i32>, extends: "auto-source")`、单个 `contextual { name(<id>) { spelling, token: "ident", role } }` 与单个 `rules { <rule-id> { name(of: "<id>", field) } }`（校验 `of` 指向本地声明）；ASCII 连字符标识符与单行无转义字符串。输出 `OK\n` + 11 条固定序 `<key> <start>..<end> <value>\n`（字符串范围取引号内原文 UTF-8 半开字节区间），或单行 `ERR <CATEGORY> <start>..<end> <detail>\n` 且零部分输出。
+- **显式 `ERR_UNSUPPORTED`（范围外合法语法）**：多 `contextual.name`、多规则、多步骤、非 `name` 步骤（`alt`/`opt`/`many`/`seq`/`sep`/`delim`/`not`/`peek`）、规则/上下文参数（如 `profiles: [...]`）、`extend` 等额外块、非 `ident` token、乱序字段/段、字符串转义与 `/* ... */` 块注释。
+- **三路实测（`plan028_overlay_reader.rs`，Spark Linux ARM64）**：对照 C4 `a62544e3e8`（且经核与 M2 `67eb8bdc2d`、`master@7f98e9c2a6` 三份 `.at` Git blob 逐字节相同），与独立 Rust `compile_grammar_with_overlays` 及手写预期三路一致；覆盖缺件/篡改拒绝、双向错换预期负控、内存改拼写/同步重命名/中文注释+CRLF、冷启与同实例 A→B→A 复放、4 连续错误后无污染恢复、19 项真错与 9 项 `ERR_UNSUPPORTED`。复审重放 `plan021` 原型 1/1 + `plan028` 4/4（dev 4.072s、单测 ≤1.790s；release 0.620s、单测 ≤0.218s）。Spark ARM64 运行需 `RUSTC_WRAPPER=""`、`PARSER028_INPUT_ROOT="$P/c4"`、`--offline -j 4`（并恢复 `Cargo.lock` 既有的 1 行 `ace-native -> rustix` 差额）。
+- **交接**：交 [1461](../../../auto-lang/docs/plans/1461-m5-aace-dialect-plugin-rebuild.md) 在 V-01/V-02 按已验提交重放两份真实 Overlay 直读与对照；交 [022](../plans/022-aace-handwritten-frontend-retirement-and-true-bootstrap.md) 承接 M7 完整读源与五文件发射。未验：Windows、Aunix、完整 `auto-source.at`/`auto-config.at`/`auto-file-mode.at` 与插件升级/回退。
 
 对照 C4、M2 与接收时已验 `master` 的语法、依赖、锁与工具，028 在途时复验受影响项，归档后由 1461 补证。差异未闭或合流回退时保留原组合，暂停主线采用。1455 记录的 `D-M4-1455-AUTOPARSER-1436-EOF` 仍开放，`config-document` 的三行差异守卫和生成器重锁不属 028。022 仍须等 M5 冻结输入及必要 M6 服务，自行证明完整自举与恢复。
 

@@ -1,13 +1,13 @@
 ---
 plan_id: PLAN-028
-status: drafting
+status: archived
 feature_name: "Phase 8 · M5 第三批 · 纯 Auto 直读真实 Grammar Overlay 子集"
 author: [Codex]
 created_at: 2026-12-25
 updated_at: 2026-12-25
 plan_revision: 1
 priority: P0
-current_step: 0
+current_step: 6
 total_steps: 6
 depends_on: [PLAN-021, PLAN-027, auto-lang/PLAN-1454]
 supersedes_spec_components: []
@@ -19,7 +19,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-**P0 · drafting 0/6，可从 T-01 开工。** 在 Spark Linux ARM64 读取 C4 已锁的 `auto-age.at` 与 `auto-ui-component.at`，验证纯 Auto 生成的结构事实、错误位置、独立预期与 Rust 对照。只在本仓独立专树实施，交语言仓 1461 和本仓 022。保持 C4 冻结组合、1451 锁及产品默认不变。
+**P0 · 已归档 6/6（实现 `939d0eb2`，复审 `adc59e35` PASS）。** 已在 Spark Linux ARM64 完成纯 Auto 零 `std.*` 依赖的 `bootstrap/auto-parser-auto/overlay_reader.at` 与 `crates/auto-parser-dialect/tests/plan028_overlay_reader.rs`，三路实测 C4（及 M2/`master@7f98e9c2a6` 同 blob）的 `auto-age.at` 与 `auto-ui-component.at`，完成独立复审、SD-01 沉淀并快进合回 `auto-parser/main`，交语言仓 1461 与本仓 022。C4 冻结组合、1451 锁及产品默认保持不变。
 
 ## 1. 目标
 
@@ -102,16 +102,29 @@ cargo test --release --offline --locked -j 4 -p auto-parser-dialect --test plan0
 
 ## 8. 执行步骤
 
-- [ ] T-01 · work · 接 §4 已归档输入，确认后置 `executing`。按 §3 建树，冻结 C4 与宿主依赖，重放 021 T-05。V-01，AC-01。
-- [ ] T-02 · work · 接 T-01，新增 §5 的 `overlay_reader.at` 与测试入口，跑通双原件事实和清单对照。V-02，AC-02。
-- [ ] T-03 · work · 接 T-02，补齐位置、拒绝、变体和错误恢复，验证丢件、错摘要与错预期。V-01～04，AC-01～03。
-- [ ] T-04 · work · 接 T-03，在专树固定提交重放 §6，Auto 与 Rust 路径、人工预期和交接范围逐项记入 §9，置 `execution_done`。V-01～04，AC-01～03。
-- [ ] T-05 · review · 接 T-04，独立复审读取器、测试与冻结证据，记录审查提交和结论。通过后置 `reviewed`。V-05，AC-04。
-- [ ] T-06 · merge · 接 T-05，核差额后 `--ff-only` 回本仓 `main`，落实 SD-01 与路线，折叠证据，置 `archived` 并移入 `docs/plans/archived/`，修正引用。按规约先守卫再清理专树与暂存。V-05，AC-05。
+- [x] T-01 · work · 接 §4 已归档输入，确认后置 `executing`。按 §3 建树，冻结 C4 与宿主依赖，重放 021 T-05。V-01，AC-01。
+- [x] T-02 · work · 接 T-01，新增 §5 的 `overlay_reader.at` 与测试入口，跑通双原件事实和清单对照。V-02，AC-02。
+- [x] T-03 · work · 接 T-02，补齐位置、拒绝、变体和错误恢复，验证丢件、错摘要与错预期。V-01～04，AC-01～03。
+- [x] T-04 · work · 接 T-03，在专树固定提交重放 §6，Auto 与 Rust 路径、人工预期和交接范围逐项记入 §9，置 `execution_done`。V-01～04，AC-01～03。
+- [x] T-05 · review · 接 T-04，独立复审读取器、测试与冻结证据，记录审查提交和结论。通过后置 `reviewed`。V-05，AC-04。
+- [x] T-06 · merge · 接 T-05，核差额后 `--ff-only` 回本仓 `main`，落实 SD-01 与路线，折叠证据，置 `archived` 并移入 `docs/plans/archived/`，修正引用。按规约先守卫再清理专树与暂存。V-05，AC-05。
 
 ## 9. 复审记录
 
 2026-12-25 · stage: new · PLAN-028 r1 · outcome: pass · next: work / T-01。按用户批准的第三批方案，在 Spark 本仓主检出取号 `2dcb83a`。核 `main@c72274ca` 的 021、027、原型和参考入口，以及语言仓 1451、1454 报告、C4 原文与摘要。仅规划，尚无实施、测试、独立复审或跨仓实际采用结论。
+
+2026-12-25 · stage: work · PLAN-028 r1 · outcome: execution_done（T-01～T-04 完成）· next: T-05 独立复审。
+- **专树与提交**：`~/.codex/worktrees/parser-028/auto-parser`（`plan-028-dev`，base `main@3f11ce8b`，实现提交 `939d0eb2e340911c487a1c463c841dfaa7801f45`）；只读同级 `../auto-lang` 位于 `7f98e9c2a6`。新增 `bootstrap/auto-parser-auto/overlay_reader.at`（1010 行，`sha256: c1535521…8d34`，0 `std.*`，AV `analysis_bytes = 8,576,880 B`）与 `crates/auto-parser-dialect/tests/plan028_overlay_reader.rs`（1263 行，`sha256: ab8d5d97…5f2`）。
+- **C4 与锁核查**：三份 C4 原文 SHA-256 与 §6 逐字节一致，且在 C4 `a62544e3e8`、M2 `67eb8bdc2d` 与 `master@7f98e9c2a6` 的 Git blob 完全相同。`--locked` 在四处 `auto-lang` 提交均仅因 Linux aarch64 既有的 `ace-native -> "rustix"` 一行 `Cargo.lock` 差额失败（同 PLAN-027 §9）；按仓规用 `RUSTC_WRAPPER=""` + `--offline -j 4` 并在每次运行后恢复 `Cargo.lock`（0 diff）。
+- **验证摘要（`939d0eb2`）**：dev/debug 下 `plan021` 原型 1/1（0.408s）、`plan028_overlay_reader` 4/4（4.022s；单测 `v01=0.588s`、`v02=0.635s`、`v03=1.786s`、`v04=0.908s` 均 ≤10s）；release 下 `plan021` 1/1（0.179s）、`plan028_overlay_reader` 4/4（0.579s；单测 `0.070s`～`0.203s`）。首败：Auto 8 处 `vals.set` 改为 `.clone()`、`analysis_bytes` 签名改为 `u64`、组合 `prog.name` 改为精确核 `auto-source/<profile>+<overlay>`；`rustfmt --edition 2021 --check` 通过、触面零编译告警。
+
+2026-12-25 · stage: review · PLAN-028 r1 · review_scope: final · outcome: pass（reviewed 5/6）· next: T-06 merge。
+- **复审文档**：[docs/reviews/plan-028.md](../../reviews/plan-028.md)（doc-only commit `adc59e357df11862dd4b7afc7ee4e96d17ba32bd`），冻结 `reviewed_commit: 939d0eb2e340911c487a1c463c841dfaa7801f45`。
+- **独立重放**：dev/debug `plan021` 1/1（0.389s）、`plan028` 4/4（4.072s；`v01=0.587s`、`v02=0.641s`、`v03=1.790s`、`v04=0.923s`）；空闲主机 release `plan021` 1/1（0.160s）、`plan028` 串行 4/4（0.620s；`0.070s`～`0.218s`）与并行 4/4（0.350s）；`unset PARSER028_INPUT_ROOT` 实败（rc=101）。确认纯 Auto 零 `std.*`/零硬编码/零 Rust 分词/零隐式构建/零告警，SD-01 锚点核准。
+
+2026-12-25 · stage: merge · PLAN-028 r1 · outcome: pass（archived 6/6）· next: 交 1461 与 022。
+- **落地与归档**：`plan-028-dev` 无代码/依赖漂移，复用冻结复审证据，`git merge --ff-only` 合回 `auto-parser/main`。SD-01 已写入 `docs/design/06-aace-generated-auto-frontend.md#m5-overlay-reader`，更新 `docs/design/roadmap.md#m5-third`，`git mv` 归档至 `docs/plans/archived/028-m5-auto-overlay-source-reader.md`。
+- **守卫清理**：核实 `/home/zpm/.codex/worktrees/parser-028` 零符号链接、全部提交已落地、工作树干净后移除 `auto-parser`/`auto-lang` 工作树、空组目录、`plan-028-dev` 分支与 `/home/zpm/autostack/plan-artifacts/parser-plan-028`，刷新 `.retention/policy.json`。
 
 ## 10. 待澄清事项
 
