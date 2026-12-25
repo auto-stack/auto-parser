@@ -4,7 +4,7 @@ status: drafting
 feature_name: "Phase 8C · M7 纯 Auto 自举与 M8 Spark 独立候选"
 author: [Antigravity]
 created_at: 2026-12-20
-updated_at: 2026-12-24
+updated_at: 2026-12-25
 plan_revision: 3
 current_step: 0
 total_steps: 6
@@ -15,14 +15,16 @@ depends_on: [PLAN-021]
 
 [Design 06](../design/06-aace-generated-auto-frontend.md#handoff) · [Parser-021](archived/021-aace-frontend-integration-and-m4-m5-parity.md) · [M7 自举合同](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#bootstrap) · [M8 独立候选与 M8.5 接管](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#cutover)
 
+**2026-12-25 · 交接说明。** [028](../design/06-aace-generated-auto-frontend.md#m5-overlay-reader) 可提供两份真实 Overlay 的纯 Auto 读取用例。接收时核实版本与覆盖差额，022 仍须自行验完整语法、发射和三代恢复。r3 的开工条件、步骤及状态不变。
+
 ## 1. 目标
 
-**r3 · 仅 Spark Linux ARM64。** `auto-parser-auto` 从声明式语法源直接生成完整前端。M7 在 `aace-dev` 内默认使用生成版，证明独立自举和 Rust 源码恢复。M8 完成全能力候选，在隔离环境证明日常构建与运行不依赖 RACE。Windows 继续使用 RACE，生产切换、冻结和不可逆清理交 [M8.5-E](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m85)。
+**r3 · 仅 Spark Linux ARM64。** `auto-parser-auto` 从声明式语法源直接生成完整前端。M7 在已合流的语言仓 `master` 上为显式 AACE 默认使用生成版，证明独立自举和 Rust 源码恢复。M8 完成全能力候选，在隔离环境证明日常构建与运行不依赖 RACE。Windows 继续使用 RACE，生产切换、冻结和不可逆清理交 [M8.5-E](../../../auto-lang/docs/design/strategy/v06-m4-m13-platforms.md#m85)。
 
 ## 2. 开工与交接
 
 - **输入条件**　021 已交 Auto 直读原型与 SDK 验证。022 主体接 021 已验接口、[语言仓 M4 首批](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#spark-first) 和 M5 冻结清单，核 [M6 实际所需 Rust 服务](../../../auto-lang/docs/design/strategy/ace-ffi-completion-roadmap.md#v06-m6) 的逐项可用证据。缺失服务阻塞对应迁移，其他输入可先核对。M8 接 M7 正式结果。
-- **分仓**　Spark 从 `auto-parser/main` 建 `plan-022-dev`，专树 `~/.codex/worktrees/parser-022/auto-parser`，同组只读对应语言仓提交。材料登记到 `~/autostack/plan-artifacts/parser-plan-022/`。语言仓的切换、清理、恢复及产品变更由各责任计划实施，在 Spark 各仓主检出统一取号。沿用 [独立分支约定](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#aace-dev)。分阶段复审并交付，M7 不等待本案 M8 部分归档。
+- **分仓**　Spark 从 `auto-parser/main` 建 `plan-022-dev`，专树 `~/.codex/worktrees/parser-022/auto-parser`，同组只读对应语言仓提交。材料登记到 `~/autostack/plan-artifacts/parser-plan-022/`。语言仓的切换、清理、恢复及产品变更由各责任计划实施，在 Spark 各仓主检出统一取号。按 [1455 生效记录](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#mainline) 核语言仓基面。分阶段复审并交付，M7 不等待本案 M8 部分归档。
 - **历史证据**　[019 的三个输出](../specs/phase7-frozen-contracts.md) 使用 Rust 准备的 APIR1，020 的五文件由 Rust 工具发射。M7 要求 Auto 解析 Grammar、Schema、profile、Overlay 和方言映射，完成校验、合并、构造及发射，可复用语言仓 `aac/support/atom_data.at`。正式路径不能调用 Rust 解析器代读源码或预置下一代输出。
 - **失败处理**　保留兼容种子、最后成功版本、独立预期与重建材料。缺种子、缺服务或模块摘要错误明确拒绝，不能静默退回旧前端。列明仍允许使用的原生服务及 rustc。保留上一代已验 ACE、Rust 快照和冻结 RACE 的独立恢复入口。
 
