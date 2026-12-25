@@ -19,7 +19,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-**P0 · drafting 0/6。** 在 Spark Linux ARM64 读取 C4 已锁的 `auto-age.at` 与 `auto-ui-component.at`，验证纯 Auto 生成的结构事实、错误位置、独立预期与 Rust 对照。只在本仓独立专树实施，交语言仓 1461 和本仓 022。1455 合流候选、1451 锁及产品默认均保持不变。
+**P0 · drafting 0/6，可从 T-01 开工。** 在 Spark Linux ARM64 读取 C4 已锁的 `auto-age.at` 与 `auto-ui-component.at`，验证纯 Auto 生成的结构事实、错误位置、独立预期与 Rust 对照。只在本仓独立专树实施，交语言仓 1461 和本仓 022。保持 C4 冻结组合、1451 锁及产品默认不变。
 
 ## 1. 目标
 
@@ -39,15 +39,17 @@ Spark Linux ARM64，Auto、AV、Rust 集成测试。确认实施后从本仓 `ma
 
 - [021 r3](archived/021-aace-frontend-integration-and-m4-m5-parity.md#m4-handoff) 的 `bootstrap/auto-parser-auto/direct_reader.at` 支持简化的 `grammar/rule/overlay/extend/add`。保留原接口、APG 验证与归档。沿用 `crates/auto-parser-dialect/tests/plan021_aace_integration.rs` 的 `compile_auto_str_entry`、`run_auto_str_entry` 装载方式。
 - [027](archived/027-aace-incremental-diagnostics-and-host-output.md) 已交增量诊断与宿主输出修复。[1451](../../../auto-lang/docs/reports/plan-1451.md) 已锁含该修复的 `auto-parser@c72274ca`。只读 [1454 的 M4-1454-C4](../../../auto-lang/docs/reports/plan-1454.md) 的语言仓 `a62544e3e83b3881a8a265ec37bd3101fc8ea1fb` 与 UI `5edaca1e` 身份。源文件与 Cargo 宿主依赖分别记账，后者先核 027 已用的 `auto-lang@e20293713` 和锁兼容性，禁止拿宿主检出替换 C4 样本。
-- [1455](../../../auto-lang/docs/design/strategy/v06-m4-delivery-roadmap.md#mainline) 生效前即可独立实施、复审和合回本仓。1457～1459 先在各自专树完成 T-01～03，1455 生效后才迁移，028 不借用其实现、产物或锁，不进入合流候选，不写 SDK、缓存、会话和生成器。1459 已试的同生成器跨配置升级与同配置更换生成器分开记录，028 不能充作第二个获准生成器。
-- 1460 负责实现选择，1462 负责三类宿主会话。1463、1464 和 UI-292 各验编译期入口、语义模块及 LSP 与组件诊断。均不要求先交 028。1455 生效且 1459 合回后由 [1461](../../../auto-lang/docs/plans/1461-m5-aace-dialect-plugin-rebuild.md) 另验空目录装配、插件升级、真实效果与回退。028 不阻塞其余独立项，真实直读验收须接收可复验的读取结果。022 仍等 M5 冻结输入及必要 M6 服务，M7 验完整自举与五文件发射，M8 验独立候选。Windows、Aunix 验收及 RACE 正式替换归 M8.5。
+- [1455 r2](../../../auto-lang/docs/reports/plan-1455.md) 已于 `master@67eb8bdc2d`（M2）生效，`aace-dev` 只读保留。028 可独立实施、复审和合回本仓，只读同组指定语言仓提交，不借用其他计划的专树、在途产物或锁，不写 SDK、缓存、会话和生成器。[1459](../../../auto-lang/docs/reports/plan-1459.md) 已合回，验证同一生成器 `c72274ca` 上的 `scalar → auto → scalar`。同配置更换生成器仍未验，028 不能充作第二个获准生成器。
+- [1461](../../../auto-lang/docs/plans/1461-m5-aace-dialect-plugin-rebuild.md) 可并行准备空目录复建与插件。待 028 交出已验提交后，在 V-01、V-02 重放两份真实 Overlay 的直读与对照，另验插件升级、实际效果和回退。1457 的 T-04、1460、1462 和 UI-292 均不阻塞 028，1458、1463、1464 已归档。022 仍等 M5 冻结输入及必要 M6 服务，M7 验完整自举与五文件发射，M8 验独立候选。Windows、Aunix 验收及 RACE 正式替换归 M8.5。
+
+**开工核对（2026-12-25）。** 对比语言仓 C4、M2 与 `master@38a98df708`，§6 三份语法文件的 Git 对象逐份相同。语言仓 `Cargo.lock` 从 C4 到 M2 有变化，M2 到本次核对点相同。以上只核输入身份。T-01 仍按原案核宿主和锁兼容性，保持 C4 原件来源。
 
 ## 5. 详细设计
 
 1. 新增 `bootstrap/auto-parser-auto/overlay_reader.at`，独立字符串入口，零 `std.*` 依赖。读 LF、CRLF、空白和 `//` 注释，按两份原文的结构和字段序处理一个 `grammar(name, revision, extends)`、一个 `contextual.name(id)` 的 `spelling/token/role`、一条具名规则中的 `name(of, field)`。首版限 `extends="auto-source"`、正整数 revision、`token="ident"` 与原件所需的简单字符串和带连字符的名称。未覆盖语法明确报不支持。
 2. 成功输出固定次序的字段值、标记声明、规则名、`of` 指向的本地声明、`field` 和各值原文 UTF-8 半开字节区间 `[start,end)`。字符串范围取引号内原文。错误输出首个稳定的类别和区间，缺失符号定位到意外 token 或空 EOF 区间，重复定位到第二处，引用错误定位到 `of` 值。禁止部分成功、丢弃尾随输入或保留上次状态。
 3. 新增 `crates/auto-parser-dialect/tests/plan028_overlay_reader.rs`。对同一原件独立运行 `auto_parser_core::compile_grammar_with_overlays`（`crates/auto-parser-core/src/lib.rs`）。核编译成功与 manifest 的基名、名称、版本和内容摘要。规则关系、拼写和原文位置另以手写预期核对，清单未提供的内容不能据此报通过。测试须可从独立输入目录重放，拒绝缺件及身份错误。
-4. 交付时记录读取器、测试、语言仓源、宿主和工具锁，各自用完整提交及摘要。1455 生效后按实际合流提交和接收时已验 `master` 核原文、profile、锁、工具链与依赖差额。仍在途则保留本仓专树并对变更组合另跑受影响检查，已归档则由 1461 在接收记录内补验。原组合与新结果分列。合流回退或差额未闭时暂停新组合采用，保留 C4 和本仓原证据，无须回写 `aace-dev`。
+4. 交付时记录读取器、测试、语言仓源、宿主和工具锁，各自用完整提交及摘要。以 C4 为基准，按 M2 和接收时已验 `master` 核原文、profile、锁、工具链与依赖差额。仍在途则保留本仓专树并对变更组合另跑受影响检查，已归档则由 1461 在接收记录内补验。原组合与新结果分列。合流回退或差额未闭时暂停新组合采用，保留 C4 和本仓原证据，无须回写 `aace-dev`。
 
 ### 规范增量
 
@@ -96,7 +98,7 @@ cargo test --release --offline --locked -j 4 -p auto-parser-dialect --test plan0
 - AC-02 · work · V-02、03 两份原件均由纯 Auto 直读。逐字段、切片、引用、内容差异、重复性与独立对照均相符，错误预期可被识别。
 - AC-03 · work · V-03、04 逐例核错误位置、完整拒绝、失败后无污染及范围外语法的显式报告。
 - AC-04 · review · V-05 独立复审绑定实际提交和证据，确认无预处理替代、硬编码样本或静默回退，触面无新增警告。未闭差异按真实影响阻塞相应结论。
-- AC-05 · merge · V-05 核已审提交与落地版本，交接可重放命令、身份、子集及限制，更新设计与路线并归档。1455 未生效只登记待接收，不阻塞本仓交付。
+- AC-05 · merge · V-05 核已审提交与落地版本，交接可重放命令、身份、子集及限制，更新设计与路线并归档。若合流回退则只登记待接收，不阻塞本仓交付。
 
 ## 8. 执行步骤
 
