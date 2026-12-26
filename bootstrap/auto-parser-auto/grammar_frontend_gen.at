@@ -1,0 +1,2161 @@
+// @auto-parser-auto (PLAN-022 / M7 B1 pure Auto direct grammar + overlay reader & 5-module emitter)
+// Reads raw UTF-8 `.at` grammar sources, profiles, and 0..N `.at` overlays directly in pure Auto
+// (ZERO Rust grammar parser, ZERO APIR1 preprocessing, ZERO `std.*` imports, LF-only deterministic output).
+//
+// Request wire format:
+//   PROFILE:<profile-name-or-empty>\n
+//   ---GRAMMAR---\n
+//   <raw UTF-8 .at grammar source>
+//   [\n---OVERLAY---\n<raw UTF-8 .at overlay source>]*
+//
+// Public package entries (zero std.* imports):
+//   - inspect_grammar_and_overlays(request str) Str
+//   - generate_aace_frontend_from_sources(request str) Str
+
+// ---------------------------------------------------------------------------
+// Section 1: String, integer, and UTF-8 helpers
+// ---------------------------------------------------------------------------
+
+fn gx_join(rows List<Str>, count int) Str {
+    if count == 0 { return "" }
+    if count == 1 { return rows.remove(rows.len() - 1) }
+    let nright = count / 2
+    let right = gx_join(rows, nright)
+    let left = gx_join(rows, count - nright)
+    return left + right
+}
+
+fn gx_chunk64_rec(s str, out List<Str>) int {
+    let n = s.len()
+    if n == 0 { return 0 }
+    if n <= 64 {
+        out.push(s.clone())
+        return 0
+    }
+    var mid = (n / 128) * 64
+    if mid == 0 { mid = 64 }
+    let _l = gx_chunk64_rec(s.slice(0, mid), out)
+    let _r = gx_chunk64_rec(s.slice(mid, n), out)
+    return 0
+}
+
+fn gx_chunks_to_cps(chunks List<Str>, cps List<List<int>>) int {
+    var ci = 0
+    for ci < chunks.len() {
+        let ch = chunks.get(ci).clone()
+        let cl = ch.len()
+        var page = List<int>.new()
+        var j = 0
+        for j < cl {
+            page.push(ch.char_at(j).to_codepoint())
+            j = j + 1
+        }
+        cps.push(page.move)
+        ci = ci + 1
+    }
+    return 0
+}
+
+fn gx_cp_len(cps List<List<int>>) int {
+    let pages = cps.len()
+    if pages == 0 { return 0 }
+    return (pages - 1) * 64 + cps.get(pages - 1).len()
+}
+
+fn gx_cp_at(cps List<List<int>>, i int) int {
+    return cps.get(i / 64).get(i % 64)
+}
+
+fn gx_chunk_slice(chunks List<Str>, lo int, hi int) Str {
+    if hi <= lo { return "" }
+    let c0 = lo / 64
+    let o0 = lo % 64
+    let c1 = (hi - 1) / 64
+    let o1 = ((hi - 1) % 64) + 1
+    if c0 == c1 {
+        let one = chunks.get(c0).clone()
+        return one.slice(o0, o1).clone()
+    }
+    var parts = List<Str>.new()
+    let first = chunks.get(c0).clone()
+    parts.push(first.slice(o0, first.len()).clone())
+    var ci = c0 + 1
+    for ci < c1 {
+        parts.push(chunks.get(ci).clone())
+        ci = ci + 1
+    }
+    let last = chunks.get(c1).clone()
+    parts.push(last.slice(0, o1).clone())
+    return gx_join(parts, parts.len())
+}
+
+fn gx_digit(d int) Str {
+    if d == 0 { return "0" }
+    if d == 1 { return "1" }
+    if d == 2 { return "2" }
+    if d == 3 { return "3" }
+    if d == 4 { return "4" }
+    if d == 5 { return "5" }
+    if d == 6 { return "6" }
+    if d == 7 { return "7" }
+    if d == 8 { return "8" }
+    return "9"
+}
+
+fn gx_int_to_str(v int) Str {
+    if v == 0 { return "0" }
+    var n = v
+    var neg = 0
+    if n < 0 {
+        neg = 1
+        n = 0 - n
+    }
+    var digits = List<Str>.new()
+    for n > 0 {
+        digits.push(gx_digit(n % 10))
+        n = n / 10
+    }
+    var rows = List<Str>.new()
+    if neg != 0 { rows.push("-") }
+    for digits.len() > 0 {
+        let dg = digits.remove(digits.len() - 1)
+        rows.push(dg.move)
+    }
+    return gx_join(rows, rows.len())
+}
+
+fn gx_hex_nib(n int) Str {
+    let h = "0123456789abcdef"
+    return h.slice(n, n + 1).clone()
+}
+
+fn gx_escape_str(s str) Str {
+    let n = s.len()
+    var rows = List<Str>.new()
+    rows.push("\"")
+    var seg = 0
+    var i = 0
+    for i < n {
+        let cp = s.char_at(i).to_codepoint()
+        if cp == 92 || cp == 34 || cp == 10 || cp == 13 || cp == 9 {
+            if i > seg { rows.push(s.slice(seg, i).clone()) }
+            if cp == 92 { rows.push("\\\\") }
+            else if cp == 34 { rows.push("\\\"") }
+            else if cp == 10 { rows.push("\\n") }
+            else if cp == 13 { rows.push("\\r") }
+            else { rows.push("\\t") }
+            seg = i + 1
+        }
+        i = i + 1
+    }
+    if n > seg { rows.push(s.slice(seg, n).clone()) }
+    rows.push("\"")
+    return gx_join(rows, rows.len())
+}
+
+fn gx_utf8_len(cp int) int {
+    if cp < 128 { return 1 }
+    if cp < 2048 { return 2 }
+    if cp < 65536 { return 3 }
+    return 4
+}
+
+fn gx_push_utf8_bytes(s str, out List<int>) int {
+    let n = s.len()
+    var i = 0
+    for i < n {
+        let cp = s.char_at(i).to_codepoint()
+        if cp < 128 {
+            out.push(cp)
+        } else if cp < 2048 {
+            out.push(192 + (cp / 64))
+            out.push(128 + (cp % 64))
+        } else if cp < 65536 {
+            out.push(224 + (cp / 4096))
+            out.push(128 + ((cp / 64) % 64))
+            out.push(128 + (cp % 64))
+        } else {
+            out.push(240 + (cp / 262144))
+            out.push(128 + ((cp / 4096) % 64))
+            out.push(128 + ((cp / 64) % 64))
+            out.push(128 + (cp % 64))
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn gx_find_str(xs List<Str>, target str) int {
+    let n = xs.len()
+    var i = 0
+    for i < n {
+        if xs.get(i).clone() == target { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+fn gx_list_contains(xs List<Str>, target str) bool {
+    return gx_find_str(xs, target) >= 0
+}
+
+fn gx_str_lt(a str, b str) bool {
+    let na = a.len()
+    let nb = b.len()
+    var m = na
+    if nb < m { m = nb }
+    var i = 0
+    for i < m {
+        let ca = a.char_at(i).to_codepoint()
+        let cb = b.char_at(i).to_codepoint()
+        if ca < cb { return true }
+        if ca > cb { return false }
+        i = i + 1
+    }
+    return na < nb
+}
+
+fn gx_sort_strs(xs List<Str>) int {
+    let n = xs.len()
+    var i = 1
+    for i < n {
+        let cur = xs.get(i).clone()
+        var j = i - 1
+        for j >= 0 && gx_str_lt(cur, xs.get(j).clone()) {
+            xs.set(j + 1, xs.get(j).clone())
+            j = j - 1
+        }
+        xs.set(j + 1, cur.clone())
+        i = i + 1
+    }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Section 2: Pure Auto FIPS 180-4 SHA-256 (streaming over UTF-8 bytes, 0 std.*)
+// ---------------------------------------------------------------------------
+
+fn sha_wrap(x i64) i64 {
+    return x % 4294967296i64
+}
+
+fn sha_rotr(x i64, n int) i64 {
+    if n == 2 { return (x / 4i64) + (x % 4i64) * 1073741824i64 }
+    if n == 6 { return (x / 64i64) + (x % 64i64) * 67108864i64 }
+    if n == 7 { return (x / 128i64) + (x % 128i64) * 33554432i64 }
+    if n == 11 { return (x / 2048i64) + (x % 2048i64) * 2097152i64 }
+    if n == 13 { return (x / 8192i64) + (x % 8192i64) * 524288i64 }
+    if n == 17 { return (x / 131072i64) + (x % 131072i64) * 32768i64 }
+    if n == 18 { return (x / 262144i64) + (x % 262144i64) * 16384i64 }
+    if n == 19 { return (x / 524288i64) + (x % 524288i64) * 8192i64 }
+    if n == 22 { return (x / 4194304i64) + (x % 4194304i64) * 1024i64 }
+    return (x / 33554432i64) + (x % 33554432i64) * 128i64
+}
+
+fn sha_k_lo(i int) i64 {
+    if i == 0 { return 1116352408i64 }
+    if i == 1 { return 1899447441i64 }
+    if i == 2 { return 3049323471i64 }
+    if i == 3 { return 3921009573i64 }
+    if i == 4 { return 961987163i64 }
+    if i == 5 { return 1508970993i64 }
+    if i == 6 { return 2453635748i64 }
+    if i == 7 { return 2870763221i64 }
+    if i == 8 { return 3624381080i64 }
+    if i == 9 { return 310598401i64 }
+    if i == 10 { return 607225278i64 }
+    if i == 11 { return 1426881987i64 }
+    if i == 12 { return 1925078388i64 }
+    if i == 13 { return 2162078206i64 }
+    if i == 14 { return 2614888103i64 }
+    if i == 15 { return 3248222580i64 }
+    if i == 16 { return 3835390401i64 }
+    if i == 17 { return 4022224774i64 }
+    if i == 18 { return 264347078i64 }
+    if i == 19 { return 604807628i64 }
+    if i == 20 { return 770255983i64 }
+    if i == 21 { return 1249150122i64 }
+    if i == 22 { return 1555081692i64 }
+    if i == 23 { return 1996064986i64 }
+    if i == 24 { return 2554220882i64 }
+    if i == 25 { return 2821834349i64 }
+    if i == 26 { return 2952996808i64 }
+    if i == 27 { return 3210313671i64 }
+    if i == 28 { return 3336571891i64 }
+    if i == 29 { return 3584528711i64 }
+    if i == 30 { return 113926993i64 }
+    return 338241895i64
+}
+
+fn sha_k_hi(i int) i64 {
+    if i == 32 { return 666307205i64 }
+    if i == 33 { return 773529912i64 }
+    if i == 34 { return 1294757372i64 }
+    if i == 35 { return 1396182291i64 }
+    if i == 36 { return 1695183700i64 }
+    if i == 37 { return 1986661051i64 }
+    if i == 38 { return 2177026350i64 }
+    if i == 39 { return 2456956037i64 }
+    if i == 40 { return 2730485921i64 }
+    if i == 41 { return 2820302411i64 }
+    if i == 42 { return 3259730800i64 }
+    if i == 43 { return 3345764771i64 }
+    if i == 44 { return 3516065817i64 }
+    if i == 45 { return 3600352804i64 }
+    if i == 46 { return 4094571909i64 }
+    if i == 47 { return 275423344i64 }
+    if i == 48 { return 430227734i64 }
+    if i == 49 { return 506948616i64 }
+    if i == 50 { return 659060556i64 }
+    if i == 51 { return 883997877i64 }
+    if i == 52 { return 958139571i64 }
+    if i == 53 { return 1322822218i64 }
+    if i == 54 { return 1537002063i64 }
+    if i == 55 { return 1747873779i64 }
+    if i == 56 { return 1955562222i64 }
+    if i == 57 { return 2024104815i64 }
+    if i == 58 { return 2227730452i64 }
+    if i == 59 { return 2361852424i64 }
+    if i == 60 { return 2428436474i64 }
+    if i == 61 { return 2756734187i64 }
+    if i == 62 { return 3204031479i64 }
+    return 3329325298i64
+}
+
+fn sha_k(i int) i64 {
+    if i < 32 { return sha_k_lo(i) }
+    return sha_k_hi(i)
+}
+
+fn sha_compress_block(h List<i64>, blk List<int>) int {
+    var w = List<i64>.new()
+    var i = 0
+    for i < 16 {
+        let b0 = blk.get(i * 4).to(i64)
+        let b1 = blk.get(i * 4 + 1).to(i64)
+        let b2 = blk.get(i * 4 + 2).to(i64)
+        let b3 = blk.get(i * 4 + 3).to(i64)
+        w.push(b0 * 16777216i64 + b1 * 65536i64 + b2 * 256i64 + b3)
+        i = i + 1
+    }
+    for i < 64 {
+        let w15 = w.get(i - 15)
+        let s0 = sha_rotr(w15, 7) ^ sha_rotr(w15, 18) ^ (w15 / 8i64)
+        let w2 = w.get(i - 2)
+        let s1 = sha_rotr(w2, 17) ^ sha_rotr(w2, 19) ^ (w2 / 1024i64)
+        w.push(sha_wrap(w.get(i - 16) + s0 + w.get(i - 7) + s1))
+        i = i + 1
+    }
+    var a = h.get(0)
+    var b = h.get(1)
+    var c = h.get(2)
+    var d = h.get(3)
+    var e = h.get(4)
+    var f = h.get(5)
+    var g = h.get(6)
+    var hv = h.get(7)
+    i = 0
+    for i < 64 {
+        let s1 = sha_rotr(e, 6) ^ sha_rotr(e, 11) ^ sha_rotr(e, 25)
+        let ch = (e & f) ^ ((4294967295i64 - e) & g)
+        let t1 = sha_wrap(hv + s1 + ch + sha_k(i) + w.get(i))
+        let s0 = sha_rotr(a, 2) ^ sha_rotr(a, 13) ^ sha_rotr(a, 22)
+        let maj = (a & b) ^ (a & c) ^ (b & c)
+        let t2 = sha_wrap(s0 + maj)
+        hv = g
+        g = f
+        f = e
+        e = sha_wrap(d + t1)
+        d = c
+        c = b
+        b = a
+        a = sha_wrap(t1 + t2)
+        i = i + 1
+    }
+    h.set(0, sha_wrap(h.get(0) + a))
+    h.set(1, sha_wrap(h.get(1) + b))
+    h.set(2, sha_wrap(h.get(2) + c))
+    h.set(3, sha_wrap(h.get(3) + d))
+    h.set(4, sha_wrap(h.get(4) + e))
+    h.set(5, sha_wrap(h.get(5) + f))
+    h.set(6, sha_wrap(h.get(6) + g))
+    h.set(7, sha_wrap(h.get(7) + hv))
+    return 0
+}
+
+fn sha_feed_byte(h List<i64>, blk List<int>, meta List<i64>, b int) int {
+    let pos = meta.get(0).to(i32)
+    blk.set(pos, b)
+    meta.set(1, meta.get(1) + 1i64)
+    if pos + 1 == 64 {
+        let _c = sha_compress_block(h, blk)
+        meta.set(0, 0i64)
+    } else {
+        meta.set(0, (pos + 1).to(i64))
+    }
+    return 0
+}
+
+fn sha_feed_str(h List<i64>, blk List<int>, meta List<i64>, s str) int {
+    let n = s.len()
+    if n == 0 { return 0 }
+    if n > 64 {
+        let mid = n / 2
+        let _l = sha_feed_str(h, blk, meta, s.slice(0, mid))
+        let _r = sha_feed_str(h, blk, meta, s.slice(mid, n))
+        return 0
+    }
+    var i = 0
+    for i < n {
+        let cp = s.char_at(i).to_codepoint()
+        if cp < 128 {
+            let _a = sha_feed_byte(h, blk, meta, cp)
+        } else if cp < 2048 {
+            let _a = sha_feed_byte(h, blk, meta, 192 + (cp / 64))
+            let _b = sha_feed_byte(h, blk, meta, 128 + (cp % 64))
+        } else if cp < 65536 {
+            let _a = sha_feed_byte(h, blk, meta, 224 + (cp / 4096))
+            let _b = sha_feed_byte(h, blk, meta, 128 + ((cp / 64) % 64))
+            let _c = sha_feed_byte(h, blk, meta, 128 + (cp % 64))
+        } else {
+            let _a = sha_feed_byte(h, blk, meta, 240 + (cp / 262144))
+            let _b = sha_feed_byte(h, blk, meta, 128 + ((cp / 4096) % 64))
+            let _c = sha_feed_byte(h, blk, meta, 128 + ((cp / 64) % 64))
+            let _d = sha_feed_byte(h, blk, meta, 128 + (cp % 64))
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn sha_init(h List<i64>, blk List<int>, meta List<i64>) int {
+    h.push(1779033703i64)
+    h.push(3144134277i64)
+    h.push(1013904242i64)
+    h.push(2773480762i64)
+    h.push(1359893119i64)
+    h.push(2600822924i64)
+    h.push(528734635i64)
+    h.push(1541459225i64)
+    var i = 0
+    for i < 64 {
+        blk.push(0)
+        i = i + 1
+    }
+    meta.push(0i64)
+    meta.push(0i64)
+    return 0
+}
+
+fn sha_finalize_hex(h List<i64>, blk List<int>, meta List<i64>) Str {
+    let total_bits = meta.get(1) * 8i64
+    let _p1 = sha_feed_byte(h, blk, meta, 128)
+    for meta.get(0) != 56i64 {
+        let _p0 = sha_feed_byte(h, blk, meta, 0)
+    }
+    let hi32 = total_bits / 4294967296i64
+    let lo32 = total_bits % 4294967296i64
+    let _b0 = sha_feed_byte(h, blk, meta, ((hi32 / 16777216i64) % 256i64).to(i32))
+    let _b1 = sha_feed_byte(h, blk, meta, ((hi32 / 65536i64) % 256i64).to(i32))
+    let _b2 = sha_feed_byte(h, blk, meta, ((hi32 / 256i64) % 256i64).to(i32))
+    let _b3 = sha_feed_byte(h, blk, meta, (hi32 % 256i64).to(i32))
+    let _b4 = sha_feed_byte(h, blk, meta, ((lo32 / 16777216i64) % 256i64).to(i32))
+    let _b5 = sha_feed_byte(h, blk, meta, ((lo32 / 65536i64) % 256i64).to(i32))
+    let _b6 = sha_feed_byte(h, blk, meta, ((lo32 / 256i64) % 256i64).to(i32))
+    let _b7 = sha_feed_byte(h, blk, meta, (lo32 % 256i64).to(i32))
+    var rows = List<Str>.new()
+    var i = 0
+    for i < 8 {
+        let w = h.get(i)
+        rows.push(gx_hex_nib(((w / 268435456i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 16777216i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 1048576i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 65536i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 4096i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 256i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 16i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib((w % 16i64).to(i32)))
+        i = i + 1
+    }
+    return gx_join(rows, rows.len())
+}
+
+pub fn gx_sha256_str(s str) Str {
+    var h = List<i64>.new()
+    var blk = List<int>.new()
+    var meta = List<i64>.new()
+    let _i = sha_init(h, blk, meta)
+    let _f = sha_feed_str(h, blk, meta, s)
+    return sha_finalize_hex(h, blk, meta)
+}
+
+// ---------------------------------------------------------------------------
+// Section 3: Pure Auto streaming Atom lexer (full `.at` grammar & overlay syntax)
+// ---------------------------------------------------------------------------
+// Token kinds:
+//   0 = EOF
+//   1 = IDENT ([A-Za-z_][A-Za-z0-9_-]*)
+//   2 = INT (optional '-' + digits)
+//   3 = STR (quoted "..." with backslash escapes; scalar bounds cover raw inner text)
+//   4 = LPAREN '('
+//   5 = RPAREN ')'
+//   6 = LBRACE '{'
+//   7 = RBRACE '}'
+//   8 = LBRACKET '['
+//   9 = RBRACKET ']'
+//  10 = COLON ':'
+//  11 = COMMA ','
+//  12 = ERR_UNCLOSED_STRING
+//  13 = ERR_UNCLOSED_COMMENT
+//  14 = ERR_BAD_CHAR
+//
+// Scanner state `st` (6 ints):
+//   0 = scan_i (next scalar index)
+//   1 = cur_k
+//   2 = cur_lo
+//   3 = cur_hi
+//   4 = total scalar len
+//   5 = line (1-based)
+
+fn lx_is_alpha(cp int) bool {
+    return (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122) || cp == 95
+}
+
+fn lx_is_digit(cp int) bool {
+    return cp >= 48 && cp <= 57
+}
+
+fn lx_is_ident_cont(cp int) bool {
+    return lx_is_alpha(cp) || lx_is_digit(cp) || cp == 45
+}
+
+fn lx_init(src str, chunks List<Str>, cps List<List<int>>) List<int> {
+    let _c1 = gx_chunk64_rec(src, chunks)
+    let _c2 = gx_chunks_to_cps(chunks, cps)
+    var st = List<int>.new()
+    st.push(0)
+    st.push(0)
+    st.push(0)
+    st.push(0)
+    st.push(gx_cp_len(cps))
+    st.push(1)
+    let _k = lx_next(cps, st)
+    return st
+}
+
+fn lx_set(st List<int>, k int, lo int, hi int, ni int, line int) int {
+    st.set(0, ni)
+    st.set(1, k)
+    st.set(2, lo)
+    st.set(3, hi)
+    st.set(5, line)
+    return k
+}
+
+fn lx_next(cps List<List<int>>, st List<int>) int {
+    var i = st.get(0)
+    let n = st.get(4)
+    var line = st.get(5)
+
+    for i < n {
+        let cp = gx_cp_at(cps, i)
+        if cp == 32 || cp == 9 || cp == 13 {
+            i = i + 1
+        } else if cp == 10 {
+            i = i + 1
+            line = line + 1
+        } else if cp == 47 && i + 1 < n {
+            let nxt = gx_cp_at(cps, i + 1)
+            if nxt == 47 {
+                i = i + 2
+                for i < n {
+                    if gx_cp_at(cps, i) == 10 { break }
+                    i = i + 1
+                }
+            } else if nxt == 42 {
+                let start_i = i
+                i = i + 2
+                var closed = 0
+                for i + 1 < n {
+                    let c = gx_cp_at(cps, i)
+                    if c == 10 { line = line + 1 }
+                    if c == 42 && gx_cp_at(cps, i + 1) == 47 {
+                        i = i + 2
+                        closed = 1
+                        break
+                    }
+                    i = i + 1
+                }
+                if closed == 0 {
+                    return lx_set(st, 13, start_i, n, n, line)
+                }
+            } else {
+                break
+            }
+        } else {
+            break
+        }
+    }
+
+    if i >= n { return lx_set(st, 0, n, n, n, line) }
+    let cp = gx_cp_at(cps, i)
+    if cp == 40 { return lx_set(st, 4, i, i + 1, i + 1, line) }
+    if cp == 41 { return lx_set(st, 5, i, i + 1, i + 1, line) }
+    if cp == 123 { return lx_set(st, 6, i, i + 1, i + 1, line) }
+    if cp == 125 { return lx_set(st, 7, i, i + 1, i + 1, line) }
+    if cp == 91 { return lx_set(st, 8, i, i + 1, i + 1, line) }
+    if cp == 93 { return lx_set(st, 9, i, i + 1, i + 1, line) }
+    if cp == 58 { return lx_set(st, 10, i, i + 1, i + 1, line) }
+    if cp == 44 { return lx_set(st, 11, i, i + 1, i + 1, line) }
+
+    if cp == 34 {
+        let qi = i
+        i = i + 1
+        let ilo = i
+        for i < n {
+            let c = gx_cp_at(cps, i)
+            if c == 34 {
+                return lx_set(st, 3, ilo, i, i + 1, line)
+            }
+            if c == 10 {
+                return lx_set(st, 12, qi, i, i, line)
+            }
+            if c == 92 {
+                i = i + 2
+            } else {
+                i = i + 1
+            }
+        }
+        return lx_set(st, 12, qi, n, n, line)
+    }
+
+    if lx_is_alpha(cp) {
+        let si = i
+        i = i + 1
+        for i < n && lx_is_ident_cont(gx_cp_at(cps, i)) {
+            i = i + 1
+        }
+        return lx_set(st, 1, si, i, i, line)
+    }
+
+    if lx_is_digit(cp) || (cp == 45 && i + 1 < n && lx_is_digit(gx_cp_at(cps, i + 1))) {
+        let si = i
+        i = i + 1
+        for i < n && lx_is_digit(gx_cp_at(cps, i)) {
+            i = i + 1
+        }
+        return lx_set(st, 2, si, i, i, line)
+    }
+
+    return lx_set(st, 14, i, i + 1, i + 1, line)
+}
+
+fn lx_text(chunks List<Str>, st List<int>) Str {
+    return gx_chunk_slice(chunks, st.get(2), st.get(3))
+}
+
+fn lx_unescape(raw str) Str {
+    let n = raw.len()
+    var rows = List<Str>.new()
+    var seg = 0
+    var i = 0
+    for i < n {
+        let cp = raw.char_at(i).to_codepoint()
+        if cp == 92 && i + 1 < n {
+            if i > seg { rows.push(raw.slice(seg, i).clone()) }
+            let nxt = raw.char_at(i + 1).to_codepoint()
+            if nxt == 110 { rows.push("\n") }
+            else if nxt == 114 { rows.push("\r") }
+            else if nxt == 116 { rows.push("\t") }
+            else if nxt == 34 { rows.push("\"") }
+            else if nxt == 92 { rows.push("\\") }
+            else { rows.push(raw.slice(i + 1, i + 2).clone()) }
+            i = i + 2
+            seg = i
+        } else {
+            i = i + 1
+        }
+    }
+    if n > seg { rows.push(raw.slice(seg, n).clone()) }
+    return gx_join(rows, rows.len())
+}
+
+fn lx_err(st List<int>) Str {
+    let k = st.get(1)
+    if k == 12 { return "ERR_UNCLOSED_STRING:line=" + gx_int_to_str(st.get(5)) }
+    if k == 13 { return "ERR_UNCLOSED_COMMENT:line=" + gx_int_to_str(st.get(5)) }
+    if k == 14 { return "ERR_BAD_CHAR:line=" + gx_int_to_str(st.get(5)) }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Section 4: Atom value / property / block parsing helpers
+// ---------------------------------------------------------------------------
+
+// Skip any single Atom value (string, ident, int, or `[ ... ]` list).
+fn pa_skip_value(chunks List<Str>, cps List<List<int>>, st List<int>) Str {
+    let le = lx_err(st)
+    if le.len() > 0 { return le }
+    let k = st.get(1)
+    if k == 1 || k == 2 || k == 3 {
+        let _n = lx_next(cps, st)
+        return lx_err(st)
+    }
+    if k == 8 {
+        let _n = lx_next(cps, st)
+        for true {
+            let e2 = lx_err(st)
+            if e2.len() > 0 { return e2 }
+            let ck = st.get(1)
+            if ck == 9 {
+                let _n2 = lx_next(cps, st)
+                return lx_err(st)
+            }
+            if ck == 0 { return "ERR_UNCLOSED_BRACKET:line=" + gx_int_to_str(st.get(5)) }
+            let e3 = pa_skip_value(chunks, cps, st)
+            if e3.len() > 0 { return e3 }
+            if st.get(1) == 11 { let _c = lx_next(cps, st) }
+        }
+    }
+    return "ERR_BAD_VALUE:line=" + gx_int_to_str(st.get(5))
+}
+
+// Parse `[ item1, item2, ... ]` into `out` (accepts both ident and string elements).
+fn pa_parse_str_list(chunks List<Str>, cps List<List<int>>, st List<int>, out List<Str>) Str {
+    if st.get(1) != 8 { return "ERR_EXPECTED_LBRACKET:line=" + gx_int_to_str(st.get(5)) }
+    let _n = lx_next(cps, st)
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        let k = st.get(1)
+        if k == 9 {
+            let _n2 = lx_next(cps, st)
+            return lx_err(st)
+        }
+        if k == 0 { return "ERR_UNCLOSED_LIST:line=" + gx_int_to_str(st.get(5)) }
+        if k == 1 {
+            out.push(lx_text(chunks, st))
+            let _n3 = lx_next(cps, st)
+        } else if k == 3 {
+            out.push(lx_unescape(lx_text(chunks, st)))
+            let _n3 = lx_next(cps, st)
+        } else {
+            return "ERR_BAD_LIST_ELEM:line=" + gx_int_to_str(st.get(5))
+        }
+        if st.get(1) == 11 { let _c = lx_next(cps, st) }
+    }
+    return ""
+}
+
+// Skip balanced `{ ... }` block starting at `{`.
+fn pa_skip_brace_block(chunks List<Str>, cps List<List<int>>, st List<int>) Str {
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE:line=" + gx_int_to_str(st.get(5)) }
+    var depth = 1
+    let _n = lx_next(cps, st)
+    for depth > 0 {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        let k = st.get(1)
+        if k == 0 { return "ERR_UNCLOSED_BRACE:line=" + gx_int_to_str(st.get(5)) }
+        if k == 6 { depth = depth + 1 }
+        if k == 7 { depth = depth - 1 }
+        let _n2 = lx_next(cps, st)
+    }
+    return ""
+}
+
+// Parse optional `(...)` property list of a node, extracting selected fields:
+//   meta_str[0] = name (or positional ident)
+//   meta_str[1] = extends
+//   meta_str[2] = field
+//   meta_str[3] = slot_target (for `extend(slot: "...")`)
+//   meta_str[4] = of (for `name(of: ...)` / `ref(of: ...)`)
+//   meta_int[0] = has_profiles (0/1)
+//   meta_int[1] = slot_bool (0/1 for `slot: true`)
+//   meta_int[2] = trivia_bool (0/1)
+//   meta_int[3] = recover_bool (0/1)
+//   meta_int[4] = reuse_bool (0/1)
+//   prof_out    = list of profile names from `profiles: [...]`
+//   inc_out     = list of profile names from `includes: [...]`
+fn pa_parse_props(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    meta_str List<Str>,
+    meta_int List<int>,
+    prof_out List<Str>,
+    inc_out List<Str>
+) Str {
+    if st.get(1) != 4 { return "" }
+    let _n = lx_next(cps, st)
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        let k = st.get(1)
+        if k == 5 {
+            let _n2 = lx_next(cps, st)
+            return lx_err(st)
+        }
+        if k == 0 { return "ERR_UNCLOSED_PAREN:line=" + gx_int_to_str(st.get(5)) }
+        if k != 1 {
+            let e_skip = pa_skip_value(chunks, cps, st)
+            if e_skip.len() > 0 { return e_skip }
+            if st.get(1) == 11 { let _c = lx_next(cps, st) }
+        } else {
+            let key = lx_text(chunks, st)
+            let _n3 = lx_next(cps, st)
+            let le3 = lx_err(st)
+            if le3.len() > 0 { return le3 }
+            if st.get(1) != 10 {
+                // Positional identifier argument (e.g. `name(age-node-head)` or `pratt(core-ops, ...)`)
+                if meta_str.get(0).len() == 0 {
+                    meta_str.set(0, key.clone())
+                }
+                if st.get(1) == 11 { let _c = lx_next(cps, st) }
+            } else {
+                let _col = lx_next(cps, st)
+                let le4 = lx_err(st)
+                if le4.len() > 0 { return le4 }
+                if key == "profiles" {
+                    meta_int.set(0, 1)
+                    let ep = pa_parse_str_list(chunks, cps, st, prof_out)
+                    if ep.len() > 0 { return ep }
+                } else if key == "includes" {
+                    let ei = pa_parse_str_list(chunks, cps, st, inc_out)
+                    if ei.len() > 0 { return ei }
+                } else if key == "name" && st.get(1) == 3 {
+                    meta_str.set(0, lx_unescape(lx_text(chunks, st)))
+                    let _nv = lx_next(cps, st)
+                } else if key == "extends" && st.get(1) == 3 {
+                    meta_str.set(1, lx_unescape(lx_text(chunks, st)))
+                    let _nv = lx_next(cps, st)
+                } else if key == "field" && st.get(1) == 3 {
+                    meta_str.set(2, lx_unescape(lx_text(chunks, st)))
+                    let _nv = lx_next(cps, st)
+                } else if key == "slot" {
+                    if st.get(1) == 3 {
+                        meta_str.set(3, lx_unescape(lx_text(chunks, st)))
+                        let _nv = lx_next(cps, st)
+                    } else if st.get(1) == 1 && lx_text(chunks, st) == "true" {
+                        meta_int.set(1, 1)
+                        let _nv = lx_next(cps, st)
+                    } else {
+                        let es = pa_skip_value(chunks, cps, st)
+                        if es.len() > 0 { return es }
+                    }
+                } else if key == "of" && st.get(1) == 3 {
+                    meta_str.set(4, lx_unescape(lx_text(chunks, st)))
+                    let _nv = lx_next(cps, st)
+                } else if key == "trivia" && st.get(1) == 1 && lx_text(chunks, st) == "true" {
+                    meta_int.set(2, 1)
+                    let _nv = lx_next(cps, st)
+                } else if key == "recover" && st.get(1) == 1 && lx_text(chunks, st) == "true" {
+                    meta_int.set(3, 1)
+                    let _nv = lx_next(cps, st)
+                } else if key == "reuse" && st.get(1) == 1 && lx_text(chunks, st) == "true" {
+                    meta_int.set(4, 1)
+                    let _nv = lx_next(cps, st)
+                } else {
+                    let es = pa_skip_value(chunks, cps, st)
+                    if es.len() > 0 { return es }
+                }
+                if st.get(1) == 11 { let _c = lx_next(cps, st) }
+            }
+        }
+    }
+    return ""
+}
+
+fn pa_gate_allows(active_profiles List<Str>, has_gate int, gate_list List<Str>) bool {
+    if active_profiles.len() == 0 { return true }
+    if has_gate == 0 { return true }
+    var i = 0
+    for i < gate_list.len() {
+        if gx_list_contains(active_profiles, gate_list.get(i).clone()) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn pa_new_meta_str() List<Str> {
+    var m = List<Str>.new()
+    m.push("")
+    m.push("")
+    m.push("")
+    m.push("")
+    m.push("")
+    return m
+}
+
+fn pa_new_meta_int() List<int> {
+    var m = List<int>.new()
+    m.push(0)
+    m.push(0)
+    m.push(0)
+    m.push(0)
+    m.push(0)
+    return m
+}
+
+// ---------------------------------------------------------------------------
+// Section 5: Section parsers (profiles, tokens, contextual, rules, extend, pratt)
+// ---------------------------------------------------------------------------
+
+fn pa_parse_profiles_section(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    prof_names List<Str>,
+    inc_owner List<Str>,
+    inc_member List<Str>
+) Str {
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE_PROFILES:line=" + gx_int_to_str(st.get(5)) }
+    let _n = lx_next(cps, st)
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        if st.get(1) == 7 {
+            let _n2 = lx_next(cps, st)
+            return ""
+        }
+        if st.get(1) != 1 { return "ERR_BAD_PROFILES_ITEM:line=" + gx_int_to_str(st.get(5)) }
+        let kw = lx_text(chunks, st)
+        if kw != "profile" { return "ERR_UNKNOWN_PROFILES_NODE:" + kw }
+        let _n3 = lx_next(cps, st)
+        var ms = pa_new_meta_str()
+        var mi = pa_new_meta_int()
+        var gp = List<Str>.new()
+        var inc = List<Str>.new()
+        let ep = pa_parse_props(chunks, cps, st, ms, mi, gp, inc)
+        if ep.len() > 0 { return ep }
+        let pname = ms.get(0).clone()
+        if pname.len() == 0 { return "ERR_EMPTY_PROFILE_NAME" }
+        if gx_list_contains(prof_names, pname) { return "ERR_DUP_PROFILE:" + pname }
+        prof_names.push(pname.clone())
+        var k = 0
+        for k < inc.len() {
+            inc_owner.push(pname.clone())
+            inc_member.push(inc.get(k).clone())
+            k = k + 1
+        }
+        if st.get(1) == 6 {
+            let eb = pa_skip_brace_block(chunks, cps, st)
+            if eb.len() > 0 { return eb }
+        }
+    }
+    return ""
+}
+
+fn pa_expand_profile(
+    req_profile str,
+    prof_names List<Str>,
+    inc_owner List<Str>,
+    inc_member List<Str>,
+    active List<Str>
+) Str {
+    if req_profile.len() == 0 { return "" }
+    if !gx_list_contains(prof_names, req_profile) {
+        return "ERR_UNKNOWN_PROFILE:" + req_profile
+    }
+    active.push(req_profile.clone())
+    var qi = 0
+    for qi < active.len() {
+        let cur = active.get(qi).clone()
+        var j = 0
+        for j < inc_owner.len() {
+            if inc_owner.get(j).clone() == cur {
+                let mem = inc_member.get(j).clone()
+                if !gx_list_contains(prof_names, mem) {
+                    return "ERR_UNKNOWN_INCLUDED_PROFILE:" + mem
+                }
+                if !gx_list_contains(active, mem) {
+                    active.push(mem.clone())
+                }
+            }
+            j = j + 1
+        }
+        qi = qi + 1
+    }
+    return ""
+}
+
+fn pa_parse_tokens_section(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    active List<Str>,
+    tok_names List<Str>,
+    tok_trivia List<int>
+) Str {
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE_TOKENS:line=" + gx_int_to_str(st.get(5)) }
+    let _n = lx_next(cps, st)
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        if st.get(1) == 7 {
+            let _n2 = lx_next(cps, st)
+            return ""
+        }
+        if st.get(1) != 1 { return "ERR_BAD_TOKEN_ITEM:line=" + gx_int_to_str(st.get(5)) }
+        let tname = lx_text(chunks, st)
+        let _n3 = lx_next(cps, st)
+        var ms = pa_new_meta_str()
+        var mi = pa_new_meta_int()
+        var gp = List<Str>.new()
+        var inc = List<Str>.new()
+        let ep = pa_parse_props(chunks, cps, st, ms, mi, gp, inc)
+        if ep.len() > 0 { return ep }
+        if st.get(1) == 6 {
+            let eb = pa_skip_brace_block(chunks, cps, st)
+            if eb.len() > 0 { return eb }
+        }
+        if pa_gate_allows(active, mi.get(0), gp) {
+            if gx_list_contains(tok_names, tname) {
+                return "ERR_DUP_TOKEN:" + tname
+            }
+            tok_names.push(tname.clone())
+            tok_trivia.push(mi.get(2))
+        }
+    }
+    return ""
+}
+
+fn pa_parse_ctx_body(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    out_vals List<Str>,
+    has_prof List<int>,
+    gp List<Str>
+) Str {
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE_CTX_NAME:line=" + gx_int_to_str(st.get(5)) }
+    let _n = lx_next(cps, st)
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        if st.get(1) == 7 {
+            let _n2 = lx_next(cps, st)
+            return ""
+        }
+        if st.get(1) != 1 { return "ERR_BAD_CTX_FIELD:line=" + gx_int_to_str(st.get(5)) }
+        let key = lx_text(chunks, st)
+        let _n3 = lx_next(cps, st)
+        if st.get(1) != 10 { return "ERR_EXPECTED_COLON_CTX:" + key }
+        let _col = lx_next(cps, st)
+        if key == "spelling" && st.get(1) == 3 {
+            out_vals.set(0, lx_unescape(lx_text(chunks, st)))
+            let _nv = lx_next(cps, st)
+        } else if key == "token" && st.get(1) == 3 {
+            out_vals.set(1, lx_unescape(lx_text(chunks, st)))
+            let _nv = lx_next(cps, st)
+        } else if key == "role" && st.get(1) == 3 {
+            out_vals.set(2, lx_unescape(lx_text(chunks, st)))
+            let _nv = lx_next(cps, st)
+        } else if key == "profiles" {
+            has_prof.set(0, 1)
+            let epl = pa_parse_str_list(chunks, cps, st, gp)
+            if epl.len() > 0 { return epl }
+        } else {
+            let es = pa_skip_value(chunks, cps, st)
+            if es.len() > 0 { return es }
+        }
+        if st.get(1) == 11 { let _c = lx_next(cps, st) }
+    }
+    return ""
+}
+
+fn pa_parse_contextual_section(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    active List<Str>,
+    tok_names List<Str>,
+    ctx_ids List<Str>,
+    ctx_spell List<Str>,
+    ctx_tok List<int>,
+    ctx_role List<Str>
+) Str {
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE_CTX:line=" + gx_int_to_str(st.get(5)) }
+    let _n = lx_next(cps, st)
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        if st.get(1) == 7 {
+            let _n2 = lx_next(cps, st)
+            return ""
+        }
+        if st.get(1) != 1 { return "ERR_BAD_CTX_ITEM:line=" + gx_int_to_str(st.get(5)) }
+        let kw = lx_text(chunks, st)
+        if kw != "name" { return "ERR_EXPECTED_CTX_NAME:" + kw }
+        let _n3 = lx_next(cps, st)
+        var ms = pa_new_meta_str()
+        var mi = pa_new_meta_int()
+        var gp = List<Str>.new()
+        var inc = List<Str>.new()
+        let ep = pa_parse_props(chunks, cps, st, ms, mi, gp, inc)
+        if ep.len() > 0 { return ep }
+        let cid = ms.get(0).clone()
+        var vals = List<Str>.new()
+        vals.push("")
+        vals.push("")
+        vals.push("")
+        var hp = List<int>.new()
+        hp.push(mi.get(0))
+        let eb = pa_parse_ctx_body(chunks, cps, st, vals, hp, gp)
+        if eb.len() > 0 { return eb }
+        if pa_gate_allows(active, hp.get(0), gp) {
+            if gx_list_contains(ctx_ids, cid) { return "ERR_DUP_CTX:" + cid }
+            let tid = gx_find_str(tok_names, vals.get(1).clone())
+            if tid < 0 { return "ERR_UNKNOWN_CTX_TOKEN:" + vals.get(1).clone() }
+            ctx_ids.push(cid.clone())
+            ctx_spell.push(vals.get(0).clone())
+            ctx_tok.push(tid)
+            ctx_role.push(vals.get(2).clone())
+        }
+    }
+    return ""
+}
+
+// Parse steps inside a rule / alt / opt / many / list / list-nl block `{ ... }`,
+// recording fields from enabled steps into `rule_fields`.
+fn pa_collect_steps_fields(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    active List<Str>,
+    rule_fields List<Str>
+) Str {
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE_RULE:line=" + gx_int_to_str(st.get(5)) }
+    let _n = lx_next(cps, st)
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        if st.get(1) == 7 {
+            let _n2 = lx_next(cps, st)
+            return ""
+        }
+        if st.get(1) != 1 { return "ERR_BAD_STEP:line=" + gx_int_to_str(st.get(5)) }
+        let sname = lx_text(chunks, st)
+        let _n3 = lx_next(cps, st)
+        var ms = pa_new_meta_str()
+        var mi = pa_new_meta_int()
+        var gp = List<Str>.new()
+        var inc = List<Str>.new()
+        let ep = pa_parse_props(chunks, cps, st, ms, mi, gp, inc)
+        if ep.len() > 0 { return ep }
+        let ok = pa_gate_allows(active, mi.get(0), gp)
+        let is_container = (sname == "alt" || sname == "opt" || sname == "many" || sname == "list" || sname == "list-nl")
+        if ok {
+            let fld = ms.get(2).clone()
+            if fld.len() > 0 {
+                rule_fields.push(fld.clone())
+            }
+            if st.get(1) == 6 {
+                if is_container {
+                    let es = pa_collect_steps_fields(chunks, cps, st, active, rule_fields)
+                    if es.len() > 0 { return es }
+                } else {
+                    let eb = pa_skip_brace_block(chunks, cps, st)
+                    if eb.len() > 0 { return eb }
+                }
+            }
+        } else {
+            if st.get(1) == 6 {
+                let eb = pa_skip_brace_block(chunks, cps, st)
+                if eb.len() > 0 { return eb }
+            }
+        }
+    }
+    return ""
+}
+
+// Parse a `rules { ... }` section (base or overlay).
+// Stores each enabled rule's name, slot flag, empty flag, and collected field slice
+// into parallel lists.
+fn pa_parse_rules_section(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    is_overlay int,
+    active List<Str>,
+    all_rule_names List<Str>,
+    rule_enabled List<int>,
+    rule_is_slot List<int>,
+    rule_is_empty List<int>,
+    rule_f_start List<int>,
+    rule_f_count List<int>,
+    all_fields_raw List<Str>
+) Str {
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE_RULES:line=" + gx_int_to_str(st.get(5)) }
+    let _n = lx_next(cps, st)
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        if st.get(1) == 7 {
+            let _n2 = lx_next(cps, st)
+            return ""
+        }
+        if st.get(1) != 1 { return "ERR_BAD_RULE_DECL:line=" + gx_int_to_str(st.get(5)) }
+        let rname = lx_text(chunks, st)
+        let _n3 = lx_next(cps, st)
+        var ms = pa_new_meta_str()
+        var mi = pa_new_meta_int()
+        var gp = List<Str>.new()
+        var inc = List<Str>.new()
+        let ep = pa_parse_props(chunks, cps, st, ms, mi, gp, inc)
+        if ep.len() > 0 { return ep }
+        if gx_list_contains(all_rule_names, rname) {
+            return "ERR_DUP_RULE:" + rname
+        }
+        if is_overlay != 0 && mi.get(1) != 0 {
+            return "ERR_NESTED_SLOT_IN_OVERLAY:" + rname
+        }
+        let enabled = pa_gate_allows(active, mi.get(0), gp)
+        let fstart = all_fields_raw.len()
+        var is_empty = 1
+        if st.get(1) == 6 {
+            // Check whether block is literally `{}` (empty slot).
+            let _lb = lx_next(cps, st)
+            let le_in = lx_err(st)
+            if le_in.len() > 0 { return le_in }
+            if st.get(1) == 7 {
+                is_empty = 1
+                let _rb = lx_next(cps, st)
+            } else {
+                is_empty = 0
+                // Parse remaining children of this rule block until `}`.
+                for true {
+                    let le_c = lx_err(st)
+                    if le_c.len() > 0 { return le_c }
+                    if st.get(1) == 7 {
+                        let _rb = lx_next(cps, st)
+                        break
+                    }
+                    if st.get(1) != 1 { return "ERR_BAD_RULE_STEP:line=" + gx_int_to_str(st.get(5)) }
+                    let sname = lx_text(chunks, st)
+                    let _ns = lx_next(cps, st)
+                    var sms = pa_new_meta_str()
+                    var smi = pa_new_meta_int()
+                    var sgp = List<Str>.new()
+                    var sinc = List<Str>.new()
+                    let sep = pa_parse_props(chunks, cps, st, sms, smi, sgp, sinc)
+                    if sep.len() > 0 { return sep }
+                    let sok = enabled && pa_gate_allows(active, smi.get(0), sgp)
+                    let is_cont = (sname == "alt" || sname == "opt" || sname == "many" || sname == "list" || sname == "list-nl")
+                    if sok {
+                        let sf = sms.get(2).clone()
+                        if sf.len() > 0 { all_fields_raw.push(sf.clone()) }
+                        if st.get(1) == 6 {
+                            if is_cont {
+                                let es = pa_collect_steps_fields(chunks, cps, st, active, all_fields_raw)
+                                if es.len() > 0 { return es }
+                            } else {
+                                let eb = pa_skip_brace_block(chunks, cps, st)
+                                if eb.len() > 0 { return eb }
+                            }
+                        }
+                    } else {
+                        if st.get(1) == 6 {
+                            let eb = pa_skip_brace_block(chunks, cps, st)
+                            if eb.len() > 0 { return eb }
+                        }
+                    }
+                }
+            }
+        }
+        all_rule_names.push(rname.clone())
+        if enabled { rule_enabled.push(1) } else { rule_enabled.push(0) }
+        rule_is_slot.push(mi.get(1))
+        rule_is_empty.push(is_empty)
+        rule_f_start.push(fstart)
+        rule_f_count.push(all_fields_raw.len() - fstart)
+    }
+    return ""
+}
+
+fn pa_parse_extend_section(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    slot_name str,
+    active List<Str>,
+    base_slots List<Str>,
+    mounted_slots List<Str>,
+    all_rule_names List<Str>,
+    rule_enabled List<int>,
+    rule_is_slot List<int>,
+    rule_is_empty List<int>,
+    rule_f_start List<int>,
+    rule_f_count List<int>,
+    all_fields_raw List<Str>
+) Str {
+    if slot_name.len() == 0 { return "ERR_EXTEND_MISSING_SLOT" }
+    if !gx_list_contains(base_slots, slot_name) {
+        return "ERR_UNKNOWN_SLOT:" + slot_name
+    }
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE_EXTEND:line=" + gx_int_to_str(st.get(5)) }
+    let _n = lx_next(cps, st)
+    var count = 0
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        if st.get(1) == 7 {
+            let _n2 = lx_next(cps, st)
+            if count == 0 { return "ERR_EMPTY_EXTEND:" + slot_name }
+            if !gx_list_contains(mounted_slots, slot_name) {
+                mounted_slots.push(slot_name.clone())
+            }
+            return ""
+        }
+        if st.get(1) != 1 { return "ERR_BAD_EXTEND_ENTRY:line=" + gx_int_to_str(st.get(5)) }
+        let ename = lx_text(chunks, st)
+        let _n3 = lx_next(cps, st)
+        var ms = pa_new_meta_str()
+        var mi = pa_new_meta_int()
+        var gp = List<Str>.new()
+        var inc = List<Str>.new()
+        let ep = pa_parse_props(chunks, cps, st, ms, mi, gp, inc)
+        if ep.len() > 0 { return ep }
+        count = count + 1
+        if ename == "ref" {
+            if st.get(1) == 6 {
+                let eb = pa_skip_brace_block(chunks, cps, st)
+                if eb.len() > 0 { return eb }
+            }
+        } else {
+            if gx_list_contains(all_rule_names, ename) { return "ERR_DUP_RULE:" + ename }
+            let enabled = pa_gate_allows(active, mi.get(0), gp)
+            let fstart = all_fields_raw.len()
+            if st.get(1) == 6 {
+                if enabled {
+                    let es = pa_collect_steps_fields(chunks, cps, st, active, all_fields_raw)
+                    if es.len() > 0 { return es }
+                } else {
+                    let eb = pa_skip_brace_block(chunks, cps, st)
+                    if eb.len() > 0 { return eb }
+                }
+            }
+            all_rule_names.push(ename.clone())
+            if enabled { rule_enabled.push(1) } else { rule_enabled.push(0) }
+            rule_is_slot.push(0)
+            rule_is_empty.push(0)
+            rule_f_start.push(fstart)
+            rule_f_count.push(all_fields_raw.len() - fstart)
+        }
+    }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Section 6: Built-in exact domain role table (matches Rust `aace_codegen.rs`)
+// ---------------------------------------------------------------------------
+
+fn gx_builtin_domain_role(rname str) Str {
+    if rname == "age-overlay-meta" { return "overlay-meta" }
+    if rname == "age-node-item" { return "age-node" }
+    if rname == "age-node-c-item" { return "age-node" }
+    if rname == "age-node-c-body" { return "age-node-body" }
+    if rname == "age-node-head" { return "age-node-head" }
+    if rname == "age-node-member" { return "age-node-member" }
+    if rname == "age-node-decl" { return "age-node" }
+    if rname == "age-model-block" { return "age-model" }
+    if rname == "age-model-field" { return "age-field" }
+    if rname == "age-on-item" { return "age-handler" }
+    if rname == "age-view-block" { return "age-view" }
+    if rname == "age-view-member" { return "age-view-member" }
+    if rname == "age-view-item" { return "age-view-item" }
+    if rname == "age-text-item" { return "age-text" }
+    if rname == "age-let-item" { return "age-let" }
+    if rname == "age-use-sym-item" { return "age-use-sym" }
+    if rname == "age-use-module-item" { return "age-use-module" }
+    if rname == "ui-component-overlay-meta" { return "overlay-meta" }
+    if rname == "cfg-document-item" { return "cfg-document" }
+    if rname == "cfg-json-document" { return "cfg-json-document" }
+    if rname == "cfg-pair" { return "cfg-pair" }
+    if rname == "cfg-node" { return "cfg-node" }
+    if rname == "cfg-value-node" { return "cfg-value-node" }
+    if rname == "cfg-var" { return "cfg-var" }
+    if rname == "cfg-if" { return "cfg-if" }
+    if rname == "cfg-for" { return "cfg-for" }
+    if rname == "cfg-object-block" { return "cfg-object-block" }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Section 7: Full document & overlay compiler
+// ---------------------------------------------------------------------------
+
+fn pa_compile_base_doc(
+    src str,
+    req_profile str,
+    base_name_out List<Str>,
+    active List<Str>,
+    tok_names List<Str>,
+    tok_trivia List<int>,
+    ctx_ids List<Str>,
+    ctx_spell List<Str>,
+    ctx_tok List<int>,
+    ctx_role List<Str>,
+    all_rule_names List<Str>,
+    rule_enabled List<int>,
+    rule_is_slot List<int>,
+    rule_is_empty List<int>,
+    rule_f_start List<int>,
+    rule_f_count List<int>,
+    all_fields_raw List<Str>,
+    pratt_count List<int>
+) Str {
+    var chunks = List<Str>.new()
+    var cps = List<List<int>>.new()
+    let st = lx_init(src, chunks, cps)
+    let le0 = lx_err(st)
+    if le0.len() > 0 { return le0 }
+    if st.get(1) != 1 || lx_text(chunks, st) != "grammar" {
+        return "ERR_EXPECTED_GRAMMAR_ROOT:line=" + gx_int_to_str(st.get(5))
+    }
+    let _n1 = lx_next(cps, st)
+    var ms = pa_new_meta_str()
+    var mi = pa_new_meta_int()
+    var gp = List<Str>.new()
+    var inc = List<Str>.new()
+    let ep = pa_parse_props(chunks, cps, st, ms, mi, gp, inc)
+    if ep.len() > 0 { return ep }
+    let gname = ms.get(0).clone()
+    if gname.len() == 0 { return "ERR_MISSING_GRAMMAR_NAME" }
+    base_name_out.push(gname.clone())
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE_GRAMMAR:line=" + gx_int_to_str(st.get(5)) }
+    let _n2 = lx_next(cps, st)
+
+    var prof_names = List<Str>.new()
+    var inc_owner = List<Str>.new()
+    var inc_member = List<Str>.new()
+    var expanded = 0
+
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        if st.get(1) == 7 {
+            let _end = lx_next(cps, st)
+            if st.get(1) != 0 { return "ERR_TRAILING_TOKENS_BASE:line=" + gx_int_to_str(st.get(5)) }
+            if expanded == 0 && req_profile.len() > 0 {
+                return "ERR_MISSING_PROFILES_SECTION"
+            }
+            return ""
+        }
+        if st.get(1) != 1 { return "ERR_BAD_SECTION:line=" + gx_int_to_str(st.get(5)) }
+        let sec = lx_text(chunks, st)
+        let _ns = lx_next(cps, st)
+        var sms = pa_new_meta_str()
+        var smi = pa_new_meta_int()
+        var sgp = List<Str>.new()
+        var sinc = List<Str>.new()
+        let sep = pa_parse_props(chunks, cps, st, sms, smi, sgp, sinc)
+        if sep.len() > 0 { return sep }
+
+        if sec == "profiles" {
+            let er = pa_parse_profiles_section(chunks, cps, st, prof_names, inc_owner, inc_member)
+            if er.len() > 0 { return er }
+            let ex = pa_expand_profile(req_profile, prof_names, inc_owner, inc_member, active)
+            if ex.len() > 0 { return ex }
+            expanded = 1
+        } else if sec == "tokens" {
+            if expanded == 0 && req_profile.len() > 0 { return "ERR_PROFILES_MUST_PRECEDE_TOKENS" }
+            let er = pa_parse_tokens_section(chunks, cps, st, active, tok_names, tok_trivia)
+            if er.len() > 0 { return er }
+        } else if sec == "contextual" {
+            let er = pa_parse_contextual_section(chunks, cps, st, active, tok_names, ctx_ids, ctx_spell, ctx_tok, ctx_role)
+            if er.len() > 0 { return er }
+        } else if sec == "rules" {
+            let er = pa_parse_rules_section(chunks, cps, st, 0, active, all_rule_names, rule_enabled, rule_is_slot, rule_is_empty, rule_f_start, rule_f_count, all_fields_raw)
+            if er.len() > 0 { return er }
+        } else if sec == "pratt" {
+            if pa_gate_allows(active, smi.get(0), sgp) {
+                pratt_count.set(0, pratt_count.get(0) + 1)
+            }
+            if st.get(1) == 6 {
+                let eb = pa_skip_brace_block(chunks, cps, st)
+                if eb.len() > 0 { return eb }
+            }
+        } else if sec == "outline" {
+            if st.get(1) == 6 {
+                let eb = pa_skip_brace_block(chunks, cps, st)
+                if eb.len() > 0 { return eb }
+            }
+        } else {
+            return "ERR_UNKNOWN_SECTION:" + sec
+        }
+    }
+    return ""
+}
+
+fn pa_compile_overlay_doc(
+    src str,
+    base_name str,
+    active List<Str>,
+    base_slots List<Str>,
+    mounted_slots List<Str>,
+    overlay_names List<Str>,
+    tok_names List<Str>,
+    tok_trivia List<int>,
+    ctx_ids List<Str>,
+    ctx_spell List<Str>,
+    ctx_tok List<int>,
+    ctx_role List<Str>,
+    all_rule_names List<Str>,
+    rule_enabled List<int>,
+    rule_is_slot List<int>,
+    rule_is_empty List<int>,
+    rule_f_start List<int>,
+    rule_f_count List<int>,
+    all_fields_raw List<Str>,
+    pratt_count List<int>
+) Str {
+    var chunks = List<Str>.new()
+    var cps = List<List<int>>.new()
+    let st = lx_init(src, chunks, cps)
+    let le0 = lx_err(st)
+    if le0.len() > 0 { return le0 }
+    if st.get(1) != 1 || lx_text(chunks, st) != "grammar" {
+        return "ERR_EXPECTED_OVERLAY_GRAMMAR:line=" + gx_int_to_str(st.get(5))
+    }
+    let _n1 = lx_next(cps, st)
+    var ms = pa_new_meta_str()
+    var mi = pa_new_meta_int()
+    var gp = List<Str>.new()
+    var inc = List<Str>.new()
+    let ep = pa_parse_props(chunks, cps, st, ms, mi, gp, inc)
+    if ep.len() > 0 { return ep }
+    let oname = ms.get(0).clone()
+    let ext_base = ms.get(1).clone()
+    if oname.len() == 0 { return "ERR_MISSING_OVERLAY_NAME" }
+    if ext_base != base_name { return "ERR_WRONG_BASE:" + ext_base }
+    overlay_names.push(oname.clone())
+    if st.get(1) != 6 { return "ERR_EXPECTED_LBRACE_OVERLAY:line=" + gx_int_to_str(st.get(5)) }
+    let _n2 = lx_next(cps, st)
+
+    for true {
+        let le = lx_err(st)
+        if le.len() > 0 { return le }
+        if st.get(1) == 7 {
+            let _end = lx_next(cps, st)
+            if st.get(1) != 0 { return "ERR_TRAILING_TOKENS_OVERLAY:line=" + gx_int_to_str(st.get(5)) }
+            return ""
+        }
+        if st.get(1) != 1 { return "ERR_BAD_OVERLAY_SECTION:line=" + gx_int_to_str(st.get(5)) }
+        let sec = lx_text(chunks, st)
+        let _ns = lx_next(cps, st)
+        var sms = pa_new_meta_str()
+        var smi = pa_new_meta_int()
+        var sgp = List<Str>.new()
+        var sinc = List<Str>.new()
+        let sep = pa_parse_props(chunks, cps, st, sms, smi, sgp, sinc)
+        if sep.len() > 0 { return sep }
+
+        if sec == "tokens" {
+            let er = pa_parse_tokens_section(chunks, cps, st, active, tok_names, tok_trivia)
+            if er.len() > 0 { return er }
+        } else if sec == "contextual" {
+            let er = pa_parse_contextual_section(chunks, cps, st, active, tok_names, ctx_ids, ctx_spell, ctx_tok, ctx_role)
+            if er.len() > 0 { return er }
+        } else if sec == "rules" {
+            let er = pa_parse_rules_section(chunks, cps, st, 1, active, all_rule_names, rule_enabled, rule_is_slot, rule_is_empty, rule_f_start, rule_f_count, all_fields_raw)
+            if er.len() > 0 { return er }
+        } else if sec == "extend" {
+            let er = pa_parse_extend_section(chunks, cps, st, sms.get(3).clone(), active, base_slots, mounted_slots, all_rule_names, rule_enabled, rule_is_slot, rule_is_empty, rule_f_start, rule_f_count, all_fields_raw)
+            if er.len() > 0 { return er }
+        } else if sec == "pratt" {
+            if pa_gate_allows(active, smi.get(0), sgp) {
+                pratt_count.set(0, pratt_count.get(0) + 1)
+            }
+            if st.get(1) == 6 {
+                let eb = pa_skip_brace_block(chunks, cps, st)
+                if eb.len() > 0 { return eb }
+            }
+        } else {
+            return "ERR_UNKNOWN_OVERLAY_SECTION:" + sec
+        }
+    }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Section 8: Request splitter & binary-split lookup table emitters
+// ---------------------------------------------------------------------------
+
+fn gx_find_marker_cps(cps List<List<int>>, from int, marker str) int {
+    let n = gx_cp_len(cps)
+    let m = marker.len()
+    if m == 0 || from + m > n { return -1 }
+    var mcps = List<int>.new()
+    var j = 0
+    for j < m {
+        mcps.push(marker.char_at(j).to_codepoint())
+        j = j + 1
+    }
+    let first_cp = mcps.get(0)
+    var i = from
+    for i + m <= n {
+        if gx_cp_at(cps, i) == first_cp {
+            var ok = 1
+            var k = 1
+            for k < m {
+                if gx_cp_at(cps, i + k) != mcps.get(k) {
+                    ok = 0
+                    break
+                }
+                k = k + 1
+            }
+            if ok != 0 { return i }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn gx_split_request(
+    request str,
+    profile_out List<Str>,
+    grammar_out List<Str>,
+    overlays_out List<Str>
+) Str {
+    var chunks = List<Str>.new()
+    var cps = List<List<int>>.new()
+    let _c1 = gx_chunk64_rec(request, chunks)
+    let _c2 = gx_chunks_to_cps(chunks, cps)
+    let total = gx_cp_len(cps)
+    let gmark = "\n---GRAMMAR---\n"
+    let omark = "\n---OVERLAY---\n"
+    let gpos = gx_find_marker_cps(cps, 0, gmark)
+    if gpos < 0 { return "ERR_MISSING_GRAMMAR_MARKER" }
+    let hdr = gx_chunk_slice(chunks, 0, gpos)
+    if hdr.len() < 8 || hdr.slice(0, 8) != "PROFILE:" {
+        return "ERR_BAD_PROFILE_HEADER"
+    }
+    profile_out.push(hdr.slice(8, hdr.len()).clone())
+    var cur = gpos + gmark.len()
+    let opos = gx_find_marker_cps(cps, cur, omark)
+    if opos < 0 {
+        grammar_out.push(gx_chunk_slice(chunks, cur, total))
+        return ""
+    }
+    grammar_out.push(gx_chunk_slice(chunks, cur, opos))
+    cur = opos + omark.len()
+    for true {
+        let nxt = gx_find_marker_cps(cps, cur, omark)
+        if nxt < 0 {
+            overlays_out.push(gx_chunk_slice(chunks, cur, total))
+            return ""
+        }
+        overlays_out.push(gx_chunk_slice(chunks, cur, nxt))
+        cur = nxt + omark.len()
+    }
+    return ""
+}
+
+fn em_banner(
+    rows List<Str>,
+    file_name str,
+    grammar_name str,
+    grammar_id str,
+    overlays_csv str,
+    domain_hash str,
+    source_hash str
+) int {
+    rows.push("// @generated by auto-parser-auto 0.1.0 (pure Auto Parser-022) --target aace-frontend\n")
+    rows.push("// file=")
+    rows.push(file_name.clone())
+    rows.push(" contract=aace-frontend/v2 grammar=")
+    rows.push(grammar_name.clone())
+    rows.push(" codec=v6\n")
+    rows.push("// grammar_id=")
+    rows.push(grammar_id.clone())
+    rows.push(" overlays=[")
+    rows.push(overlays_csv.clone())
+    rows.push("] domain_hash=")
+    rows.push(domain_hash.clone())
+    rows.push(" source_hash=")
+    rows.push(source_hash.clone())
+    rows.push("\n")
+    return 0
+}
+
+fn em_str_table_leaf(rows List<Str>, fn_name str, items List<Str>, lo int, hi int, default_val str) int {
+    rows.push("pub fn ")
+    rows.push(fn_name.clone())
+    rows.push("(id int) Str {\n")
+    var i = lo
+    for i < hi {
+        rows.push("    if (id == ")
+        rows.push(gx_int_to_str(i))
+        rows.push(") { return ")
+        rows.push(gx_escape_str(items.get(i).clone()))
+        rows.push(" }\n")
+        i = i + 1
+    }
+    rows.push("    return ")
+    rows.push(gx_escape_str(default_val))
+    rows.push("\n}\n")
+    return 0
+}
+
+fn em_str_table(rows List<Str>, fn_name str, items List<Str>, default_val str) int {
+    let n = items.len()
+    if n <= 16 {
+        return em_str_table_leaf(rows, fn_name, items, 0, n, default_val)
+    }
+    let chunk = 16
+    let nchunks = (n + chunk - 1) / chunk
+    var c = 0
+    for c < nchunks {
+        let lo = c * chunk
+        var hi = lo + chunk
+        if hi > n { hi = n }
+        let sub = fn_name.clone() + "_c" + gx_int_to_str(c)
+        let _l = em_str_table_leaf(rows, sub, items, lo, hi, default_val)
+        c = c + 1
+    }
+    rows.push("pub fn ")
+    rows.push(fn_name.clone())
+    rows.push("(id int) Str {\n")
+    c = 0
+    for c < nchunks {
+        let hi = (c + 1) * chunk
+        rows.push("    if (id < ")
+        rows.push(gx_int_to_str(hi))
+        rows.push(") { return ")
+        rows.push(fn_name.clone())
+        rows.push("_c")
+        rows.push(gx_int_to_str(c))
+        rows.push("(id) }\n")
+        c = c + 1
+    }
+    rows.push("    return ")
+    rows.push(gx_escape_str(default_val))
+    rows.push("\n}\n")
+    return 0
+}
+
+fn em_name_to_id_leaf(rows List<Str>, fn_name str, items List<Str>, lo int, hi int, base_id int) int {
+    rows.push("pub fn ")
+    rows.push(fn_name.clone())
+    rows.push("(name str) int {\n")
+    var i = lo
+    for i < hi {
+        rows.push("    if (name == ")
+        rows.push(gx_escape_str(items.get(i).clone()))
+        rows.push(") { return ")
+        rows.push(gx_int_to_str(base_id + i))
+        rows.push(" }\n")
+        i = i + 1
+    }
+    rows.push("    return -1\n}\n")
+    return 0
+}
+
+fn em_name_to_id(rows List<Str>, fn_name str, items List<Str>, base_id int) int {
+    let n = items.len()
+    if n <= 16 {
+        return em_name_to_id_leaf(rows, fn_name, items, 0, n, base_id)
+    }
+    let chunk = 16
+    let nchunks = (n + chunk - 1) / chunk
+    var c = 0
+    for c < nchunks {
+        let lo = c * chunk
+        var hi = lo + chunk
+        if hi > n { hi = n }
+        let sub = fn_name.clone() + "_c" + gx_int_to_str(c)
+        let _l = em_name_to_id_leaf(rows, sub, items, lo, hi, base_id)
+        c = c + 1
+    }
+    rows.push("pub fn ")
+    rows.push(fn_name.clone())
+    rows.push("(name str) int {\n")
+    c = 0
+    for c < nchunks {
+        let sub = fn_name.clone() + "_c" + gx_int_to_str(c)
+        rows.push("    let r")
+        rows.push(gx_int_to_str(c))
+        rows.push(" = ")
+        rows.push(sub.clone())
+        rows.push("(name)\n    if (r")
+        rows.push(gx_int_to_str(c))
+        rows.push(" >= 0) { return r")
+        rows.push(gx_int_to_str(c))
+        rows.push(" }\n")
+        c = c + 1
+    }
+    rows.push("    return -1\n}\n")
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Section 9: Compile pipeline + 5-module emission
+// ---------------------------------------------------------------------------
+
+fn pa_run_pipeline(request str, emit_modules int) Str {
+    var profile_out = List<Str>.new()
+    var grammar_out = List<Str>.new()
+    var overlays_out = List<Str>.new()
+    let sp_err = gx_split_request(request, profile_out, grammar_out, overlays_out)
+    if sp_err.len() > 0 { return "ERR " + sp_err + "\n" }
+
+    let req_profile = profile_out.get(0).clone()
+    let base_src = grammar_out.get(0).clone()
+
+    var base_name_out = List<Str>.new()
+    var active = List<Str>.new()
+    var tok_names = List<Str>.new()
+    var tok_trivia = List<int>.new()
+    var ctx_ids = List<Str>.new()
+    var ctx_spell = List<Str>.new()
+    var ctx_tok = List<int>.new()
+    var ctx_role = List<Str>.new()
+    var all_rule_names = List<Str>.new()
+    var rule_enabled = List<int>.new()
+    var rule_is_slot = List<int>.new()
+    var rule_is_empty = List<int>.new()
+    var rule_f_start = List<int>.new()
+    var rule_f_count = List<int>.new()
+    var all_fields_raw = List<Str>.new()
+    var pratt_count = List<int>.new()
+    pratt_count.push(0)
+
+    let berr = pa_compile_base_doc(
+        base_src, req_profile, base_name_out, active,
+        tok_names, tok_trivia, ctx_ids, ctx_spell, ctx_tok, ctx_role,
+        all_rule_names, rule_enabled, rule_is_slot, rule_is_empty,
+        rule_f_start, rule_f_count, all_fields_raw, pratt_count
+    )
+    if berr.len() > 0 { return "ERR " + berr + "\n" }
+
+    let base_name = base_name_out.get(0).clone()
+    var base_slots = List<Str>.new()
+    var i = 0
+    for i < all_rule_names.len() {
+        if rule_is_slot.get(i) != 0 && rule_enabled.get(i) != 0 {
+            base_slots.push(all_rule_names.get(i).clone())
+        }
+        i = i + 1
+    }
+
+    var mounted_slots = List<Str>.new()
+    var overlay_names = List<Str>.new()
+    var oi = 0
+    for oi < overlays_out.len() {
+        let ov_src = overlays_out.get(oi).clone()
+        let oerr = pa_compile_overlay_doc(
+            ov_src, base_name, active, base_slots, mounted_slots, overlay_names,
+            tok_names, tok_trivia, ctx_ids, ctx_spell, ctx_tok, ctx_role,
+            all_rule_names, rule_enabled, rule_is_slot, rule_is_empty,
+            rule_f_start, rule_f_count, all_fields_raw, pratt_count
+        )
+        if oerr.len() > 0 { return "ERR " + oerr + "\n" }
+        oi = oi + 1
+    }
+
+    // Disable unmounted empty base slots (matches `syntax-grammar/src/lib.rs`).
+    i = 0
+    for i < all_rule_names.len() {
+        if rule_is_slot.get(i) != 0 && rule_enabled.get(i) != 0 && rule_is_empty.get(i) != 0 {
+            if !gx_list_contains(mounted_slots, all_rule_names.get(i).clone()) {
+                rule_enabled.set(i, 0)
+            }
+        }
+        i = i + 1
+    }
+
+    // Compact enabled rules and intern fields in exact traversal order.
+    var rules = List<Str>.new()
+    var fields = List<Str>.new()
+    i = 0
+    for i < all_rule_names.len() {
+        if rule_enabled.get(i) != 0 {
+            rules.push(all_rule_names.get(i).clone())
+            let fs = rule_f_start.get(i)
+            let fc = rule_f_count.get(i)
+            var fi = 0
+            for fi < fc {
+                let fnm = all_fields_raw.get(fs + fi).clone()
+                if !gx_list_contains(fields, fnm) {
+                    fields.push(fnm.clone())
+                }
+                fi = fi + 1
+            }
+        }
+        i = i + 1
+    }
+
+    // Resolve built-in exact domain roles (matches `aace_codegen.rs`).
+    var role_names = List<Str>.new()
+    var dom_rule_ids = List<int>.new()
+    var dom_rule_roles = List<Str>.new()
+    i = 0
+    for i < rules.len() {
+        let rname = rules.get(i).clone()
+        let role = gx_builtin_domain_role(rname)
+        if role.len() > 0 {
+            dom_rule_ids.push(i)
+            dom_rule_roles.push(role.clone())
+            if !gx_list_contains(role_names, role) {
+                role_names.push(role.clone())
+            }
+        }
+        i = i + 1
+    }
+    let _sr = gx_sort_strs(role_names)
+
+    // Compose grammar_name: `<base>[/<profile>][+<ov1>+...]`
+    var gname_full = base_name.clone()
+    if req_profile.len() > 0 {
+        gname_full = gname_full + "/" + req_profile
+    }
+    var overlays_csv = "none"
+    if overlay_names.len() > 0 {
+        var ocsv_rows = List<Str>.new()
+        oi = 0
+        for oi < overlay_names.len() {
+            let onm = overlay_names.get(oi).clone()
+            gname_full = gname_full + "+" + onm
+            if oi > 0 { ocsv_rows.push(",") }
+            ocsv_rows.push(onm.clone())
+            oi = oi + 1
+        }
+        overlays_csv = gx_join(ocsv_rows, ocsv_rows.len())
+    }
+
+    // Compute exact FIPS 180-4 SHA-256 digests over domain map, canonical structure, and raw sources.
+    var dhash_rows = List<Str>.new()
+    dhash_rows.push("aace-domain-roles/1\n")
+    i = 0
+    for i < dom_rule_ids.len() {
+        let rid = dom_rule_ids.get(i)
+        dhash_rows.push("R ")
+        dhash_rows.push(rules.get(rid).clone())
+        dhash_rows.push(" ")
+        dhash_rows.push(dom_rule_roles.get(i).clone())
+        dhash_rows.push("\n")
+        i = i + 1
+    }
+    let domain_hash = gx_sha256_str(gx_join(dhash_rows, dhash_rows.len()))
+
+    var gcanon_rows = List<Str>.new()
+    gcanon_rows.push("G:")
+    gcanon_rows.push(gname_full.clone())
+    gcanon_rows.push("\nT:")
+    gcanon_rows.push(gx_int_to_str(tok_names.len()))
+    gcanon_rows.push("\nR:")
+    gcanon_rows.push(gx_int_to_str(rules.len()))
+    gcanon_rows.push("\nF:")
+    gcanon_rows.push(gx_int_to_str(fields.len()))
+    gcanon_rows.push("\nC:")
+    gcanon_rows.push(gx_int_to_str(ctx_ids.len()))
+    gcanon_rows.push("\nP:")
+    gcanon_rows.push(gx_int_to_str(pratt_count.get(0)))
+    gcanon_rows.push("\n")
+    i = 0
+    for i < tok_names.len() {
+        gcanon_rows.push("t:")
+        gcanon_rows.push(tok_names.get(i).clone())
+        gcanon_rows.push("\n")
+        i = i + 1
+    }
+    i = 0
+    for i < rules.len() {
+        gcanon_rows.push("r:")
+        gcanon_rows.push(rules.get(i).clone())
+        gcanon_rows.push("\n")
+        i = i + 1
+    }
+    i = 0
+    for i < fields.len() {
+        gcanon_rows.push("f:")
+        gcanon_rows.push(fields.get(i).clone())
+        gcanon_rows.push("\n")
+        i = i + 1
+    }
+    let grammar_id = gx_sha256_str(gx_join(gcanon_rows, gcanon_rows.len()))
+    let input_sha256 = gx_sha256_str(request)
+    let source_hash = gx_sha256_str("AACE-AUTO-PARSER-022|" + grammar_id + "|" + domain_hash + "|" + input_sha256)
+
+    if emit_modules == 0 {
+        var out = List<Str>.new()
+        out.push("OK\n")
+        out.push("GRAMMAR ")
+        out.push(gname_full.clone())
+        out.push("\nPROFILE ")
+        out.push(req_profile.clone())
+        out.push("\nOVERLAYS ")
+        out.push(overlays_csv.clone())
+        out.push("\nOVERLAY_COUNT ")
+        out.push(gx_int_to_str(overlay_names.len()))
+        out.push("\nN_TOKENS ")
+        out.push(gx_int_to_str(tok_names.len()))
+        out.push("\nN_RULES ")
+        out.push(gx_int_to_str(rules.len()))
+        out.push("\nN_FIELDS ")
+        out.push(gx_int_to_str(fields.len()))
+        out.push("\nN_SCAN ")
+        out.push(gx_int_to_str(tok_names.len()))
+        out.push("\nN_PRATT ")
+        out.push(gx_int_to_str(pratt_count.get(0)))
+        out.push("\nN_CTX ")
+        out.push(gx_int_to_str(ctx_ids.len()))
+        out.push("\nN_DOMAIN_ROLES ")
+        out.push(gx_int_to_str(role_names.len()))
+        out.push("\nDOMAIN_HASH ")
+        out.push(domain_hash.clone())
+        out.push("\nGRAMMAR_ID ")
+        out.push(grammar_id.clone())
+        out.push("\nINPUT_SHA256 ")
+        out.push(input_sha256.clone())
+        out.push("\nSOURCE_HASH ")
+        out.push(source_hash.clone())
+        out.push("\n")
+        return gx_join(out, out.len())
+    }
+
+    var bundle = List<Str>.new()
+
+    // 1. aace_frontend_rt.at
+    bundle.push("=== MODULE aace_frontend_rt.at ===\n")
+    let _b1 = em_banner(bundle, "aace_frontend_rt.at", gname_full, grammar_id, overlays_csv, domain_hash, source_hash)
+    bundle.push("pub fn flag_trivia() int { return 1 }\n")
+    bundle.push("pub fn flag_missing() int { return 2 }\n")
+    bundle.push("pub fn flag_error() int { return 4 }\n")
+    bundle.push("pub fn flag_generated() int { return 8 }\n")
+    bundle.push("pub fn format_text_flag() int { return 16 }\n")
+    bundle.push("pub fn rt_source_hash() Str { return ")
+    bundle.push(gx_escape_str(source_hash))
+    bundle.push(" }\n")
+    bundle.push("=== END MODULE aace_frontend_rt.at ===\n")
+
+    // 2. aace_gen_kinds.at
+    bundle.push("=== MODULE aace_gen_kinds.at ===\n")
+    let _b2 = em_banner(bundle, "aace_gen_kinds.at", gname_full, grammar_id, overlays_csv, domain_hash, source_hash)
+    bundle.push("pub fn grammar_name() Str { return ")
+    bundle.push(gx_escape_str(gname_full))
+    bundle.push(" }\n")
+    bundle.push("pub fn grammar_id() Str { return ")
+    bundle.push(gx_escape_str(grammar_id))
+    bundle.push(" }\n")
+    bundle.push("pub fn domain_map_hash() Str { return ")
+    bundle.push(gx_escape_str(domain_hash))
+    bundle.push(" }\n")
+    bundle.push("pub fn source_hash() Str { return ")
+    bundle.push(gx_escape_str(source_hash))
+    bundle.push(" }\n")
+    bundle.push("pub fn grammar_codec_version() int { return 6 }\n")
+    bundle.push("pub fn n_tokens() int { return ")
+    bundle.push(gx_int_to_str(tok_names.len()))
+    bundle.push(" }\n")
+    bundle.push("pub fn n_rules() int { return ")
+    bundle.push(gx_int_to_str(rules.len()))
+    bundle.push(" }\n")
+    bundle.push("pub fn n_fields() int { return ")
+    bundle.push(gx_int_to_str(fields.len()))
+    bundle.push(" }\n")
+    bundle.push("pub fn n_scan() int { return ")
+    bundle.push(gx_int_to_str(tok_names.len()))
+    bundle.push(" }\n")
+    bundle.push("pub fn n_pratt() int { return ")
+    bundle.push(gx_int_to_str(pratt_count.get(0)))
+    bundle.push(" }\n")
+    bundle.push("pub fn start_rule() int { return 0 }\n")
+    bundle.push("pub fn n_domain_roles() int { return ")
+    bundle.push(gx_int_to_str(role_names.len()))
+    bundle.push(" }\n")
+    bundle.push("pub fn overlay_count() int { return ")
+    bundle.push(gx_int_to_str(overlay_names.len()))
+    bundle.push(" }\n")
+    bundle.push("pub fn token_kind_base() int { return 1048576 }\n")
+    bundle.push("pub fn rule_kind_base() int { return 2097152 }\n")
+    bundle.push("pub fn token_kind(t int) int { return 1048576 + t }\n")
+    bundle.push("pub fn rule_kind(r int) int { return 2097152 + r }\n")
+    let _et1 = em_str_table(bundle, "token_name", tok_names, "")
+    let _et2 = em_name_to_id(bundle, "find_token_kind", tok_names, 1048576)
+    let _er1 = em_str_table(bundle, "rule_name", rules, "")
+    let _er2 = em_name_to_id(bundle, "find_rule_kind", rules, 2097152)
+    let _ef1 = em_str_table(bundle, "field_name", fields, "")
+    let _ef2 = em_name_to_id(bundle, "find_field_id", fields, 0)
+    let _ec1 = em_str_table(bundle, "ctx_spelling", ctx_spell, "")
+    let _ec2 = em_str_table(bundle, "ctx_role", ctx_role, "")
+    let _ed1 = em_str_table(bundle, "domain_role_name", role_names, "")
+    bundle.push("pub fn domain_role_id(rule_idx int) int {\n")
+    i = 0
+    for i < dom_rule_ids.len() {
+        let rid = dom_rule_ids.get(i)
+        let role_idx = gx_find_str(role_names, dom_rule_roles.get(i).clone())
+        bundle.push("    if (rule_idx == ")
+        bundle.push(gx_int_to_str(rid))
+        bundle.push(") { return ")
+        bundle.push(gx_int_to_str(role_idx))
+        bundle.push(" }\n")
+        i = i + 1
+    }
+    bundle.push("    return -1\n}\n")
+    bundle.push("pub fn domain_role_of_rule(rule_idx int) Str {\n")
+    bundle.push("    let id = domain_role_id(rule_idx)\n")
+    bundle.push("    if (id < 0) { return \"\" }\n")
+    bundle.push("    return domain_role_name(id)\n}\n")
+    bundle.push("=== END MODULE aace_gen_kinds.at ===\n")
+
+    // 3. aace_gen_lexer.at
+    bundle.push("=== MODULE aace_gen_lexer.at ===\n")
+    let _b3 = em_banner(bundle, "aace_gen_lexer.at", gname_full, grammar_id, overlays_csv, domain_hash, source_hash)
+    bundle.push("use app.aace_gen_kinds.n_scan\n")
+    bundle.push("pub fn lexer_scan_rule_count() int { return n_scan() }\n")
+    bundle.push("pub fn lexer_is_trivia_token(t int) bool {\n")
+    i = 0
+    for i < tok_trivia.len() {
+        if tok_trivia.get(i) != 0 {
+            bundle.push("    if (t == ")
+            bundle.push(gx_int_to_str(i))
+            bundle.push(") { return true }\n")
+        }
+        i = i + 1
+    }
+    bundle.push("    return false\n}\n")
+    bundle.push("=== END MODULE aace_gen_lexer.at ===\n")
+
+    // 4. aace_gen_parser.at
+    bundle.push("=== MODULE aace_gen_parser.at ===\n")
+    let _b4 = em_banner(bundle, "aace_gen_parser.at", gname_full, grammar_id, overlays_csv, domain_hash, source_hash)
+    bundle.push("use app.aace_gen_kinds.n_rules\n")
+    bundle.push("use app.aace_gen_kinds.n_pratt\n")
+    bundle.push("use app.aace_gen_kinds.start_rule\n")
+    bundle.push("pub fn parser_rule_count() int { return n_rules() }\n")
+    bundle.push("pub fn parser_pratt_count() int { return n_pratt() }\n")
+    bundle.push("pub fn parser_start_rule() int { return start_rule() }\n")
+    bundle.push("pub fn parser_eof_root_guard() int { return 1 }\n")
+    bundle.push("pub fn parser_ctx_slot_diag_enabled() int { return 1 }\n")
+    bundle.push("=== END MODULE aace_gen_parser.at ===\n")
+
+    // 5. aace_gen_ast.at
+    bundle.push("=== MODULE aace_gen_ast.at ===\n")
+    let _b5 = em_banner(bundle, "aace_gen_ast.at", gname_full, grammar_id, overlays_csv, domain_hash, source_hash)
+    bundle.push("use app.aace_frontend_rt.flag_generated\n")
+    bundle.push("use app.aace_frontend_rt.format_text_flag\n")
+    bundle.push("use app.aace_gen_kinds.n_domain_roles\n")
+    bundle.push("pub fn aace_frontend_contract_version() int { return 2 }\n")
+    bundle.push("pub fn aace_layout_page_elems() int { return 256 }\n")
+    bundle.push("pub fn aace_host_page_elems() int { return 32768 }\n")
+    bundle.push("pub fn aace_max_source_bytes() int { return 524288 }\n")
+    bundle.push("pub fn ast_stride() int { return 10 }\n")
+    bundle.push("pub fn ast_flag_generated() int { return flag_generated() }\n")
+    bundle.push("pub fn ast_format_text_flag() int { return format_text_flag() }\n")
+    bundle.push("pub fn ast_domain_role_count() int { return n_domain_roles() }\n")
+    bundle.push("=== END MODULE aace_gen_ast.at ===\n")
+
+    return gx_join(bundle, bundle.len())
+}
+
+pub fn inspect_grammar_and_overlays(request str) Str {
+    return pa_run_pipeline(request, 0)
+}
+
+pub fn generate_aace_frontend_from_sources(request str) Str {
+    return pa_run_pipeline(request, 1)
+}

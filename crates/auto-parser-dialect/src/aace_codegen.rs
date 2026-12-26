@@ -455,7 +455,7 @@ pub struct AaceAvVerifyStats {
 
 /// Generator revision folded into `source_hash` so behavior-affecting emission
 /// changes produce a distinct bundle identity while keeping the frozen v2 API.
-pub const AACE_GENERATOR_REVISION: &str = "v3-inc-diags-host-output";
+pub const AACE_GENERATOR_REVISION: &str = "v4-m7-eof-ctx-slot";
 
 /// Derive the format-string dialect mode from the compiled grammar's profile
 /// (`{base}/{profile}[+{overlay}...]`), mirroring
@@ -4391,12 +4391,20 @@ fn emit_parser_module(program: &GrammarProgram, meta: &MetaHeader<'_>) -> String
     emit_bin_int_table(&mut out, "tcm_off", &tcm_off_tab, 0);
     emit_bin_int_table(&mut out, "tcm_len", &tcm_len_tab, 0);
     emit_bin_int_table(&mut out, "tcb_byte", &ctx_bytes, 0);
+    let name_like_toks: Vec<usize> = program
+        .tokens
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.name == "ident" || t.name.starts_with("r-"))
+        .map(|(i, _)| i)
+        .collect();
     emit_bin_bool_set(&mut out, "par_is_nullable", &null_usize);
     emit_bin_bool_set(&mut out, "par_in_sep_consume", &sep_ids);
     emit_bin_bool_set(&mut out, "par_in_stmt_end", &stmt_end_ids);
     emit_bin_bool_set(&mut out, "par_in_sync", &sync_ids);
     emit_bin_bool_set(&mut out, "par_is_open_tok", &open_toks);
     emit_bin_bool_set(&mut out, "par_is_close_tok", &close_toks);
+    emit_bin_bool_set(&mut out, "par_tok_is_name_like", &name_like_toks);
     out.push('\n');
 
     out.push_str(
@@ -5259,7 +5267,7 @@ fn p_advance_alt(mc List<int>, pending List<List<int>>, fr List<int>, saves List
 
 fn p_end_list_step(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, top int) int {
     let ti = p_peek(toks, mc, pending)
-    if (ti < 0 && mc.get(12) > 0) {
+    if (top == 0 && ti < 0 && mc.get(12) > 0) {
         p_flush_pending(mc, pending, toks, t, ef, fr, top)
     }
     fset(fr, top, 3, fg(fr, top, 3) + 1)
@@ -5379,6 +5387,27 @@ fn p_anc_consumed(mc List<int>, fr List<int>, saves List<int>, top int) bool {
         k = k + 1
     }
     return false
+}
+
+fn p_inside_list_item_attempt_with_items(mc List<int>, fr List<int>) bool {
+    let nf = mc.get(9)
+    if (nf < 2) { return false }
+    let pbase = (nf - 2) * 40
+    return fr.get(pbase) == 0 && fr.get(pbase + 15) != 0 && fr.get(pbase + 10) == 3
+}
+
+fn p_ctx_matches_hint(toks List<List<int>>, srcb List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, hints List<int>, c int) bool {
+    let ti = p_peek(toks, mc, pending)
+    if (ti < 0) { return false }
+    let hit = p_ctx_matches(toks, srcb, mc, pending, c)
+    if (!hit) {
+        let tk = tok_token(toks, ti)
+        let top = mc.get(9) - 1
+        if ((par_tok_is_name_like(tk) || p_anc_consumed(mc, fr, saves, top)) && !p_inside_list_item_attempt_with_items(mc, fr)) {
+            p_hint(hints, mc.get(9), tok_start(toks, ti), tok_end(toks, ti), 8, c)
+        }
+    }
+    return hit
 }
 
 fn p_record_expect_hint(toks List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, top int, saves List<int>, hints List<int>) int {
@@ -5623,7 +5652,7 @@ fn p_rule_once(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef
         return 0
     }
     if (mtag == 3) {
-        if (!p_ctx_matches(toks, srcb, mc, pending, aref)) {
+        if (!p_ctx_matches_hint(toks, srcb, mc, pending, fr, saves, hints, aref)) {
             p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)
             return 0
         }
@@ -5668,7 +5697,7 @@ fn p_rule_optional(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>
         let ti = p_peek(toks, mc, pending)
         if (ti >= 0 && tok_token(toks, ti) == aref) { ok = true }
     } else {
-        if (p_ctx_matches(toks, srcb, mc, pending, aref)) { ok = true }
+        if (p_ctx_matches_hint(toks, srcb, mc, pending, fr, saves, hints, aref)) { ok = true }
     }
     if (!ok) {
         fset(fr, top, 3, fg(fr, top, 3) + 1)
@@ -5778,7 +5807,7 @@ fn p_rule_list(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef
         let ti = p_peek(toks, mc, pending)
         if (ti >= 0 && tok_token(toks, ti) == aref) { ok = true }
     } else {
-        if (p_ctx_matches(toks, srcb, mc, pending, aref)) { ok = true }
+        if (p_ctx_matches_hint(toks, srcb, mc, pending, fr, saves, hints, aref)) { ok = true }
     }
     if (!ok) {
         p_end_list_step(toks, t, ef, mc, pending, fr, top)
