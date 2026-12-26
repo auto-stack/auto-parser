@@ -1,0 +1,548 @@
+// @auto-parser-auto (PLAN-022 / M7 B1 pure Auto Atom DOM lexer & parser)
+// Pure Auto, LF-only, zero std.* imports.
+// Parses full `.at` grammar & overlay documents into flat parallel DOM tables.
+//
+// Node layout:
+//   nd_name[nid]         = node tag name (Str)
+//   nd_pos_arg[nid]      = first positional ident/str arg if any (Str, "" if none)
+//   nd_first_kid[nid]    = first child nid (-1 if none)
+//   nd_last_kid[nid]     = last child nid (-1 if none)
+//   nd_next_sib[nid]     = next sibling nid (-1 if none)
+//   nd_first_prop[nid]   = first prop pid (-1 if none)
+//   nd_last_prop[nid]    = last prop pid (-1 if none)
+//
+// Prop layout:
+//   pr_key[pid]          = property key (Str)
+//   pr_kind[pid]         = 1:str, 2:int, 3:bool(0/1), 4:ident, 5:list<str>
+//   pr_str[pid]          = string/ident value (Str)
+//   pr_int[pid]          = int/bool value or list start index
+//   pr_len[pid]          = list item count (for kind == 5)
+//   pr_next[pid]         = next prop pid on same node (-1 if none)
+//   pr_list[idx]         = string items for all list props
+
+use app.gx_crypto.gx_chunk64_rec
+use app.gx_crypto.gx_chunks_to_cps
+use app.gx_crypto.gx_cp_len
+use app.gx_crypto.gx_cp_at
+use app.gx_crypto.gx_chunk_slice
+use app.gx_crypto.gx_join
+use app.gx_crypto.gx_int_to_str
+use app.gx_crypto.gx_parse_int
+
+fn lx_is_alpha(cp int) bool {
+    return (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122) || cp == 95
+}
+
+fn lx_is_digit(cp int) bool {
+    return cp >= 48 && cp <= 57
+}
+
+fn lx_is_ident_cont(cp int) bool {
+    return lx_is_alpha(cp) || lx_is_digit(cp) || cp == 45
+}
+
+fn lx_set(st List<int>, k int, lo int, hi int, ni int, line int) int {
+    st.set(0, ni)
+    st.set(1, k)
+    st.set(2, lo)
+    st.set(3, hi)
+    st.set(5, line)
+    return k
+}
+
+fn lx_next(cps List<List<int>>, st List<int>) int {
+    var i = st.get(0)
+    let n = st.get(4)
+    var line = st.get(5)
+
+    for (i < n) {
+        let cp = gx_cp_at(cps, i)
+        if cp == 32 || cp == 9 || cp == 13 {
+            i = i + 1
+        } else if cp == 10 {
+            i = i + 1
+            line = line + 1
+        } else if cp == 47 && i + 1 < n {
+            let nxt = gx_cp_at(cps, i + 1)
+            if nxt == 47 {
+                i = i + 2
+                for (i < n) {
+                    if gx_cp_at(cps, i) == 10 { break }
+                    i = i + 1
+                }
+            } else if nxt == 42 {
+                let start_i = i
+                i = i + 2
+                var closed = 0
+                for (i + 1 < n) {
+                    let c = gx_cp_at(cps, i)
+                    if c == 10 { line = line + 1 }
+                    if c == 42 && gx_cp_at(cps, i + 1) == 47 {
+                        i = i + 2
+                        closed = 1
+                        break
+                    }
+                    i = i + 1
+                }
+                if closed == 0 {
+                    return lx_set(st, 13, start_i, n, n, line)
+                }
+            } else {
+                break
+            }
+        } else {
+            break
+        }
+    }
+
+    if i >= n { return lx_set(st, 0, n, n, n, line) }
+    let cp = gx_cp_at(cps, i)
+    if cp == 40 { return lx_set(st, 4, i, i + 1, i + 1, line) }
+    if cp == 41 { return lx_set(st, 5, i, i + 1, i + 1, line) }
+    if cp == 123 { return lx_set(st, 6, i, i + 1, i + 1, line) }
+    if cp == 125 { return lx_set(st, 7, i, i + 1, i + 1, line) }
+    if cp == 91 { return lx_set(st, 8, i, i + 1, i + 1, line) }
+    if cp == 93 { return lx_set(st, 9, i, i + 1, i + 1, line) }
+    if cp == 58 { return lx_set(st, 10, i, i + 1, i + 1, line) }
+    if cp == 44 { return lx_set(st, 11, i, i + 1, i + 1, line) }
+    if cp == 59 { return lx_set(st, 15, i, i + 1, i + 1, line) }
+
+    if cp == 34 {
+        let qi = i
+        i = i + 1
+        let ilo = i
+        for (i < n) {
+            let c = gx_cp_at(cps, i)
+            if c == 34 {
+                return lx_set(st, 3, ilo, i, i + 1, line)
+            }
+            if c == 10 {
+                return lx_set(st, 12, qi, i, i, line)
+            }
+            if c == 92 {
+                i = i + 2
+            } else {
+                i = i + 1
+            }
+        }
+        return lx_set(st, 12, qi, n, n, line)
+    }
+
+    if lx_is_alpha(cp) {
+        let si = i
+        i = i + 1
+        for (i < n && lx_is_ident_cont(gx_cp_at(cps, i))) {
+            i = i + 1
+        }
+        return lx_set(st, 1, si, i, i, line)
+    }
+
+    if lx_is_digit(cp) || (cp == 45 && i + 1 < n && lx_is_digit(gx_cp_at(cps, i + 1))) {
+        let si = i
+        i = i + 1
+        for (i < n && lx_is_digit(gx_cp_at(cps, i))) {
+            i = i + 1
+        }
+        return lx_set(st, 2, si, i, i, line)
+    }
+
+    return lx_set(st, 14, i, i + 1, i + 1, line)
+}
+
+fn lx_init(src str, chunks List<Str>, cps List<List<int>>) List<int> {
+    let _c1 = gx_chunk64_rec(src, chunks)
+    let _c2 = gx_chunks_to_cps(chunks, cps)
+    var st = List<int>.new()
+    st.push(0)
+    st.push(0)
+    st.push(0)
+    st.push(0)
+    st.push(gx_cp_len(cps))
+    st.push(1)
+    let _k = lx_next(cps, st)
+    return st
+}
+
+fn lx_text(chunks List<Str>, st List<int>) Str {
+    return gx_chunk_slice(chunks, st.get(2), st.get(3))
+}
+
+fn lx_unescape(raw str) Str {
+    let n = raw.len()
+    var rows = List<Str>.new()
+    var seg = 0
+    var i = 0
+    for (i < n) {
+        let cp = raw.char_at(i).to_codepoint()
+        if cp == 92 && i + 1 < n {
+            if i > seg { rows.push(raw.slice(seg, i).clone()) }
+            let nxt = raw.char_at(i + 1).to_codepoint()
+            if nxt == 110 { rows.push("\n") }
+            else if nxt == 114 { rows.push("\r") }
+            else if nxt == 116 { rows.push("\t") }
+            else if nxt == 34 { rows.push("\"") }
+            else if nxt == 92 { rows.push("\\") }
+            else { rows.push(raw.slice(i + 1, i + 2).clone()) }
+            i = i + 2
+            seg = i
+        } else {
+            i = i + 1
+        }
+    }
+    if n > seg { rows.push(raw.slice(seg, n).clone()) }
+    return gx_join(rows, rows.len())
+}
+
+fn lx_err(st List<int>) Str {
+    let k = st.get(1)
+    if k == 12 { return "ERR_UNCLOSED_STRING:line=" + gx_int_to_str(st.get(5)) }
+    if k == 13 { return "ERR_UNCLOSED_COMMENT:line=" + gx_int_to_str(st.get(5)) }
+    if k == 14 { return "ERR_BAD_CHAR:line=" + gx_int_to_str(st.get(5)) }
+    return ""
+}
+
+fn dom_new_node(
+    name str,
+    nd_name List<Str>,
+    nd_pos List<Str>,
+    nd_fk List<int>,
+    nd_lk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    nd_lp List<int>
+) int {
+    let nid = nd_name.len()
+    nd_name.push(name.clone())
+    nd_pos.push("")
+    nd_fk.push(-1)
+    nd_lk.push(-1)
+    nd_ns.push(-1)
+    nd_fp.push(-1)
+    nd_lp.push(-1)
+    return nid
+}
+
+fn dom_add_kid(parent int, child int, nd_fk List<int>, nd_lk List<int>, nd_ns List<int>) int {
+    if nd_fk.get(parent) < 0 {
+        nd_fk.set(parent, child)
+        nd_lk.set(parent, child)
+    } else {
+        let prev = nd_lk.get(parent)
+        nd_ns.set(prev, child)
+        nd_lk.set(parent, child)
+    }
+    return 0
+}
+
+fn dom_add_prop(
+    nid int,
+    key str,
+    kind int,
+    sval str,
+    ival int,
+    llen int,
+    nd_fp List<int>,
+    nd_lp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>
+) int {
+    let pid = pr_key.len()
+    pr_key.push(key.clone())
+    pr_kind.push(kind)
+    pr_str.push(sval.clone())
+    pr_int.push(ival)
+    pr_len.push(llen)
+    pr_next.push(-1)
+    if nd_fp.get(nid) < 0 {
+        nd_fp.set(nid, pid)
+        nd_lp.set(nid, pid)
+    } else {
+        let prev = nd_lp.get(nid)
+        pr_next.set(prev, pid)
+        nd_lp.set(nid, pid)
+    }
+    return pid
+}
+
+fn dom_parse_prop_val(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    nid int,
+    key str,
+    nd_fp List<int>,
+    nd_lp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>
+) Str {
+    let le = lx_err(st)
+    if le.len() > 0 { return le }
+    let k = st.get(1)
+    if k == 3 {
+        let s = lx_unescape(lx_text(chunks, st))
+        let _n = lx_next(cps, st)
+        let _p = dom_add_prop(nid, key, 1, s, 0, 0, nd_fp, nd_lp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next)
+        return lx_err(st)
+    }
+    if k == 2 {
+        let v = gx_parse_int(lx_text(chunks, st))
+        let _n = lx_next(cps, st)
+        let _p = dom_add_prop(nid, key, 2, "", v, 0, nd_fp, nd_lp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next)
+        return lx_err(st)
+    }
+    if k == 1 {
+        let id = lx_text(chunks, st)
+        let _n = lx_next(cps, st)
+        if id == "true" {
+            let _p = dom_add_prop(nid, key, 3, "true", 1, 0, nd_fp, nd_lp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next)
+        } else if id == "false" {
+            let _p = dom_add_prop(nid, key, 3, "false", 0, 0, nd_fp, nd_lp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next)
+        } else {
+            let _p = dom_add_prop(nid, key, 4, id, 0, 0, nd_fp, nd_lp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next)
+        }
+        return lx_err(st)
+    }
+    if k == 8 {
+        let _lb = lx_next(cps, st)
+        let start = pr_list.len()
+        for (true) {
+            let le2 = lx_err(st)
+            if le2.len() > 0 { return le2 }
+            let ck = st.get(1)
+            if ck == 9 {
+                let _rb = lx_next(cps, st)
+                let cnt = pr_list.len() - start
+                let _p = dom_add_prop(nid, key, 5, "", start, cnt, nd_fp, nd_lp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next)
+                return lx_err(st)
+            }
+            if ck == 0 { return "ERR_UNCLOSED_LIST:line=" + gx_int_to_str(st.get(5)) }
+            if ck == 1 {
+                pr_list.push(lx_text(chunks, st))
+                let _n3 = lx_next(cps, st)
+            } else if ck == 3 {
+                pr_list.push(lx_unescape(lx_text(chunks, st)))
+                let _n3 = lx_next(cps, st)
+            } else {
+                return "ERR_BAD_LIST_ELEM:line=" + gx_int_to_str(st.get(5))
+            }
+            if st.get(1) == 11 { let _c = lx_next(cps, st) }
+        }
+    }
+    return "ERR_BAD_PROP_VAL:line=" + gx_int_to_str(st.get(5))
+}
+
+fn dom_parse_node_tail(
+    chunks List<Str>,
+    cps List<List<int>>,
+    st List<int>,
+    nid int,
+    nd_name List<Str>,
+    nd_pos List<Str>,
+    nd_fk List<int>,
+    nd_lk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    nd_lp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>
+) Str {
+    // Optional `(...)` properties / positional arg
+    if st.get(1) == 4 {
+        let _lp = lx_next(cps, st)
+        for (true) {
+            let le = lx_err(st)
+            if le.len() > 0 { return le }
+            let k = st.get(1)
+            if k == 5 {
+                let _rp = lx_next(cps, st)
+                break
+            }
+            if k == 0 { return "ERR_UNCLOSED_PAREN:line=" + gx_int_to_str(st.get(5)) }
+            if k == 3 {
+                let sv = lx_unescape(lx_text(chunks, st))
+                let _nv = lx_next(cps, st)
+                if nd_pos.get(nid).len() == 0 { nd_pos.set(nid, sv.clone()) }
+                if st.get(1) == 11 { let _c = lx_next(cps, st) }
+            } else if k == 1 {
+                let key = lx_text(chunks, st)
+                let _nk = lx_next(cps, st)
+                let le2 = lx_err(st)
+                if le2.len() > 0 { return le2 }
+                if st.get(1) == 10 {
+                    let _col = lx_next(cps, st)
+                    let ev = dom_parse_prop_val(
+                        chunks, cps, st, nid, key, nd_fp, nd_lp,
+                        pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list
+                    )
+                    if ev.len() > 0 { return ev }
+                } else {
+                    if nd_pos.get(nid).len() == 0 { nd_pos.set(nid, key.clone()) }
+                }
+                if st.get(1) == 11 { let _c = lx_next(cps, st) }
+            } else {
+                return "ERR_BAD_PAREN_ITEM:line=" + gx_int_to_str(st.get(5))
+            }
+        }
+    }
+
+    // Optional `{ ... }` body containing properties (`k: v`) and/or child nodes
+    if st.get(1) == 6 {
+        let _lb = lx_next(cps, st)
+        for (true) {
+            let le = lx_err(st)
+            if le.len() > 0 { return le }
+            if st.get(1) == 11 || st.get(1) == 15 {
+                let _sep = lx_next(cps, st)
+                continue
+            }
+            let k = st.get(1)
+            if k == 7 {
+                let _rb = lx_next(cps, st)
+                break
+            }
+            if k == 0 { return "ERR_UNCLOSED_BRACE:line=" + gx_int_to_str(st.get(5)) }
+            if k != 1 { return "ERR_BAD_BLOCK_ITEM:line=" + gx_int_to_str(st.get(5)) }
+            let word = lx_text(chunks, st)
+            let _nw = lx_next(cps, st)
+            let le2 = lx_err(st)
+            if le2.len() > 0 { return le2 }
+            if st.get(1) == 10 {
+                // Property `word: value` on current node `nid`
+                let _col = lx_next(cps, st)
+                let ev = dom_parse_prop_val(
+                    chunks, cps, st, nid, word, nd_fp, nd_lp,
+                    pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list
+                )
+                if ev.len() > 0 { return ev }
+                if st.get(1) == 11 || st.get(1) == 15 { let _c = lx_next(cps, st) }
+            } else {
+                // Child node `word (...) { ... }`
+                let cid = dom_new_node(word, nd_name, nd_pos, nd_fk, nd_lk, nd_ns, nd_fp, nd_lp)
+                let _ak = dom_add_kid(nid, cid, nd_fk, nd_lk, nd_ns)
+                let ec = dom_parse_node_tail(
+                    chunks, cps, st, cid,
+                    nd_name, nd_pos, nd_fk, nd_lk, nd_ns, nd_fp, nd_lp,
+                    pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list
+                )
+                if ec.len() > 0 { return ec }
+            }
+        }
+    }
+    return ""
+}
+
+// Parse one Atom document, appending its root node and descendants to the DOM tables.
+// Pushes root node id into `root_out` on success; returns error string ("" on success).
+pub fn dom_parse_doc(
+    src str,
+    root_out List<int>,
+    nd_name List<Str>,
+    nd_pos List<Str>,
+    nd_fk List<int>,
+    nd_lk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    nd_lp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>
+) Str {
+    var chunks = List<Str>.new()
+    var cps = List<List<int>>.new()
+    let st = lx_init(src, chunks, cps)
+    let le0 = lx_err(st)
+    if le0.len() > 0 { return le0 }
+    if st.get(1) != 1 { return "ERR_EXPECTED_ROOT_NODE:line=" + gx_int_to_str(st.get(5)) }
+    let rname = lx_text(chunks, st)
+    let _n1 = lx_next(cps, st)
+    let rid = dom_new_node(rname, nd_name, nd_pos, nd_fk, nd_lk, nd_ns, nd_fp, nd_lp)
+    let err = dom_parse_node_tail(
+        chunks, cps, st, rid,
+        nd_name, nd_pos, nd_fk, nd_lk, nd_ns, nd_fp, nd_lp,
+        pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list
+    )
+    if err.len() > 0 { return err }
+    let le_end = lx_err(st)
+    if le_end.len() > 0 { return le_end }
+    if st.get(1) != 0 { return "ERR_TRAILING_TOKENS:line=" + gx_int_to_str(st.get(5)) }
+    root_out.push(rid)
+    return ""
+}
+
+// DOM query helpers (matching `syntax-grammar/src/lib.rs` pstr/pint/pbool/plist/phas/pos_name)
+pub fn dom_find_prop(nid int, key str, nd_fp List<int>, pr_key List<Str>, pr_next List<int>) int {
+    var pid = nd_fp.get(nid)
+    for (pid >= 0) {
+        if pr_key.get(pid).clone() == key { return pid }
+        pid = pr_next.get(pid)
+    }
+    return -1
+}
+
+pub fn dom_phas(nid int, key str, nd_fp List<int>, pr_key List<Str>, pr_next List<int>) bool {
+    return dom_find_prop(nid, key, nd_fp, pr_key, pr_next) >= 0
+}
+
+pub fn dom_pstr(nid int, key str, nd_fp List<int>, pr_key List<Str>, pr_kind List<int>, pr_str List<Str>, pr_next List<int>) Str {
+    let pid = dom_find_prop(nid, key, nd_fp, pr_key, pr_next)
+    if pid < 0 { return "" }
+    let k = pr_kind.get(pid)
+    if k == 1 || k == 4 { return pr_str.get(pid).clone() }
+    return ""
+}
+
+pub fn dom_pint(nid int, key str, def_val int, nd_fp List<int>, pr_key List<Str>, pr_kind List<int>, pr_int List<int>, pr_next List<int>) int {
+    let pid = dom_find_prop(nid, key, nd_fp, pr_key, pr_next)
+    if pid < 0 { return def_val }
+    if pr_kind.get(pid) == 2 { return pr_int.get(pid) }
+    return def_val
+}
+
+pub fn dom_pbool(nid int, key str, def_val bool, nd_fp List<int>, pr_key List<Str>, pr_kind List<int>, pr_int List<int>, pr_next List<int>) bool {
+    let pid = dom_find_prop(nid, key, nd_fp, pr_key, pr_next)
+    if pid < 0 { return def_val }
+    if pr_kind.get(pid) == 3 { return pr_int.get(pid) != 0 }
+    return def_val
+}
+
+pub fn dom_plist(
+    nid int,
+    key str,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>,
+    out List<Str>
+) bool {
+    let pid = dom_find_prop(nid, key, nd_fp, pr_key, pr_next)
+    if pid < 0 || pr_kind.get(pid) != 5 { return false }
+    let start = pr_int.get(pid)
+    let cnt = pr_len.get(pid)
+    var i = 0
+    for (i < cnt) {
+        out.push(pr_list.get(start + i).clone())
+        i = i + 1
+    }
+    return true
+}

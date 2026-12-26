@@ -1,0 +1,232 @@
+// @auto-parser-auto (PLAN-022 / M7 B1 pure Auto runtime template for gx_tpl_lex.at)
+// Pure Auto, LF-only, zero std.* imports.
+
+fn lex_tpl_c0(rows List<Str>) int {
+    rows.push("// Token accessors (stride 5: [token, start, end, line, flags(1=err,2=trivia)]).\npub fn tok_count(toks List<List<int>>) int { return paged_len(toks) / 5 }\npub fn tok_token(toks List<List<int>>, i int) int { return paged_get(toks, i * 5) }\npub fn tok_start(toks List<List<int>>, i int) int { return paged_get(toks, i * 5 + 1) }\npub fn tok_end(toks List<List<int>>, i int) int { return paged_get(toks, i * 5 + 2) }\npub fn tok_line(toks List<List<int>>, i int) int { return paged_get(toks, i * 5 + 3) }\n")
+    rows.push("pub fn tok_error(toks List<List<int>>, i int) bool { return (paged_get(toks, i * 5 + 4) & 1) != 0 }\npub fn tok_trivia(toks List<List<int>>, i int) bool { return (paged_get(toks, i * 5 + 4) & 2) != 0 }\n\nfn lex_push_tok(toks List<List<int>>, tok int, start int, end int, line int, flags int) int {\n    paged_push2(toks, tok, start)\n    paged_push2(toks, end, line)\n")
+    rows.push("    paged_push(toks, flags)\n    return 0\n}\n\nfn lex_rule_mtag(ri int) int { return lex_rule_meta(ri) % 8 }\nfn lex_rule_trivia(ri int) bool { return ((lex_rule_meta(ri) / 8) % 2) != 0 }\n")
+    rows.push("fn lex_rule_mode(ri int) int { return (lex_rule_meta(ri) / 16) % 64 }\nfn lex_rule_next_mode(ri int) int { return (lex_rule_meta(ri) / 1024) % 64 }\nfn lex_rule_token(ri int) int { return lex_rule_meta(ri) / 65536 }\n\nfn lex_match_lit_bytes(b List<List<int>>, limit int, at int, off int, slen int) bool {\n    if (at + slen > rt_hard_len(b, limit)) { return false }\n")
+    return 0
+}
+fn lex_tpl_c1(rows List<Str>) int {
+    rows.push("    var k = 0\n    for (k < slen) {\n        if (paged_get(b, at + k) != lex_pool_byte(off + k)) { return false }\n        k = k + 1\n    }\n    return true\n")
+    rows.push("}\n\nfn lex_match_icase_bytes(b List<List<int>>, limit int, at int, off int, slen int) bool {\n    if (at + slen > rt_hard_len(b, limit)) { return false }\n    var k = 0\n    for (k < slen) {\n")
+    rows.push("        if (rt_ascii_lower(paged_get(b, at + k)) != rt_ascii_lower(lex_pool_byte(off + k))) {\n            return false\n        }\n        k = k + 1\n    }\n    return true\n")
+    rows.push("}\n\nfn lex_scan_line_comment(b List<List<int>>, limit int, at int, off int, slen int) int {\n    if (!lex_match_lit_bytes(b, limit, at, off, slen)) { return -1 }\n    var i = at + slen\n    let hard = rt_hard_len(b, limit)\n")
+    return 0
+}
+fn lex_tpl_c2(rows List<Str>) int {
+    rows.push("    for (i < hard) {\n        if (paged_get(b, i) == 10) { break }\n        i = i + 1\n    }\n    return (i - at) * 2\n}\n")
+    rows.push("\nfn lex_scan_line_text(b List<List<int>>, limit int, at int, off int, slen int, close_b int) int {\n    if (!lex_match_lit_bytes(b, limit, at, off, slen)) { return -1 }\n    var i = at + slen\n    let hard = rt_hard_len(b, limit)\n    for (i < hard) {\n")
+    rows.push("        let c = paged_get(b, i)\n        if (c == 10 || c == 13 || c == close_b) { break }\n        i = i + 1\n    }\n    return (i - at) * 2\n}\n")
+    rows.push("\nfn lex_scan_block(b List<List<int>>, limit int, at int, s_off int, s_len int, e_off int, e_len int, nested bool) int {\n    if (!lex_match_lit_bytes(b, limit, at, s_off, s_len)) { return -1 }\n    var i = at + s_len\n    var depth = 1\n    let hard = rt_hard_len(b, limit)\n")
+    return 0
+}
+fn lex_tpl_c3(rows List<Str>) int {
+    rows.push("    for (i < hard) {\n        if (lex_match_lit_bytes(b, limit, i, e_off, e_len) && depth == 1) {\n            return (i + e_len - at) * 2\n        }\n        if (nested && lex_match_lit_bytes(b, limit, i, s_off, s_len)) {\n            depth = depth + 1\n")
+    rows.push("            i = i + s_len\n        } else {\n            if (lex_match_lit_bytes(b, limit, i, e_off, e_len)) {\n                depth = depth - 1\n                i = i + e_len\n            } else {\n")
+    rows.push("                i = i + 1\n            }\n        }\n    }\n    return (hard - at) * 2 + 1\n}\n")
+    rows.push("\nfn lex_scan_delim_string(b List<List<int>>, limit int, at int, s_off int, s_len int, e_off int, e_len int, escape bool) int {\n    if (!lex_match_lit_bytes(b, limit, at, s_off, s_len)) { return -1 }\n    let hard = rt_hard_len(b, limit)\n    var i = at + s_len\n    var pending = 0\n")
+    return 0
+}
+fn lex_tpl_c4(rows List<Str>) int {
+    rows.push("    for (i < hard) {\n        let c = paged_get(b, i)\n        if (pending != 0) {\n            pending = 0\n            i = i + 1\n        } else {\n")
+    rows.push("            if (escape && c == 92) {\n                pending = 1\n                i = i + 1\n            } else {\n                if (lex_match_lit_bytes(b, limit, i, e_off, e_len)) {\n                    return (i + e_len - at) * 2\n")
+    rows.push("                }\n                i = i + 1\n            }\n        }\n    }\n    return (hard - at) * 2 + 1\n")
+    rows.push("}\n\npub fn line_text_alternative(raw_tok int, lit_tok int) bool {\n    var k = 0\n    let n = lex_lt_coll_len()\n    for (k < n) {\n")
+    return 0
+}
+fn lex_tpl_c5(rows List<Str>) int {
+    rows.push("        let ri = lex_lt_coll_at(k)\n        if (lex_lt_coll_at(k + 1) == lit_tok && lex_rule_token(ri) == raw_tok) {\n            return true\n        }\n        k = k + 2\n    }\n")
+    rows.push("    return false\n}\n\nfn lex_cs_has(base int, non_ascii int, ch int) bool {\n    if (ch >= 128) { return non_ascii != 0 }\n    let w = ch / 30\n")
+    rows.push("    let b = ch % 30\n    return (lex_cstab_word(base + w) & rt_bit(b)) != 0\n}\n\nfn lex_is_alpha_u(c int) bool {\n    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95\n")
+    rows.push("}\n\nfn lex_is_alnum_u(c int) bool {\n    return lex_is_alpha_u(c) || (c >= 48 && c <= 57)\n}\n\n")
+    return 0
+}
+fn lex_tpl_c6(rows List<Str>) int {
+    rows.push("fn lex_starts_postfix_method(b List<List<int>>, limit int, at int) bool {\n    let first = rt_byte_at(b, limit, at)\n    if (first < 0 || !lex_is_alpha_u(first)) { return false }\n    var p = at + 1\n    let hard = rt_hard_len(b, limit)\n    for (p < hard) {\n")
+    rows.push("        let c = paged_get(b, p)\n        if (!lex_is_alnum_u(c)) {\n            return c == 40\n        }\n        p = p + 1\n    }\n")
+    rows.push("    return false\n}\n\nfn lex_try_charset(b List<List<int>>, limit int, at int, fbase int, fna int, min_len int, cbase int, cna int, split_range bool) int {\n    let f = rt_byte_at(b, limit, at)\n    if (f < 0 || !lex_cs_has(fbase, fna, f)) { return -1 }\n")
+    rows.push("    let hard = rt_hard_len(b, limit)\n    var n = 1\n    for (at + n < hard) {\n        let c = paged_get(b, at + n)\n        if (split_range && c == 46) {\n            let nxt = rt_byte_at(b, limit, at + n + 1)\n")
+    return 0
+}
+fn lex_tpl_c7(rows List<Str>) int {
+    rows.push("            if (nxt == 46 || lex_starts_postfix_method(b, limit, at + n + 1)) {\n                break\n            }\n        }\n        if (lex_cs_has(cbase, cna, c)) {\n            n = n + 1\n")
+    rows.push("        } else {\n            break\n        }\n    }\n    if (n < min_len) { return -1 }\n    return n * 2\n")
+    rows.push("}\n\nfn lex_try_rule(b List<List<int>>, limit int, ri int, at int, split_range bool) int {\n    let mtag = lex_rule_mtag(ri)\n    let a = lex_rule_a(ri)\n    let bv = lex_rule_b(ri)\n")
+    rows.push("    let c = lex_rule_c(ri)\n    let d = lex_rule_d(ri)\n    let e = lex_rule_e(ri)\n    if (mtag == 0) {\n        if (lex_match_lit_bytes(b, limit, at, a, bv)) { return bv * 2 }\n        return -1\n")
+    return 0
+}
+fn lex_tpl_c8(rows List<Str>) int {
+    rows.push("    }\n    if (mtag == 1) {\n        return lex_try_charset(b, limit, at, a, bv, c, d, e, split_range)\n    }\n    if (mtag == 2) {\n        return lex_scan_line_comment(b, limit, at, a, bv)\n")
+    rows.push("    }\n    if (mtag == 3) {\n        return lex_scan_block(b, limit, at, a, bv, c, d, e != 0)\n    }\n    if (mtag == 4) {\n        return rt_scan_string(b, limit, at, a, bv != 0)\n")
+    rows.push("    }\n    if (mtag == 5) {\n        return lex_scan_line_text(b, limit, at, a, bv, c)\n    }\n    if (mtag == 6) {\n        if (lex_match_icase_bytes(b, limit, at, a, bv)) { return bv * 2 }\n")
+    rows.push("        return -1\n    }\n    if (mtag == 7) {\n        return lex_scan_delim_string(b, limit, at, a, bv, c, d, e != 0)\n    }\n    return -1\n")
+    return 0
+}
+fn lex_tpl_c9(rows List<Str>) int {
+    rows.push("}\n\n// st: [0]=pos [1]=line [2]=mode [3]=limit (-1=unbounded)\npub fn lex_st_new(limit int) List<int> {\n    var st = List<int>.new()\n    st.push(0)\n")
+    rows.push("    st.push(1)\n    st.push(0)\n    st.push(limit)\n    return st\n}\n\n")
+    rows.push("pub fn lex_scan_next(b List<List<int>>, st List<int>, toks List<List<int>>, diags List<List<int>>, raw_token int, contextual bool) int {\n    let pos = st.get(0)\n    let limit = st.get(3)\n    let hard = rt_hard_len(b, limit)\n    if (pos >= hard) { return 0 }\n    let line = st.get(1)\n")
+    rows.push("    let mode = st.get(2)\n    let first = paged_get(b, pos)\n    let split_range = has_range_token() && first >= 48 && first <= 57\n    let lo = lex_csr_val(first)\n    let hi = lex_csr_val(first + 1)\n    var best_rule = -1\n")
+    return 0
+}
+fn lex_tpl_c10(rows List<Str>) int {
+    rows.push("    var best_len = -1\n    var best_err = 0\n    var selected_lt = false\n    var k = lo\n    for (k < hi) {\n        let ri = lex_csr_val(k)\n")
+    rows.push("        if (lex_rule_mode(ri) == mode) {\n            let mtag = lex_rule_mtag(ri)\n            let is_lt = mtag == 5\n            var skip = false\n            if (is_lt && best_rule >= 0) {\n                if (lex_rule_mtag(best_rule) == 0 && best_len > lex_rule_b(ri)) {\n")
+    rows.push("                    skip = true\n                }\n            }\n            var selected = false\n            if (!skip && contextual && is_lt && lex_is_contextual_lt(ri)) {\n                if (raw_token != lex_rule_token(ri)) {\n")
+    rows.push("                    skip = true\n                } else {\n                    selected = true\n                }\n            }\n            if (!skip) {\n")
+    return 0
+}
+fn lex_tpl_c11(rows List<Str>) int {
+    rows.push("                let r = lex_try_rule(b, limit, ri, pos, split_range)\n                if (r >= 0) {\n                    let mlen = r / 2\n                    let merr = r % 2\n                    var better = false\n                    if (best_rule < 0) {\n")
+    rows.push("                        better = true\n                    } else {\n                        if (selected || (!selected_lt && (mlen > best_len || (mlen == best_len && ri < best_rule)))) {\n                            better = true\n                        }\n                    }\n")
+    rows.push("                    if (better) {\n                        best_rule = ri\n                        best_len = mlen\n                        best_err = merr\n                        selected_lt = selected\n                    }\n")
+    rows.push("                }\n            }\n        }\n        k = k + 1\n    }\n    if (best_rule < 0) {\n")
+    return 0
+}
+fn lex_tpl_c12(rows List<Str>) int {
+    rows.push("        let nl = rt_count_newlines(b, limit, pos, pos + 1)\n        st.set(1, line + nl)\n        st.set(0, pos + 1)\n        lex_push_tok(toks, -1, pos, pos + 1, line, 1)\n        paged_push2(diags, pos, pos + 1)\n        return 1\n")
+    rows.push("    }\n    let end = pos + best_len\n    let nl = rt_count_newlines(b, limit, pos, end)\n    let new_line = line + nl\n    st.set(1, new_line)\n    st.set(0, end)\n")
+    rows.push("    st.set(2, lex_rule_next_mode(best_rule))\n    let tok = lex_rule_token(best_rule)\n    var fl = best_err\n    if (lex_rule_trivia(best_rule)) { fl = fl | 2 }\n    lex_push_tok(toks, tok, pos, end, new_line, fl)\n    return 1\n")
+    rows.push("}\n\nfn lex_indent_flush_line(b List<List<int>>, line_buf List<List<int>>, out List<List<int>>, diags List<List<int>>, istack List<int>, eof int) int {\n    let n = paged_len(line_buf) / 5\n    if (n == 0) { return 0 }\n    let t_nl = indent_tok_nl()\n")
+    return 0
+}
+fn lex_tpl_c13(rows List<Str>) int {
+    rows.push("    let t_in = indent_tok_in()\n    let t_de = indent_tok_de()\n    let t_ws = indent_tok_ws()\n    let t_cm = indent_tok_comment()\n    let tw = indent_tab_width()\n    var first_code = -1\n")
+    rows.push("    var i = 0\n    for (i < n) {\n        let tk = paged_get(line_buf, i * 5)\n        if (tk != t_ws && tk != t_cm && tk != t_nl) {\n            first_code = i\n            break\n")
+    rows.push("        }\n        i = i + 1\n    }\n    if (first_code < 0) {\n        i = 0\n        for (i < n) {\n")
+    rows.push("            let base = i * 5\n            var tk = paged_get(line_buf, base)\n            var fl = paged_get(line_buf, base + 4)\n            if (tk == t_nl) {\n                tk = t_ws\n                if (lex_tok_is_trivia(t_ws)) { fl = fl | 2 }\n")
+    return 0
+}
+fn lex_tpl_c14(rows List<Str>) int {
+    rows.push("            }\n            lex_push_tok(out, tk, paged_get(line_buf, base + 1), paged_get(line_buf, base + 2), paged_get(line_buf, base + 3), fl)\n            i = i + 1\n        }\n        return 0\n    }\n")
+    rows.push("    var col = 0\n    i = 0\n    for (i < first_code) {\n        let base = i * 5\n        if (paged_get(line_buf, base) == t_ws) {\n            var p = paged_get(line_buf, base + 1)\n")
+    rows.push("            let pe = paged_get(line_buf, base + 2)\n            for (p < pe) {\n                let ch = paged_get(b, p)\n                if (ch == 32) {\n                    col = col + 1\n                } else {\n")
+    rows.push("                    if (ch == 9) {\n                        col = col + (tw - (col % tw))\n                    }\n                }\n                p = p + 1\n            }\n")
+    return 0
+}
+fn lex_tpl_c15(rows List<Str>) int {
+    rows.push("        }\n        i = i + 1\n    }\n    let line_start_pos = paged_get(line_buf, 1)\n    let line_start_line = paged_get(line_buf, 3)\n    let first_code_pos = paged_get(line_buf, first_code * 5 + 1)\n")
+    rows.push("    let first_code_line = paged_get(line_buf, first_code * 5 + 3)\n    let last_base = (n - 1) * 5\n    let ended_nl = paged_get(line_buf, last_base) == t_nl\n    let end_line = paged_get(line_buf, last_base + 3)\n    let top = istack.get(istack.len() - 1)\n    if (col > top) {\n")
+    rows.push("        i = 0\n        for (i < first_code) {\n            let base = i * 5\n            lex_push_tok(out, paged_get(line_buf, base), paged_get(line_buf, base + 1), paged_get(line_buf, base + 2), paged_get(line_buf, base + 3), paged_get(line_buf, base + 4))\n            i = i + 1\n        }\n")
+    rows.push("        istack.push(col)\n        var in_fl = 0\n        if (lex_tok_is_trivia(t_in)) { in_fl = 2 }\n        lex_push_tok(out, t_in, first_code_pos, first_code_pos, first_code_line, in_fl)\n        i = first_code\n        for (i < n) {\n")
+    return 0
+}
+fn lex_tpl_c16(rows List<Str>) int {
+    rows.push("            let base = i * 5\n            lex_push_tok(out, paged_get(line_buf, base), paged_get(line_buf, base + 1), paged_get(line_buf, base + 2), paged_get(line_buf, base + 3), paged_get(line_buf, base + 4))\n            i = i + 1\n        }\n    } else {\n        if (col < top) {\n")
+    rows.push("            var de_fl = 0\n            if (lex_tok_is_trivia(t_de)) { de_fl = 2 }\n            for (istack.len() > 0 && istack.get(istack.len() - 1) > col) {\n                let _p = istack.remove(istack.len() - 1)\n                lex_push_tok(out, t_de, line_start_pos, line_start_pos, line_start_line, de_fl)\n            }\n")
+    rows.push("            if (istack.len() == 0 || istack.get(istack.len() - 1) != col) {\n                paged_push2(diags, line_start_pos, first_code_pos)\n                lex_push_tok(out, t_de, line_start_pos, line_start_pos, line_start_line, de_fl | 1)\n            }\n        }\n        i = 0\n")
+    rows.push("        for (i < n) {\n            let base = i * 5\n            lex_push_tok(out, paged_get(line_buf, base), paged_get(line_buf, base + 1), paged_get(line_buf, base + 2), paged_get(line_buf, base + 3), paged_get(line_buf, base + 4))\n            i = i + 1\n        }\n    }\n")
+    return 0
+}
+fn lex_tpl_c17(rows List<Str>) int {
+    rows.push("    if (!ended_nl) {\n        var nl_fl = 0\n        if (lex_tok_is_trivia(t_nl)) { nl_fl = 2 }\n        lex_push_tok(out, t_nl, eof, eof, end_line, nl_fl)\n    }\n    return 0\n")
+    rows.push("}\n\nfn lex_apply_indent_stack(b List<List<int>>, raw List<List<int>>, out List<List<int>>, diags List<List<int>>, eof int) int {\n    var istack = List<int>.new()\n    istack.push(0)\n    var line_buf = paged_new()\n")
+    rows.push("    let t_nl = indent_tok_nl()\n    let total = tok_count(raw)\n    var i = 0\n    for (i < total) {\n        let base = i * 5\n        let tk = paged_get(raw, base)\n")
+    rows.push("        lex_push_tok(line_buf, tk, paged_get(raw, base + 1), paged_get(raw, base + 2), paged_get(raw, base + 3), paged_get(raw, base + 4))\n        if (tk == t_nl) {\n            lex_indent_flush_line(b, line_buf, out, diags, istack, eof)\n            line_buf = paged_new()\n        }\n        i = i + 1\n")
+    return 0
+}
+fn lex_tpl_c18(rows List<Str>) int {
+    rows.push("    }\n    lex_indent_flush_line(b, line_buf, out, diags, istack, eof)\n    var eof_line = 1\n    let out_n = tok_count(out)\n    if (out_n > 0) {\n        eof_line = tok_line(out, out_n - 1)\n")
+    rows.push("    }\n    var de_fl = 0\n    if (lex_tok_is_trivia(indent_tok_de())) { de_fl = 2 }\n    for (istack.len() > 1) {\n        let _p = istack.remove(istack.len() - 1)\n        lex_push_tok(out, indent_tok_de(), eof, eof, eof_line, de_fl)\n")
+    rows.push("    }\n    return 0\n}\n\npub fn lex_all_in_slots(b List<List<int>>, limit int, toks List<List<int>>, diags List<List<int>>, slots List<List<int>>, contextual bool) int {\n    let st = lex_st_new(limit)\n")
+    rows.push("    let nslots = paged_len(slots)\n    var slot = 0\n    if (indent_enabled() && limit < 0) {\n        var raw = paged_new()\n        for (true) {\n            let pos = st.get(0)\n")
+    return 0
+}
+fn lex_tpl_c19(rows List<Str>) int {
+    rows.push("            for (slot < nslots && paged_get(slots, slot) < pos) { slot = slot + 2 }\n            var raw_tok = -1\n            if (slot < nslots && paged_get(slots, slot) == pos) { raw_tok = paged_get(slots, slot + 1) }\n            if (lex_scan_next(b, st, raw, diags, raw_tok, contextual) == 0) {\n                break\n            }\n")
+    rows.push("        }\n        lex_apply_indent_stack(b, raw, toks, diags, rt_hard_len(b, limit))\n        return st.get(0)\n    }\n    for (true) {\n        let pos = st.get(0)\n")
+    rows.push("        for (slot < nslots && paged_get(slots, slot) < pos) { slot = slot + 2 }\n        var raw_tok = -1\n        if (slot < nslots && paged_get(slots, slot) == pos) { raw_tok = paged_get(slots, slot + 1) }\n        if (lex_scan_next(b, st, toks, diags, raw_tok, contextual) == 0) {\n            break\n        }\n")
+    rows.push("    }\n    return st.get(0)\n}\n\npub fn lex_all(b List<List<int>>, limit int, toks List<List<int>>, diags List<List<int>>) int {\n    return lex_all_in_slots(b, limit, toks, diags, paged_new(), false)\n")
+    return 0
+}
+fn lex_tpl_c20(rows List<Str>) int {
+    rows.push("}\n\n// Incremental lex (K=8 alignment, 64 KiB rescan window).\n// Output slots: [0]=ok, [1]=fallback, [2]=rescan_bytes, [3]=new_base, [4]=old_base, [5]=prefix_len, [6]=tok_count.\npub fn incremental_lex(old_toks List<List<int>>, srcb List<List<int>>, new_len int, e_start int, e_end int, delta int, toks_out List<List<int>>, out List<List<int>>) int {\n    var scratch = paged_new()\n")
+    rows.push("    return incremental_lex_diags(old_toks, paged_new(), srcb, new_len, e_start, e_end, delta, toks_out, scratch, out)\n}\n\n// Same splice, additionally rebuilding the lexer-diagnostic byte pairs of the\n// spliced tokens: the retained old prefix unchanged, the rescanned head as\n// scanned, the retained old suffix shifted by `delta`. `old_lexd` is the cold\n")
+    rows.push("// lexd of `old_toks`; an old error inside the rescanned range is dropped and\n// only the rescan's own result is kept.\npub fn incremental_lex_diags(old_toks List<List<int>>, old_lexd List<List<int>>, srcb List<List<int>>, new_len int, e_start int, e_end int, delta int, toks_out List<List<int>>, lexd_out List<List<int>>, out List<List<int>>) int {\n    paged_truncate(lexd_out, 0)\n    var s = 0\n    for (s < 7) {\n")
+    rows.push("        paged_push(out, 0)\n        s = s + 1\n    }\n    if (indent_enabled()) {\n        paged_set(out, 1, 5)\n        return 0\n")
+    return 0
+}
+fn lex_tpl_c21(rows List<Str>) int {
+    rows.push("    }\n    if (has_line_text_alternatives()) {\n        paged_set(out, 1, 4)\n        return 0\n    }\n    let old_count = tok_count(old_toks)\n")
+    rows.push("    var lo = 0\n    var hi = old_count\n    for (lo < hi) {\n        let mid = (lo + hi) / 2\n        if (tok_end(old_toks, mid) <= e_start) { lo = mid + 1 } else { hi = mid }\n    }\n")
+    rows.push("    var cp = lo\n    if (cp == old_count && old_count > 0) { cp = old_count - 1 }\n    for (cp > 0 && tok_trivia(old_toks, cp - 1)) { cp = cp - 1 }\n    for (cp > 0 && !tok_trivia(old_toks, cp - 1) && tok_end(old_toks, cp - 1) == tok_start(old_toks, cp)) { cp = cp - 1 }\n    let st = lex_st_new(new_len)\n    if (old_count > 0) { st.set(0, tok_start(old_toks, cp)) }\n")
+    rows.push("    if (cp > 0) {\n        if (tok_error(old_toks, cp - 1)) {\n            paged_set(out, 1, 1)\n            return 0\n        }\n        st.set(1, tok_line(old_toks, cp - 1))\n")
+    return 0
+}
+fn lex_tpl_c22(rows List<Str>) int {
+    rows.push("    }\n    let rescan_start = st.get(0)\n    let hard_end = rescan_start + 65536 + 1\n    if (hard_end < new_len) { st.set(3, hard_end) }\n    var head = paged_new()\n    var diags = paged_new()\n")
+    rows.push("    var run_old = -1\n    var run_len = 0\n    for (lex_scan_next(srcb, st, head, diags, -1, false) != 0) {\n        let scanned = st.get(0) - rescan_start\n        if (scanned > 65536) {\n            paged_set(out, 1, 2)\n")
+    rows.push("            paged_set(out, 2, scanned)\n            return 0\n        }\n        let j = tok_count(head) - 1\n        var aligned = false\n        if (run_len > 0 && run_old + run_len < old_count) {\n")
+    rows.push("            let oi = run_old + run_len\n            let ns = tok_start(head, j)\n            let os = tok_start(old_toks, oi)\n            if (ns - os == delta && tok_token(head, j) == tok_token(old_toks, oi) && tok_end(head, j) - ns == tok_end(old_toks, oi) - os && tok_error(head, j) == tok_error(old_toks, oi)) {\n                aligned = true\n            }\n")
+    return 0
+}
+fn lex_tpl_c23(rows List<Str>) int {
+    rows.push("        }\n        if (aligned) {\n            run_len = run_len + 1\n            if (run_len == 8) {\n                let old_base = run_old + run_len\n                let new_head_count = j + 1\n")
+    rows.push("                let lines = tok_line(head, j) - tok_line(old_toks, old_base - 1)\n                inc_append_toks(toks_out, old_toks, 0, cp, 0, 0)\n                inc_append_toks(toks_out, head, 0, new_head_count, 0, 0)\n                inc_append_toks(toks_out, old_toks, old_base, old_count, delta, lines)\n                inc_splice_lex_diags(old_lexd, diags, old_toks, rescan_start, old_base, delta, lexd_out)\n                paged_set(out, 0, 1)\n")
+    rows.push("                paged_set(out, 2, scanned)\n                paged_set(out, 3, cp + new_head_count)\n                paged_set(out, 4, old_base)\n                paged_set(out, 5, cp)\n                paged_set(out, 6, tok_count(toks_out))\n                return 1\n")
+    rows.push("            }\n        } else {\n            run_old = inc_align_anchor(head, j, old_toks, cp, e_end + delta, delta)\n            run_len = 0\n            if (run_old >= 0) { run_len = 1 }\n        }\n")
+    return 0
+}
+fn lex_tpl_c24(rows List<Str>) int {
+    rows.push("    }\n    paged_set(out, 1, 2)\n    paged_set(out, 2, st.get(0) - rescan_start)\n    return 0\n}\n\n")
+    rows.push("fn inc_align_anchor(head List<List<int>>, j int, old_toks List<List<int>>, cp int, edited_end int, delta int) int {\n    let start = tok_start(head, j)\n    if (start < edited_end || tok_trivia(head, j)) { return -1 }\n    let want = start - delta\n    var lo = cp\n    var hi = tok_count(old_toks)\n")
+    rows.push("    for (lo < hi) {\n        let mid = (lo + hi) / 2\n        if (tok_start(old_toks, mid) < want) { lo = mid + 1 } else { hi = mid }\n    }\n    if (lo >= tok_count(old_toks) || tok_start(old_toks, lo) != want) { return -1 }\n    let ns = start\n")
+    rows.push("    let os = want\n    if (tok_token(head, j) != tok_token(old_toks, lo) || tok_end(head, j) - ns != tok_end(old_toks, lo) - os || tok_error(head, j) != tok_error(old_toks, lo)) {\n        return -1\n    }\n    if (lo == 0) { return 0 }\n    if (tok_trivia(old_toks, lo - 1) || tok_end(old_toks, lo - 1) < tok_start(old_toks, lo)) { return lo }\n")
+    return 0
+}
+fn lex_tpl_c25(rows List<Str>) int {
+    rows.push("    return -1\n}\n\nfn inc_splice_lex_diags(old_lexd List<List<int>>, head_lexd List<List<int>>, old_toks List<List<int>>, rescan_start int, old_base int, delta int, out List<List<int>>) int {\n    let suffix_start = tok_start(old_toks, old_base)\n    let old_n = paged_len(old_lexd) / 2\n")
+    rows.push("    var i = 0\n    for (i < old_n) {\n        let ds = paged_get(old_lexd, i * 2)\n        let de = paged_get(old_lexd, i * 2 + 1)\n        if (de <= rescan_start) {\n            paged_push2(out, ds, de)\n")
+    rows.push("        }\n        i = i + 1\n    }\n    let head_n = paged_len(head_lexd) / 2\n    i = 0\n    for (i < head_n) {\n")
+    rows.push("        paged_push2(out, paged_get(head_lexd, i * 2), paged_get(head_lexd, i * 2 + 1))\n        i = i + 1\n    }\n    i = 0\n    for (i < old_n) {\n        let ds = paged_get(old_lexd, i * 2)\n")
+    return 0
+}
+fn lex_tpl_c26(rows List<Str>) int {
+    rows.push("        if (ds >= suffix_start) {\n            paged_push2(out, ds + delta, paged_get(old_lexd, i * 2 + 1) + delta)\n        }\n        i = i + 1\n    }\n    return 0\n")
+    rows.push("}\n\nfn inc_append_toks(dst List<List<int>>, src List<List<int>>, from int, end int, delta int, lines int) int {\n    var i = from\n    for (i < end) {\n        let base = i * 5\n")
+    rows.push("        lex_push_tok(dst, paged_get(src, base), paged_get(src, base + 1) + delta, paged_get(src, base + 2) + delta, paged_get(src, base + 3) + lines, paged_get(src, base + 4))\n        i = i + 1\n    }\n    return 0\n}\n")
+    return 0
+}
+
+fn lex_tpl_g0(rows List<Str>) int {
+    let _c0 = lex_tpl_c0(rows)
+    let _c1 = lex_tpl_c1(rows)
+    let _c2 = lex_tpl_c2(rows)
+    let _c3 = lex_tpl_c3(rows)
+    let _c4 = lex_tpl_c4(rows)
+    let _c5 = lex_tpl_c5(rows)
+    let _c6 = lex_tpl_c6(rows)
+    let _c7 = lex_tpl_c7(rows)
+    let _c8 = lex_tpl_c8(rows)
+    let _c9 = lex_tpl_c9(rows)
+    let _c10 = lex_tpl_c10(rows)
+    let _c11 = lex_tpl_c11(rows)
+    let _c12 = lex_tpl_c12(rows)
+    let _c13 = lex_tpl_c13(rows)
+    let _c14 = lex_tpl_c14(rows)
+    let _c15 = lex_tpl_c15(rows)
+    return 0
+}
+
+fn lex_tpl_g1(rows List<Str>) int {
+    let _c16 = lex_tpl_c16(rows)
+    let _c17 = lex_tpl_c17(rows)
+    let _c18 = lex_tpl_c18(rows)
+    let _c19 = lex_tpl_c19(rows)
+    let _c20 = lex_tpl_c20(rows)
+    let _c21 = lex_tpl_c21(rows)
+    let _c22 = lex_tpl_c22(rows)
+    let _c23 = lex_tpl_c23(rows)
+    let _c24 = lex_tpl_c24(rows)
+    let _c25 = lex_tpl_c25(rows)
+    let _c26 = lex_tpl_c26(rows)
+    return 0
+}
+
+pub fn tpl_push_lex(rows List<Str>) int {
+    let _g0 = lex_tpl_g0(rows)
+    let _g1 = lex_tpl_g1(rows)
+    return 0
+}

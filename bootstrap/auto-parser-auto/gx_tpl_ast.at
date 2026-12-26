@@ -1,0 +1,441 @@
+// @auto-parser-auto (PLAN-022 / M7 B1 pure Auto runtime template for gx_tpl_ast.at)
+// Pure Auto, LF-only, zero std.* imports.
+
+fn ast_tpl_c0(rows List<Str>) int {
+    rows.push("use app.aace_frontend_rt.paged_new\nuse app.aace_frontend_rt.paged_len\nuse app.aace_frontend_rt.paged_get\nuse app.aace_frontend_rt.paged_set\nuse app.aace_frontend_rt.paged_push\nuse app.aace_frontend_rt.paged_push2\n")
+    rows.push("use app.aace_frontend_rt.paged_truncate\nuse app.aace_frontend_rt.str_to_bytes\nuse app.aace_frontend_rt.rt_str_to_paged_bytes\nuse app.aace_frontend_rt.rt_int_to_str\nuse app.aace_frontend_rt.rt_parse_int\nuse app.aace_frontend_rt.rt_hex_to_bytes\n")
+    rows.push("use app.aace_frontend_rt.join_rows\nuse app.aace_frontend_rt.identifier\nuse app.aace_frontend_rt.flag_trivia\nuse app.aace_frontend_rt.flag_generated\nuse app.aace_frontend_rt.format_text_flag\nuse app.aace_frontend_rt.nk\n")
+    rows.push("use app.aace_frontend_rt.nstart\nuse app.aace_frontend_rt.nlen\nuse app.aace_frontend_rt.nfc\nuse app.aace_frontend_rt.ncc\nuse app.aace_frontend_rt.nexpected\nuse app.aace_frontend_rt.nflags\n")
+    return 0
+}
+fn ast_tpl_c1(rows List<Str>) int {
+    rows.push("use app.aace_frontend_rt.ndecl\nuse app.aace_frontend_rt.abs_range\nuse app.aace_frontend_rt.has_error_nodes\nuse app.aace_frontend_rt.assert_lossless\nuse app.aace_frontend_rt.cst_canonical\nuse app.aace_frontend_rt.page_elems\n")
+    rows.push("use app.aace_frontend_rt.host_page_elems\nuse app.aace_frontend_rt.paged_check_layout\nuse app.aace_frontend_rt.paged_from_host_checked\nuse app.aace_frontend_rt.paged_to_host_checked\nuse app.aace_frontend_rt.paged_utf8_valid\nuse app.aace_frontend_rt.paged_push_with\n")
+    rows.push("use app.aace_frontend_rt.paged_len_with\nuse app.aace_frontend_rt.paged_get_with\nuse app.aace_frontend_rt.decl_origin\nuse app.aace_frontend_rt.rt_validate_apg_header\nuse app.aace_frontend_rt.rt_fstr_normalize_formats\nuse app.aace_frontend_rt.rt_fstr_normalize_semantic_formats\n")
+    rows.push("use app.aace_frontend_rt.rt_fstr_format_resource\nuse app.aace_frontend_rt.rt_fstr_remap_format_nodes\nuse app.aace_gen_kinds.format_mode\nuse app.aace_gen_kinds.rule_kind_base\nuse app.aace_gen_kinds.token_kind_base\nuse app.aace_gen_kinds.n_rules\n")
+    return 0
+}
+fn ast_tpl_c2(rows List<Str>) int {
+    rows.push("use app.aace_gen_kinds.rule_kind\nuse app.aace_gen_kinds.rule_name\nuse app.aace_gen_kinds.rule_expect\nuse app.aace_gen_kinds.rule_is_reuse\nuse app.aace_gen_kinds.ctx_spelling\nuse app.aace_gen_kinds.ctx_role\n")
+    rows.push("use app.aace_gen_kinds.is_domain_rule\nuse app.aace_gen_kinds.domain_role_id\nuse app.aace_gen_kinds.domain_role_name\nuse app.aace_gen_kinds.domain_role_of_rule\nuse app.aace_gen_kinds.n_domain_roles\nuse app.aace_gen_kinds.domain_map_hash\n")
+    rows.push("use app.aace_gen_kinds.ast_kind_name\nuse app.aace_gen_kinds.ast_kind_name_len\nuse app.aace_gen_kinds.ast_kind_is\nuse app.aace_gen_kinds.find_ast_kind\nuse app.aace_gen_kinds.field_name\nuse app.aace_gen_kinds.field_name_len\n")
+    rows.push("use app.aace_gen_kinds.field_name_is\nuse app.aace_gen_lexer.lex_all_in_slots\nuse app.aace_gen_lexer.has_line_text_alternatives\nuse app.aace_gen_lexer.indent_enabled\nuse app.aace_gen_lexer.tok_count\nuse app.aace_gen_lexer.tok_start\n")
+    return 0
+}
+fn ast_tpl_c3(rows List<Str>) int {
+    rows.push("use app.aace_gen_lexer.tok_end\nuse app.aace_gen_lexer.tok_token\nuse app.aace_gen_lexer.tok_trivia\nuse app.aace_gen_lexer.incremental_lex_diags\nuse app.aace_gen_parser.parse_tokens_with_requests\nuse app.aace_gen_parser.parse_tokens_with_reuse\n")
+    rows.push("\n// Preorder 10-column flat AST row layout (exact parity with `aac/source/source_ast.at`).\npub fn ast_stride() int { return 10 }\npub fn ast_parent() int { return 0 }\npub fn ast_field() int { return 1 }\npub fn ast_kind() int { return 2 }\n")
+    rows.push("pub fn ast_flags() int { return 3 }\npub fn ast_start() int { return 4 }\npub fn ast_end() int { return 5 }\npub fn ast_source() int { return 6 }\npub fn ast_origin() int { return 7 }\npub fn ast_expected() int { return 8 }\n")
+    rows.push("pub fn ast_decl() int { return 9 }\n\nfn ast_stack_write(stack List<List<int>>, depth int, node int, parent int, field int) int {\n    let base = depth * 3\n    if (base == paged_len(stack)) {\n        paged_push2(stack, node, parent)\n")
+    return 0
+}
+fn ast_tpl_c4(rows List<Str>) int {
+    rows.push("        paged_push(stack, field)\n    } else {\n        paged_set(stack, base, node)\n        paged_set(stack, base + 1, parent)\n        paged_set(stack, base + 2, field)\n    }\n")
+    rows.push("    return 0\n}\n\npub fn project_ast(t List<List<int>>, edges List<List<int>>, decls List<List<int>>, root int, size int, source_id int, origin_id int, out List<List<int>>) int {\n    let total = paged_len(t) / 8\n    var stack = paged_new()\n")
+    rows.push("    var range = paged_new()\n    paged_push2(range, 0, 0)\n    ast_stack_write(stack, 0, root, -1, -1)\n    var depth = 1\n    var visited = 0\n    for (depth > 0) {\n")
+    rows.push("        depth = depth - 1\n        let node = paged_get(stack, depth * 3)\n        let parent = paged_get(stack, depth * 3 + 1)\n        let field = paged_get(stack, depth * 3 + 2)\n        visited = visited + 1\n        if (node < 0 || node >= total || visited > total) { return -1 }\n")
+    return 0
+}
+fn ast_tpl_c5(rows List<Str>) int {
+    rows.push("        let flags = nflags(t, node)\n        if ((flags & flag_trivia()) == 0) {\n            let decl = ndecl(t, node)\n            if (decl < 0 || decl > paged_len(decls) / 3) { return -1 }\n            abs_range(t, decls, node, range)\n            let start = paged_get(range, 0)\n")
+    rows.push("            let end = paged_get(range, 1)\n            if (start < 0 || end < start || end > size) { return -1 }\n            let first = nfc(t, node)\n            let count = ncc(t, node)\n            if (first < 0 || count < 0 || first > paged_len(edges) / 2 - count) { return -1 }\n            let index = paged_len(out) / 10\n")
+    rows.push("            paged_push2(out, parent, field)\n            paged_push2(out, nk(t, node), flags)\n            paged_push2(out, start, end)\n            paged_push2(out, source_id, origin_id)\n            paged_push2(out, nexpected(t, node), decl)\n            var k = count - 1\n")
+    rows.push("            for (k >= 0) {\n                let edge = (first + k) * 2\n                ast_stack_write(stack, depth, paged_get(edges, edge), index, paged_get(edges, edge + 1))\n                depth = depth + 1\n                k = k - 1\n            }\n")
+    return 0
+}
+fn ast_tpl_c6(rows List<Str>) int {
+    rows.push("        }\n    }\n    return paged_len(out) / 10\n}\n\n// Contract constants exported for multi-module consumers (`PLAN-021`).\n")
+    rows.push("pub fn aace_frontend_contract_version() int { return 2 }\npub fn aace_max_source_bytes() int { return 524288 }\npub fn aace_max_list_elems() int { return 65536 }\npub fn aace_layout_page_elems() int { return page_elems() }\npub fn aace_host_page_elems() int { return host_page_elems() }\n\n")
+    rows.push("// Domain side-table extraction (legacy stride 4: [row, kind_id, start, end]).\npub fn extract_domain_rows(ast List<List<int>>, out List<List<int>>) int {\n    let n = paged_len(ast) / 10\n    var row = 0\n    var count = 0\n    for (row < n) {\n")
+    rows.push("        let base = row * 10\n        let k = paged_get(ast, base + 2)\n        if (k >= rule_kind_base() && is_domain_rule(k - rule_kind_base())) {\n            paged_push2(out, row, k)\n            paged_push2(out, paged_get(ast, base + 4), paged_get(ast, base + 5))\n            count = count + 1\n")
+    return 0
+}
+fn ast_tpl_c7(rows List<Str>) int {
+    rows.push("        }\n        row = row + 1\n    }\n    return count\n}\n\n")
+    rows.push("// Declarative domain role side-table extraction (stride 5: [row, kind_id, role_id, start, end]).\npub fn extract_domain_role_rows(ast List<List<int>>, out List<List<int>>) int {\n    let n = paged_len(ast) / 10\n    var row = 0\n    var count = 0\n    for (row < n) {\n")
+    rows.push("        let base = row * 10\n        let k = paged_get(ast, base + 2)\n        if (k >= rule_kind_base()) {\n            let role_id = domain_role_id(k - rule_kind_base())\n            if (role_id >= 0) {\n                paged_push2(out, row, k)\n")
+    rows.push("                paged_push2(out, role_id, paged_get(ast, base + 4))\n                paged_push(out, paged_get(ast, base + 5))\n                count = count + 1\n            }\n        }\n        row = row + 1\n")
+    return 0
+}
+fn ast_tpl_c8(rows List<Str>) int {
+    rows.push("    }\n    return count\n}\n\npub fn domain_roles_canonical(drows List<List<int>>) Str {\n    var rows = List<Str>.new()\n")
+    rows.push("    let total = paged_len(drows) / 5\n    var i = 0\n    for (i < total) {\n        let b = i * 5\n        let row_idx = paged_get(drows, b)\n        let kind_id = paged_get(drows, b + 1)\n")
+    rows.push("        let role_id = paged_get(drows, b + 2)\n        let st = paged_get(drows, b + 3)\n        let en = paged_get(drows, b + 4)\n        rows.push(rt_int_to_str(row_idx) + \" \" + ast_kind_name(kind_id) + \" \" + domain_role_name(role_id) + \" \" + rt_int_to_str(st) + \"..\" + rt_int_to_str(en) + \"\\n\")\n        i = i + 1\n    }\n")
+    rows.push("    return join_rows(rows, rows.len())\n}\n\npub fn ast_canonical(ast List<List<int>>) Str {\n    var rows = List<Str>.new()\n    rows.push(\"AST\\n\")\n")
+    return 0
+}
+fn ast_tpl_c9(rows List<Str>) int {
+    rows.push("    var base = 0\n    let total = paged_len(ast)\n    for (base < total) {\n        let p = rt_int_to_str(paged_get(ast, base))\n        let f = paged_get(ast, base + 1)\n        var fs = \"_\"\n")
+    rows.push("        if (f >= 0) { fs = field_name(f) }\n        let k = ast_kind_name(paged_get(ast, base + 2))\n        let fl = rt_int_to_str(paged_get(ast, base + 3))\n        let s = rt_int_to_str(paged_get(ast, base + 4))\n        let e = rt_int_to_str(paged_get(ast, base + 5))\n        let sid = rt_int_to_str(paged_get(ast, base + 6))\n")
+    rows.push("        let oid = rt_int_to_str(paged_get(ast, base + 7))\n        rows.push(p + \" \" + fs + \" \" + k + \" \" + s + \"..\" + e + \" \" + sid + \" \" + oid + \" \" + fl + \"\\n\")\n        base = base + 10\n    }\n    return join_rows(rows, rows.len())\n}\n")
+    rows.push("\n// semantic_tree.at facade parity: exact 3-arg `project_format_text` matching `aac/syntax/syntax_fstr.at`.\n// Captures layout: stride 3 [node_arena_offset, raw_start, raw_end].\n// Sets `format_text_flag()` (16) without disturbing `flag_generated()` (8).\n// Atomic: every capture is validated before any node is mutated.\npub fn project_format_text(nodes List<List<int>>, decls List<List<int>>, captures List<List<int>>) int {\n")
+    return 0
+}
+fn ast_tpl_c10(rows List<Str>) int {
+    rows.push("    let n = paged_len(captures)\n    if (n % 3 != 0) { return -1 }\n    let node_len = paged_len(nodes)\n    let decl_len = paged_len(decls)\n    var at = 0\n    for (at < n) {\n")
+    rows.push("        let node = paged_get(captures, at)\n        let start = paged_get(captures, at + 1)\n        let end = paged_get(captures, at + 2)\n        if (node < 0 || node % 8 != 0 || node + 7 >= node_len || start < 0 || end < start) {\n            return -1\n        }\n")
+    rows.push("        let ordinal = paged_get(nodes, node + 7)\n        if (ordinal < 0) { return -1 }\n        var base = 0\n        if (ordinal > 0) {\n            let di = (ordinal - 1) * 3\n            if (decl_len % 3 != 0 || di + 2 >= decl_len) { return -1 }\n")
+    rows.push("            base = decl_origin(decls, ordinal - 1)\n        }\n        if (start < base) { return -1 }\n        at = at + 3\n    }\n    at = 0\n")
+    return 0
+}
+fn ast_tpl_c11(rows List<Str>) int {
+    rows.push("    for (at < n) {\n        let node = paged_get(captures, at)\n        let start = paged_get(captures, at + 1)\n        let end = paged_get(captures, at + 2)\n        let ordinal = paged_get(nodes, node + 7)\n        var base = 0\n")
+    rows.push("        if (ordinal > 0) { base = decl_origin(decls, ordinal - 1) }\n        paged_set(nodes, node + 1, start - base)\n        paged_set(nodes, node + 2, end - start)\n        paged_set(nodes, node + 6, paged_get(nodes, node + 6) | format_text_flag())\n        at = at + 3\n    }\n")
+    rows.push("    return 0\n}\n\n// Standalone semantic admission matching `aac/semantics/semantic_tree.at::parse_semantic_source`.\n// Returns row count (>= 0) on success, or negative stage code:\n//   -3 = resource refusal (> 512 KiB or parser step/cap refusal)\n")
+    rows.push("//   -4 = malformed UTF-8\n//   -7 = syntax error / error nodes\n//   -8 = losslessness check failed\n//   -9 = incompatible page layout (expected 256 internal / 32768 host) or non-empty output buffers\npub fn parse_semantic_source(src List<List<int>>, id int, origin int, rows List<List<int>>, diagnostic List<List<int>>, captures List<List<int>>) int {\n    if (paged_check_layout(src, 256) != 0) { return -9 }\n")
+    return 0
+}
+fn ast_tpl_c12(rows List<Str>) int {
+    rows.push("    if (rows.len() != 0 || diagnostic.len() != 0 || captures.len() != 0) { return -9 }\n    let src_len = paged_len(src)\n    if (src_len > 67108864 || src_len > 524288) { return -3 }\n    if (!paged_utf8_valid(src)) { return -4 }\n    var tree = paged_new()\n    var edges = paged_new()\n")
+    rows.push("    var decls = paged_new()\n    let root = parse_cst_for_semantics(src, tree, edges, decls, diagnostic, 1048576, 1073741824, captures)\n    if (root == -4 || root == -5) { return -3 }\n    if (root < 0) { return root }\n    if (paged_len(diagnostic) != 0 || has_error_nodes(tree, edges, root)) { return -7 }\n    if (assert_lossless(tree, edges, decls, root, src_len) != 0) { return -8 }\n")
+    rows.push("    if (project_format_text(tree, decls, captures) != 0) { return -1 }\n    return project_ast(tree, edges, decls, root, src_len, id, origin, rows)\n}\n\n// Prove both 256-page outputs deliverable before either host buffer is\n// written, so a late conversion failure can never leave rows without their\n")
+    rows.push("// captures. Diagnostics are not routed through here: they are published even\n// on a strict refusal (see `parse_semantic_source_host`).\nfn host_publish_checked(irows List<List<int>>, icaps List<List<int>>, rows List<List<int>>, captures List<List<int>>) int {\n    if (rows.len() != 0 || captures.len() != 0) { return -1 }\n    if (paged_check_layout(irows, 256) != 0 || paged_check_layout(icaps, 256) != 0) { return -1 }\n    if (paged_to_host_checked(irows, rows) < 0) { return -1 }\n")
+    return 0
+}
+fn ast_tpl_c13(rows List<Str>) int {
+    rows.push("    if (paged_to_host_checked(icaps, captures) < 0) {\n        for (rows.len() > 0) {\n            let _drop = rows.remove(rows.len() - 1)\n        }\n        return -1\n    }\n")
+    rows.push("    return 0\n}\n\n// Host-facing semantic admission: accepts 32768-page source, returns 32768-page\n// `rows` / `diagnostic` / `captures`. Both the input layout and every output\n// buffer layout are checked; diagnostics are published even on a strict\n")
+    rows.push("// refusal so callers can report the original span, while `rows` and `captures`\n// are published together or not at all.\npub fn parse_semantic_source_host(host_src List<List<int>>, id int, origin int, rows List<List<int>>, diagnostic List<List<int>>, captures List<List<int>>) int {\n    if (paged_check_layout(host_src, 32768) != 0) { return -9 }\n    if (rows.len() != 0 || diagnostic.len() != 0 || captures.len() != 0) { return -9 }\n    var internal = paged_new()\n")
+    rows.push("    if (paged_from_host_checked(host_src, internal) < 0) { return -9 }\n    var irows = paged_new()\n    var idiag = paged_new()\n    var icaps = paged_new()\n    let rc = parse_semantic_source(internal, id, origin, irows, idiag, icaps)\n    if (paged_to_host_checked(idiag, diagnostic) < 0) { return -9 }\n")
+    return 0
+}
+fn ast_tpl_c14(rows List<Str>) int {
+    rows.push("    if (rc < 0) { return rc }\n    if (host_publish_checked(irows, icaps, rows, captures) < 0) { return -9 }\n    return rc\n}\n\nfn insert_lt_slot(slots List<List<int>>, at int, tok int) bool {\n")
+    rows.push("    let len = paged_len(slots)\n    var lo = 0\n    var hi = len / 2\n    for (lo < hi) {\n        let mid = lo + (hi - lo) / 2\n        if (paged_get(slots, mid * 2) < at) { lo = mid + 1 } else { hi = mid }\n")
+    rows.push("    }\n    let idx = lo * 2\n    if (idx < len && paged_get(slots, idx) == at) { return false }\n    paged_push2(slots, 0, 0)\n    var i = len\n    for (i > idx) {\n")
+    rows.push("        paged_set(slots, i, paged_get(slots, i - 2))\n        paged_set(slots, i + 1, paged_get(slots, i - 1))\n        i = i - 2\n    }\n    paged_set(slots, idx, at)\n    paged_set(slots, idx + 1, tok)\n")
+    return 0
+}
+fn ast_tpl_c15(rows List<Str>) int {
+    rows.push("    return true\n}\n\nfn ast_merge_lex_diags(lexd List<List<int>>, dmsg List<List<int>>) int {\n    let n = paged_len(lexd) / 2\n    var i = 0\n")
+    rows.push("    for (i < n) {\n        paged_push2(dmsg, 12, paged_get(lexd, i * 2))\n        paged_push2(dmsg, paged_get(lexd, i * 2 + 1), 0)\n        i = i + 1\n    }\n    return 0\n")
+    rows.push("}\n\nfn parse_with_tables(srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, dmsg List<List<int>>, depth int, work int, toks_out List<List<int>>, lexd_out List<List<int>>) int {\n    let contextual = has_line_text_alternatives()\n    var slots = paged_new()\n    var request = List<int>.new()\n")
+    rows.push("    if (contextual) {\n        request.push(-1)\n        request.push(-1)\n    }\n    let src_len = paged_len(srcb)\n    var remaining = work\n")
+    return 0
+}
+fn ast_tpl_c16(rows List<Str>) int {
+    rows.push("    for (remaining >= 0) {\n        paged_truncate(toks_out, 0)\n        paged_truncate(lexd_out, 0)\n        paged_truncate(t, 0)\n        paged_truncate(ef, 0)\n        paged_truncate(decls, 0)\n")
+    rows.push("        paged_truncate(dmsg, 0)\n        let _sc = lex_all_in_slots(srcb, -1, toks_out, lexd_out, slots, contextual)\n        var cold = paged_new()\n        paged_push(cold, 0)\n        let root = parse_tokens_with_requests(toks_out, srcb, t, ef, decls, dmsg, paged_new(), paged_new(), paged_new(), paged_new(), paged_new(), cold, depth, work, tok_count(toks_out), request)\n        if (!contextual || request.get(0) < 0) {\n")
+    rows.push("            ast_merge_lex_diags(lexd_out, dmsg)\n            return root\n        }\n        let at = request.get(0)\n        if (!insert_lt_slot(slots, at, request.get(1))) { return -6 }\n        request.set(0, -1)\n")
+    rows.push("        if (src_len == 0) { return -3 }\n        remaining = remaining - src_len\n    }\n    return -3\n}\n\n")
+    return 0
+}
+fn ast_tpl_c17(rows List<Str>) int {
+    rows.push("fn ast_has_open_brace(toks List<List<int>>, srcb List<List<int>>) bool {\n    var braces = 0\n    var i = 0\n    for (i < tok_count(toks)) {\n        let start = tok_start(toks, i)\n        if (tok_end(toks, i) == start + 1 && tok_token(toks, i) >= 0 && !tok_trivia(toks, i)) {\n")
+    rows.push("            let c = paged_get(srcb, start)\n            if (c == 123) { braces = braces + 1 }\n            if (c == 125 && braces > 0) { braces = braces - 1 }\n        }\n        i = i + 1\n    }\n")
+    rows.push("    return braces > 0\n}\n\nfn ast_add_format_eof(toks List<List<int>>, srcb List<List<int>>, length int, dmsg List<List<int>>) int {\n    if (paged_len(dmsg) > 0 && ast_has_open_brace(toks, srcb)) {\n        paged_push(dmsg, 11)\n")
+    rows.push("        paged_push(dmsg, length)\n        paged_push(dmsg, length)\n        paged_push(dmsg, 0)\n    }\n    return 0\n}\n")
+    return 0
+}
+fn ast_tpl_c18(rows List<Str>) int {
+    rows.push("\n// Shared format-normalizing parse matching `aac/syntax/syntax_frontend.at::parse_cst_internal`.\n// `capture` selects semantic fragment capture (true) vs marks only (false).\nfn ast_parse_formats(srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, dmsg List<List<int>>, depth int, work int, captures List<List<int>>, capture bool) int {\n    let mode = format_mode()\n    var virtual = paged_new()\n")
+    rows.push("    var mapping = paged_new()\n    var marks = paged_new()\n    var fragments = paged_new()\n    var prepared = 0\n    if (capture) {\n        prepared = rt_fstr_normalize_semantic_formats(srcb, paged_len(srcb), mode, work, virtual, mapping, marks, fragments)\n")
+    rows.push("    } else {\n        prepared = rt_fstr_normalize_formats(srcb, paged_len(srcb), mode, work, virtual, mapping, marks)\n    }\n    if (prepared == rt_fstr_format_resource()) { return -3 }\n    if (prepared <= 0) {\n        var toks0 = paged_new()\n")
+    rows.push("        var lexd0 = paged_new()\n        let root0 = parse_with_tables(srcb, t, ef, decls, dmsg, depth, work, toks0, lexd0)\n        if (prepared < 0 && root0 >= 0) {\n            let at = 0 - prepared - 1\n            var end = at\n            if (at < paged_len(srcb)) { end = at + 1 }\n")
+    return 0
+}
+fn ast_tpl_c19(rows List<Str>) int {
+    rows.push("            paged_push(dmsg, 10)\n            paged_push(dmsg, at)\n            paged_push(dmsg, end)\n            paged_push(dmsg, 0)\n        }\n        return root0\n")
+    rows.push("    }\n    let extra = (paged_len(virtual) + paged_len(mapping) + paged_len(marks) + paged_len(fragments)) * 4\n    if (extra > work) { return -3 }\n    var toks = paged_new()\n    var lexd = paged_new()\n    let root = parse_with_tables(virtual, t, ef, decls, dmsg, depth, work - extra, toks, lexd)\n")
+    rows.push("    if (root >= 0) {\n        ast_add_format_eof(toks, virtual, paged_len(virtual), dmsg)\n        rt_fstr_remap_format_nodes(mapping, marks, t, ef, decls, dmsg, fragments, captures, root)\n    }\n    return root\n}\n")
+    rows.push("\npub fn parse_cst(srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, dmsg List<List<int>>, depth int, work int) int {\n    return ast_parse_formats(srcb, t, ef, decls, dmsg, depth, work, paged_new(), false)\n}\n\npub fn parse_cst_for_semantics(srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, dmsg List<List<int>>, depth int, work int, captures List<List<int>>) int {\n")
+    return 0
+}
+fn ast_tpl_c20(rows List<Str>) int {
+    rows.push("    return ast_parse_formats(srcb, t, ef, decls, dmsg, depth, work, captures, true)\n}\n\nfn render_diags(dmsg List<List<int>>) Str {\n    var rows = List<Str>.new()\n    var i = 0\n")
+    rows.push("    let dn = paged_len(dmsg) / 4\n    for (i < dn) {\n        let kind = paged_get(dmsg, i * 4)\n        let st = paged_get(dmsg, i * 4 + 1)\n        let en = paged_get(dmsg, i * 4 + 2)\n        let param = paged_get(dmsg, i * 4 + 3)\n")
+    rows.push("        var msg = \"\"\n        if (kind == 2) { msg = \"recovered at malformed `\" + rule_name(param) + \"`\" }\n        if (kind == 3) { msg = \"skipped unexpected token at top level\" }\n        if (kind == 4) { msg = \"root parse failed; partial error tree\" }\n        if (kind == 5) { msg = \"trailing unparsed tokens\" }\n        if (kind == 6) { msg = \"rule `\" + rule_name(param) + \"` recurses without consuming input (left recursion)\" }\n")
+    rows.push("        if (kind == 7) { msg = \"unknown rule #\" + rt_int_to_str(param) }\n        if (kind == 8) { msg = \"expected `\" + ctx_spelling(param) + \"` at the declared `\" + ctx_role(param) + \"` slot\" }\n        if (kind == 9) { msg = \"unexpected token in \" + rule_expect(param) }\n        if (kind == 10) { msg = \"source.fstr-syntax malformed format string\" }\n        if (kind == 11) { msg = \"expected `}` before end of source\" }\n        if (kind == 12) {\n")
+    return 0
+}
+fn ast_tpl_c21(rows List<Str>) int {
+    rows.push("            rows.push(\"LEX \" + rt_int_to_str(st) + \"..\" + rt_int_to_str(en) + \"\\n\")\n        } else {\n            rows.push(rt_int_to_str(st) + \"..\" + rt_int_to_str(en) + \" \" + msg + \"\\n\")\n        }\n        i = i + 1\n    }\n")
+    rows.push("    return join_rows(rows, rows.len())\n}\n\n// ============================================================================\n// AV text-entry verification endpoints (`av.text-entry.str/1`)\n// ============================================================================\n")
+    rows.push("\npub fn aace_parse_report(src str) Str {\n    let srcb = rt_str_to_paged_bytes(src)\n    var t = paged_new()\n    var ef = paged_new()\n    var decls = paged_new()\n")
+    rows.push("    var dmsg = paged_new()\n    var toks = paged_new()\n    var lexd = paged_new()\n    let root = parse_with_tables(srcb, t, ef, decls, dmsg, 1048576, 67108864, toks, lexd)\n    if (root < 0) {\n        return \"ERR \" + rt_int_to_str(root) + \"\\n\"\n")
+    return 0
+}
+fn ast_tpl_c22(rows List<Str>) int {
+    rows.push("    }\n    var loss = 0\n    if (assert_lossless(t, ef, decls, root, paged_len(srcb)) == 0) { loss = 1 }\n    return \"CANON\\n\" + cst_canonical(t, ef, decls, root) + \"DIAGS\\n\" + render_diags(dmsg) + \"LOSSLESS \" + rt_int_to_str(loss) + \"\\n\"\n}\n\n")
+    rows.push("pub fn aace_ast_report(src str) Str {\n    let srcb = rt_str_to_paged_bytes(src)\n    var t = paged_new()\n    var ef = paged_new()\n    var decls = paged_new()\n    var dmsg = paged_new()\n")
+    rows.push("    var toks = paged_new()\n    var lexd = paged_new()\n    let root = parse_with_tables(srcb, t, ef, decls, dmsg, 1048576, 67108864, toks, lexd)\n    if (root < 0) {\n        return \"ERR \" + rt_int_to_str(root) + \"\\n\"\n    }\n")
+    rows.push("    var ast = paged_new()\n    let nrows = project_ast(t, ef, decls, root, paged_len(srcb), 0, 0, ast)\n    if (nrows < 0) { return \"AST_ERR\\n\" }\n    var dows = paged_new()\n    let nd = extract_domain_rows(ast, dows)\n    var rrows = paged_new()\n")
+    return 0
+}
+fn ast_tpl_c23(rows List<Str>) int {
+    rows.push("    let nr = extract_domain_role_rows(ast, rrows)\n    return ast_canonical(ast) + \"DOMAINS \" + rt_int_to_str(nd) + \"\\nDOMAIN_ROLES \" + rt_int_to_str(nr) + \"\\n\" + domain_roles_canonical(rrows)\n}\n\n// AV verification endpoint for the real format-capture path (`parse_semantic_source`\n// returns captures + AST flags 8/16) and malformed-format diagnostics (kind 10/11).\n")
+    rows.push("pub fn aace_format_capture_report(src str) Str {\n    let srcb = rt_str_to_paged_bytes(src)\n    var rows = paged_new()\n    var diag = paged_new()\n    var captures = paged_new()\n    let rc = parse_semantic_source(srcb, 0, 0, rows, diag, captures)\n")
+    rows.push("    var out = \"RC \" + rt_int_to_str(rc) + \" ROWS \" + rt_int_to_str(paged_len(rows) / 10) + \" CAPS \" + rt_int_to_str(paged_len(captures) / 3) + \" DIAGS \" + rt_int_to_str(paged_len(diag) / 4) + \"\\n\"\n    let cn = paged_len(captures) / 3\n    var ci = 0\n    for (ci < cn) {\n        out = out + \"CAP \" + rt_int_to_str(paged_get(captures, ci * 3)) + \" \" + rt_int_to_str(paged_get(captures, ci * 3 + 1)) + \"..\" + rt_int_to_str(paged_get(captures, ci * 3 + 2)) + \"\\n\"\n        ci = ci + 1\n")
+    rows.push("    }\n    out = out + \"AST\\n\" + ast_canonical(rows)\n    out = out + \"DIAGDETAIL\\n\" + render_diags(diag)\n    return out\n}\n\n")
+    return 0
+}
+fn ast_tpl_c24(rows List<Str>) int {
+    rows.push("// AV verification endpoint for cross-page 256/32768 conversion, layout checks, and UTF-8.\npub fn aace_cross_page_report(mode str) Str {\n    var count = rt_parse_int(mode)\n    if (count < 0) {\n        // Negative-control mode: intentionally corrupted 256-page layout (short non-tail chunk).\n        var bad = paged_new()\n")
+    rows.push("        var c0 = List<int>.new()\n        c0.push(1)\n        bad.push(c0.move)\n        var c1 = List<int>.new()\n        c1.push(2)\n        bad.push(c1.move)\n")
+    rows.push("        var out = paged_new()\n        let rc = paged_to_host_checked(bad, out)\n        return \"LAYOUT_ERR \" + rt_int_to_str(rc) + \"\\n\"\n    }\n    var src = paged_new()\n    var cur = List<int>.new()\n")
+    rows.push("    var i = 0\n    for (i < count) {\n        cur.push(i % 127)\n        if (cur.len() == 256) {\n            src.push(cur.move)\n            cur = List<int>.new()\n")
+    return 0
+}
+fn ast_tpl_c25(rows List<Str>) int {
+    rows.push("        }\n        i = i + 1\n    }\n    if (cur.len() > 0) {\n        src.push(cur.move)\n    }\n")
+    rows.push("    var host = paged_new()\n    let n_host = paged_to_host_checked(src, host)\n    var back = paged_new()\n    let n_back = paged_from_host_checked(host, back)\n    var ok = 1\n    if (n_host != count || n_back != count || paged_len(back) != count) { ok = 0 }\n")
+    rows.push("    if (ok == 1) {\n        let bp = back.len()\n        var idx = 0\n        var p = 0\n        for (p < bp) {\n            let clen = back.get(p).len()\n")
+    rows.push("            var j = 0\n            for (j < clen) {\n                if (back.get(p).get(j) != (idx % 127)) {\n                    ok = 0\n                    break\n                }\n")
+    return 0
+}
+fn ast_tpl_c26(rows List<Str>) int {
+    rows.push("                idx = idx + 1\n                j = j + 1\n            }\n            if (ok == 0) { break }\n            p = p + 1\n        }\n")
+    rows.push("    }\n    return \"OK \" + rt_int_to_str(ok) + \" LEN \" + rt_int_to_str(count) + \" INT_PAGES \" + rt_int_to_str(src.len()) + \" HOST_PAGES \" + rt_int_to_str(host.len()) + \"\\n\"\n}\n\n// AV verification endpoint for `project_format_text`, `flag_generated` (8), `format_text_flag` (16).\npub fn aace_format_text_report(mode str) Str {\n")
+    rows.push("    var nodes = paged_new()\n    // One synthetic CST node at offset 0: [kind=0, start=0, len=10, fc=0, cc=0, exp=0, flags=8, decl=1]\n    paged_push2(nodes, 0, 0)\n    paged_push2(nodes, 10, 0)\n    paged_push2(nodes, 0, 0)\n    paged_push2(nodes, flag_generated(), 1)\n")
+    rows.push("    var decls = paged_new()\n    paged_push2(decls, 5, 0)\n    paged_push(decls, 0)\n    var captures = paged_new()\n    if (mode == \"bad_stride\") {\n        paged_push(captures, 0)\n")
+    return 0
+}
+fn ast_tpl_c27(rows List<Str>) int {
+    rows.push("    } else if (mode == \"bad_range\") {\n        paged_push2(captures, 0, 12)\n        paged_push(captures, 8)\n    } else if (mode == \"bad_node\") {\n        paged_push2(captures, 99, 7)\n        paged_push(captures, 11)\n")
+    rows.push("    } else {\n        paged_push2(captures, 0, 7)\n        paged_push(captures, 11)\n    }\n    let rc = project_format_text(nodes, decls, captures)\n    if (rc != 0) {\n")
+    rows.push("        return \"FMT_ERR \" + rt_int_to_str(rc) + \" GEN \" + rt_int_to_str(flag_generated()) + \" FMT \" + rt_int_to_str(format_text_flag()) + \"\\n\"\n    }\n    return \"FMT_OK GEN \" + rt_int_to_str(flag_generated()) + \" FMT \" + rt_int_to_str(format_text_flag()) + \" START \" + rt_int_to_str(paged_get(nodes, 1)) + \" LEN \" + rt_int_to_str(paged_get(nodes, 2)) + \" FLAGS \" + rt_int_to_str(paged_get(nodes, 6)) + \"\\n\"\n}\n\n// AV verification endpoint for `parse_semantic_source` admission codes (-3/-4/-7/-8/-9).\n")
+    rows.push("pub fn aace_semantic_source_report(payload str) Str {\n    var src = paged_new()\n    if (payload == \"BAD_UTF8\") {\n        paged_push(src, 255)\n        paged_push(src, 254)\n    } else if (payload == \"OVER_512K\") {\n")
+    return 0
+}
+fn ast_tpl_c28(rows List<Str>) int {
+    rows.push("        // Build 524,289 bytes as 2,048 full 256-byte chunks + 1 trailing byte (no list clone).\n        var pi = 0\n        for (pi < 2048) {\n            var ch = List<int>.new()\n            var fi = 0\n            for (fi < 256) {\n")
+    rows.push("                ch.push(32)\n                fi = fi + 1\n            }\n            src.push(ch.move)\n            pi = pi + 1\n        }\n")
+    rows.push("        var last = List<int>.new()\n        last.push(32)\n        src.push(last.move)\n    } else {\n        src = rt_str_to_paged_bytes(payload)\n    }\n")
+    rows.push("    var rows = paged_new()\n    var diags = paged_new()\n    var caps = paged_new()\n    let rc = parse_semantic_source(src, 0, 0, rows, diags, caps)\n    return \"SEM \" + rt_int_to_str(rc) + \" DIAGS \" + rt_int_to_str(paged_len(diags) / 4) + \"\\n\"\n}\n")
+    return 0
+}
+fn ast_tpl_c29(rows List<Str>) int {
+    rows.push("\n// AV endpoint for `parse_semantic_source_host` (32768-in / 32768-out).\n// Payload is a valid Auto source; prints rc, host row count, host diag count,\n// capture count and whether all three host output buffers keep a 32768 layout.\npub fn aace_host_semantic_report(src str) Str {\n    let internal = rt_str_to_paged_bytes(src)\n")
+    rows.push("    var host = paged_new()\n    if (paged_to_host_checked(internal, host) < 0) { return \"HOST_ERR -9\\n\" }\n    var rows = paged_new()\n    var diags = paged_new()\n    var caps = paged_new()\n    let rc = parse_semantic_source_host(host, 0, 0, rows, diags, caps)\n")
+    rows.push("    let ok_rows = paged_check_layout(rows, 32768)\n    let ok_diags = paged_check_layout(diags, 32768)\n    let ok_caps = paged_check_layout(caps, 32768)\n    return \"HOST rc=\" + rt_int_to_str(rc) + \" rows=\" + rt_int_to_str(paged_len(rows) / 10) + \" diags=\" + rt_int_to_str(paged_len(diags) / 4) + \" caps=\" + rt_int_to_str(paged_len(caps) / 3) + \" layout=\" + rt_int_to_str(ok_rows + ok_diags + ok_caps)\n}\n\n")
+    rows.push("fn host_same_elems(internal List<List<int>>, host List<List<int>>, host_page int) int {\n    let n = paged_len(internal)\n    if (n != paged_len_with(host, host_page)) { return 0 }\n    var i = 0\n    for (i < n) {\n        if (paged_get(internal, i) != paged_get_with(host, host_page, i)) { return 0 }\n")
+    return 0
+}
+fn ast_tpl_c30(rows List<Str>) int {
+    rows.push("        i = i + 1\n    }\n    return 1\n}\n\n// AV endpoint for host/internal output consistency: the same source through the\n")
+    rows.push("// internal 256-page entry and the host 32768-page entry, compared element by\n// element, plus the host page layouts.\npub fn aace_host_semantic_dump(src str) Str {\n    let internal = rt_str_to_paged_bytes(src)\n    var irows = paged_new()\n    var idiag = paged_new()\n")
+    rows.push("    var icaps = paged_new()\n    let irc = parse_semantic_source(internal, 0, 0, irows, idiag, icaps)\n    var host = paged_new()\n    if (paged_to_host_checked(internal, host) < 0) { return \"HOST_ERR -9\\n\" }\n    var rows = paged_new()\n    var diags = paged_new()\n")
+    rows.push("    var caps = paged_new()\n    let hrc = parse_semantic_source_host(host, 0, 0, rows, diags, caps)\n    return \"DUMP irc=\" + rt_int_to_str(irc) + \" hrc=\" + rt_int_to_str(hrc) + \" rows=\" + rt_int_to_str(paged_len(irows)) + \" diags=\" + rt_int_to_str(paged_len(idiag)) + \" caps=\" + rt_int_to_str(paged_len(icaps)) + \" same=\" + rt_int_to_str(host_same_elems(irows, rows, 32768)) + rt_int_to_str(host_same_elems(idiag, diags, 32768)) + rt_int_to_str(host_same_elems(icaps, caps, 32768)) + \" layout=\" + rt_int_to_str(paged_check_layout(rows, 32768)) + \",\" + rt_int_to_str(paged_check_layout(diags, 32768)) + \",\" + rt_int_to_str(paged_check_layout(caps, 32768)) + \" hpages=\" + rt_int_to_str(rows.len()) + \",\" + rt_int_to_str(diags.len()) + \",\" + rt_int_to_str(caps.len()) + \"\\n\"\n}\n\n// AV endpoint for the host output boundary: the real publish path fed with an\n")
+    return 0
+}
+fn ast_tpl_c31(rows List<Str>) int {
+    rows.push("// internally malformed 256-page list for one output and a good one for the other.\npub fn aace_host_publish_neg(mode str) Str {\n    var irows = paged_new()\n    var icaps = paged_new()\n    var i = 0\n    for (i < 300) {\n")
+    rows.push("        paged_push(irows, i)\n        paged_push(icaps, i)\n        i = i + 1\n    }\n    if (mode == \"bad_caps\") {\n        icaps = paged_new()\n")
+    rows.push("        for (i < 256) {\n            paged_push(icaps, i)\n            i = i + 1\n        }\n        var mid = List<int>.new()\n        mid.push(1)\n")
+    rows.push("        icaps.push(mid.move)\n        var tail = List<int>.new()\n        tail.push(2)\n        icaps.push(tail.move)\n    }\n    if (mode == \"bad_rows\") {\n")
+    return 0
+}
+fn ast_tpl_c32(rows List<Str>) int {
+    rows.push("        irows = paged_new()\n        for (i < 256) {\n            paged_push(irows, i)\n            i = i + 1\n        }\n        var rmid = List<int>.new()\n")
+    rows.push("        rmid.push(1)\n        irows.push(rmid.move)\n        var rtail = List<int>.new()\n        rtail.push(2)\n        irows.push(rtail.move)\n    }\n")
+    rows.push("    var rows = paged_new()\n    var caps = paged_new()\n    if (mode == \"prepopulated_rows\") { paged_push(rows, 1) }\n    if (mode == \"prepopulated_caps\") { paged_push(caps, 1) }\n    let rc = host_publish_checked(irows, icaps, rows, caps)\n    return \"PUB \" + rt_int_to_str(rc) + \" ROWS \" + rt_int_to_str(paged_len(rows)) + \" CAPS \" + rt_int_to_str(paged_len(caps)) + \" PAGES \" + rt_int_to_str(rows.len()) + \"+\" + rt_int_to_str(caps.len()) + \"\\n\"\n")
+    rows.push("}\n\n// AV endpoint for host-path refusals: bad layout, pre-populated outputs, bad source.\npub fn aace_host_semantic_neg(mode str) Str {\n    var host = paged_new()\n    var rows = paged_new()\n")
+    return 0
+}
+fn ast_tpl_c33(rows List<Str>) int {
+    rows.push("    var diags = paged_new()\n    var caps = paged_new()\n    if (mode == \"prepopulated\") {\n        paged_push(rows, 1)\n        var src = paged_new()\n        let rc = parse_semantic_source_host(src, 0, 0, rows, diags, caps)\n")
+    rows.push("        return \"NEG \" + rt_int_to_str(rc) + \" ROWS \" + rt_int_to_str(paged_len(rows)) + \"\\n\"\n    }\n    if (mode == \"bad_layout\") {\n        var c0 = List<int>.new()\n        c0.push(1)\n        host.push(c0.move)\n")
+    rows.push("        var c1 = List<int>.new()\n        c1.push(2)\n        host.push(c1.move)\n        let rc = parse_semantic_source_host(host, 0, 0, rows, diags, caps)\n        return \"NEG \" + rt_int_to_str(rc) + \"\\n\"\n    }\n")
+    rows.push("    let internal = rt_str_to_paged_bytes(\"fn main() int { return 1\")\n    if (paged_to_host_checked(internal, host) < 0) { return \"NEG -9\\n\" }\n    let rc = parse_semantic_source_host(host, 0, 0, rows, diags, caps)\n    return \"NEG \" + rt_int_to_str(rc) + \" DIAGS \" + rt_int_to_str(paged_len(diags) / 4) + \" LAYOUT \" + rt_int_to_str(paged_check_layout(diags, 32768)) + \"\\n\"\n}\n\n")
+    return 0
+}
+fn ast_tpl_c34(rows List<Str>) int {
+    rows.push("// AV endpoint for internal `parse_semantic_source` layout / non-empty-buffer guards.\npub fn aace_semantic_source_neg(mode str) Str {\n    var rows = paged_new()\n    var diags = paged_new()\n    var caps = paged_new()\n    if (mode == \"prepopulated_rows\") {\n")
+    rows.push("        paged_push(rows, 1)\n        let rc = parse_semantic_source(paged_new(), 0, 0, rows, diags, caps)\n        return \"NEG \" + rt_int_to_str(rc) + \" ROWS \" + rt_int_to_str(paged_len(rows)) + \"\\n\"\n    }\n    if (mode == \"prepopulated_diag\") {\n        paged_push(diags, 1)\n")
+    rows.push("        let rc = parse_semantic_source(paged_new(), 0, 0, rows, diags, caps)\n        return \"NEG \" + rt_int_to_str(rc) + \" DIAGS \" + rt_int_to_str(paged_len(diags)) + \"\\n\"\n    }\n    if (mode == \"prepopulated_caps\") {\n        paged_push(caps, 1)\n        let rc = parse_semantic_source(paged_new(), 0, 0, rows, diags, caps)\n")
+    rows.push("        return \"NEG \" + rt_int_to_str(rc) + \" CAPS \" + rt_int_to_str(paged_len(caps)) + \"\\n\"\n    }\n    // Two short non-tail chunks: internal layout must be 256, so -9.\n    var bad = paged_new()\n    var c0 = List<int>.new()\n    c0.push(102)\n")
+    return 0
+}
+fn ast_tpl_c35(rows List<Str>) int {
+    rows.push("    bad.push(c0.move)\n    var c1 = List<int>.new()\n    c1.push(110)\n    bad.push(c1.move)\n    let rc = parse_semantic_source(bad, 0, 0, rows, diags, caps)\n    return \"NEG \" + rt_int_to_str(rc) + \"\\n\"\n")
+    rows.push("}\n\n// AV endpoint for direct `parse_cst` (capture=false) lexer diagnostic retention.\npub fn aace_parse_cst_report(src str) Str {\n    let srcb = rt_str_to_paged_bytes(src)\n    var t = paged_new()\n")
+    rows.push("    var ef = paged_new()\n    var decls = paged_new()\n    var dmsg = paged_new()\n    let root = parse_cst(srcb, t, ef, decls, dmsg, 1048576, 67108864)\n    if (root < 0) { return \"CST_ERR \" + rt_int_to_str(root) + \"\\n\" }\n    var lex_rows = 0\n")
+    rows.push("    let dn = paged_len(dmsg) / 4\n    var i = 0\n    for (i < dn) {\n        if (paged_get(dmsg, i * 4) == 12) { lex_rows = lex_rows + 1 }\n        i = i + 1\n    }\n")
+    return 0
+}
+fn ast_tpl_c36(rows List<Str>) int {
+    rows.push("    return \"CST_OK lex_rows=\" + rt_int_to_str(lex_rows) + \"\\n\" + render_diags(dmsg)\n}\n\n// AV endpoint for `project_format_text` atomic validation (ordinal < 0).\npub fn aace_format_atomic_report(mode str) Str {\n    var nodes = paged_new()\n")
+    rows.push("    // node 0: [kind=0, start=0, len=10, fc=0, cc=0, exp=0, flags=8, decl=1]\n    paged_push2(nodes, 0, 0)\n    paged_push2(nodes, 10, 0)\n    paged_push2(nodes, 0, 0)\n    paged_push2(nodes, flag_generated(), 1)\n    // node 1: [kind=0, start=0, len=4, fc=0, cc=0, exp=0, flags=8, decl=ord]\n")
+    rows.push("    var ord = 1\n    if (mode == \"ordinal_neg\") { ord = -1 }\n    paged_push2(nodes, 0, 0)\n    paged_push2(nodes, 4, 0)\n    paged_push2(nodes, 0, 0)\n    paged_push2(nodes, flag_generated(), ord)\n")
+    rows.push("    var decls = paged_new()\n    paged_push2(decls, 5, 0)\n    paged_push(decls, 0)\n    var captures = paged_new()\n    // capture for node 0 (arena offset 0), then node 1 (arena offset 8)\n    paged_push2(captures, 0, 7)\n")
+    return 0
+}
+fn ast_tpl_c37(rows List<Str>) int {
+    rows.push("    paged_push(captures, 11)\n    paged_push2(captures, 8, 7)\n    paged_push(captures, 11)\n    let rc = project_format_text(nodes, decls, captures)\n    // Atomicity: when rc != 0, node 0 must remain unmodified.\n    return \"FMT_ATOMIC rc=\" + rt_int_to_str(rc) + \" s0=\" + rt_int_to_str(paged_get(nodes, 1)) + \" l0=\" + rt_int_to_str(paged_get(nodes, 2)) + \" f0=\" + rt_int_to_str(paged_get(nodes, 6)) + \" s1=\" + rt_int_to_str(paged_get(nodes, 9)) + \" l1=\" + rt_int_to_str(paged_get(nodes, 10)) + \" f1=\" + rt_int_to_str(paged_get(nodes, 14)) + \"\\n\"\n")
+    rows.push("}\n\n// AV endpoint for `paged_push_with` page-size and existing-layout guards.\npub fn aace_paged_push_with_report(mode str) Str {\n    var p = paged_new()\n    var page = 4\n")
+    rows.push("    if (mode == \"page_zero\") {\n        return \"PPW \" + rt_int_to_str(paged_push_with(p, 0, 9)) + \" LEN \" + rt_int_to_str(paged_len_with(p, 4)) + \"\\n\"\n    }\n    if (mode == \"page_huge\") {\n        return \"PPW \" + rt_int_to_str(paged_push_with(p, 65537, 9)) + \"\\n\"\n    }\n")
+    rows.push("    if (mode == \"bad_layout\") {\n        // short non-tail chunk (len 2) followed by another chunk -> invalid\n        var c0 = List<int>.new()\n        c0.push(1)\n        c0.push(2)\n        p.push(c0.move)\n")
+    return 0
+}
+fn ast_tpl_c38(rows List<Str>) int {
+    rows.push("        var c1 = List<int>.new()\n        c1.push(3)\n        p.push(c1.move)\n        return \"PPW \" + rt_int_to_str(paged_push_with(p, 4, 9)) + \"\\n\"\n    }\n    if (mode == \"chunk_too_big\") {\n")
+    rows.push("        // existing chunk longer than requested page -> invalid\n        var c0 = List<int>.new()\n        var i = 0\n        for (i < 5) {\n            c0.push(1)\n            i = i + 1\n")
+    rows.push("        }\n        p.push(c0.move)\n        return \"PPW \" + rt_int_to_str(paged_push_with(p, 4, 9)) + \"\\n\"\n    }\n    // Valid: fill page capacity 4 then auto-open the next page.\n    var k = 0\n")
+    rows.push("    for (k < 6) {\n        let rc = paged_push_with(p, 4, k)\n        if (rc != 0) { return \"PPW_VALID_FAIL \" + rt_int_to_str(rc) + \"\\n\" }\n        k = k + 1\n    }\n    return \"PPW_OK len=\" + rt_int_to_str(paged_len_with(p, 4)) + \" pages=\" + rt_int_to_str(p.len()) + \" last=\" + rt_int_to_str(p.get(p.len() - 1).len()) + \" v5=\" + rt_int_to_str(paged_get_with(p, 4, 5)) + \"\\n\"\n")
+    return 0
+}
+fn ast_tpl_c39(rows List<Str>) int {
+    rows.push("}\n\nfn b2i(b bool) int {\n    if (b) { return 1 }\n    return 0\n}\n")
+    rows.push("\n// AV endpoint for non-ASCII inputs to `rt_parse_int`, `rt_hex_to_bytes`, `identifier`.\npub fn aace_nonascii_report(mode str) Str {\n    if (mode == \"parse_int\") {\n        return \"PI_CN=\" + rt_int_to_str(rt_parse_int(\"中文\")) + \" PI_EMOJI=\" + rt_int_to_str(rt_parse_int(\"😀\")) + \" PI_OK=\" + rt_int_to_str(rt_parse_int(\"42\")) + \" PI_NEG=\" + rt_int_to_str(rt_parse_int(\"-5\")) + \" PI_MIX=\" + rt_int_to_str(rt_parse_int(\"12中\")) + \"\\n\"\n    }\n")
+    rows.push("    if (mode == \"hex\") {\n        let b1 = rt_hex_to_bytes(\"中文\")\n        let b2 = rt_hex_to_bytes(\"😀\")\n        let b3 = rt_hex_to_bytes(\"4142\")\n        return \"HX_CN=\" + rt_int_to_str(b1.len()) + \" HX_EMOJI=\" + rt_int_to_str(b2.len()) + \" HX_OK=\" + rt_int_to_str(b3.len()) + \" HX_B0=\" + rt_int_to_str(b3.get(0)) + \" HX_B1=\" + rt_int_to_str(b3.get(1)) + \"\\n\"\n    }\n")
+    rows.push("    if (mode == \"identifier\") {\n        return \"ID_CN=\" + rt_int_to_str(b2i(identifier(\"中文\"))) + \" ID_EMOJI=\" + rt_int_to_str(b2i(identifier(\"😀\"))) + \" ID_OK=\" + rt_int_to_str(b2i(identifier(\"abc_1\"))) + \" ID_MIX=\" + rt_int_to_str(b2i(identifier(\"a中\"))) + \" ID_EMPTY=\" + rt_int_to_str(b2i(identifier(\"\"))) + \"\\n\"\n    }\n    // APG hex path: non-ASCII strings must report `APG -1` (zero StrIndex trap).\n    let r1 = aace_apg_validate_report(\"中文\")\n    let r2 = aace_apg_validate_report(\"😀\")\n")
+    return 0
+}
+fn ast_tpl_c40(rows List<Str>) int {
+    rows.push("    let r3 = aace_apg_validate_report(\"4e47\")\n    let r4 = aace_apg_validate_report(\"00000000000000000000000000000000000000000000000000000000000000000000000000000000\")\n    return \"APG_CN=\" + r1 + \"APG_EMOJI=\" + r2 + \"APG_TRUNC=\" + r3 + \"APG_BADMAGIC=\" + r4\n}\n\nfn inc_find_tok_range(toks List<List<int>>, start int, end int, out List<int>) int {\n")
+    rows.push("    let nt = tok_count(toks)\n    var lo = 0\n    for (lo < nt && tok_end(toks, lo) <= start) { lo = lo + 1 }\n    var hi = lo\n    for (hi < nt && tok_start(toks, hi) < end) { hi = hi + 1 }\n    out.set(0, lo)\n")
+    rows.push("    out.set(1, hi)\n    return 0\n}\n\nfn inc_collect_reuse_cands(t List<List<int>>, ef List<List<int>>, decls List<List<int>>, toks List<List<int>>, root int, out List<List<int>>) int {\n    var stack = paged_new()\n")
+    rows.push("    var rng = paged_new()\n    paged_push2(rng, 0, 0)\n    var tr = List<int>.new()\n    tr.push(0)\n    tr.push(0)\n    paged_push(stack, root)\n")
+    return 0
+}
+fn ast_tpl_c41(rows List<Str>) int {
+    rows.push("    var sp = 1\n    for (sp > 0) {\n        sp = sp - 1\n        let node = paged_get(stack, sp)\n        let k = nk(t, node)\n        if (node != root && k >= rule_kind_base() && rule_is_reuse(k - rule_kind_base()) && !has_error_nodes(t, ef, node)) {\n")
+    rows.push("            abs_range(t, decls, node, rng)\n            let s = paged_get(rng, 0)\n            let e = paged_get(rng, 1)\n            if (e > s) {\n                inc_find_tok_range(toks, s, e, tr)\n                if (tr.get(1) > tr.get(0)) {\n")
+    rows.push("                    let origin = s\n                    paged_push2(out, k - rule_kind_base(), tr.get(0))\n                    paged_push2(out, node, origin)\n                    paged_push2(out, tr.get(0), tr.get(1))\n                }\n            }\n")
+    rows.push("        }\n        let cc = ncc(t, node)\n        let fc = nfc(t, node)\n        var c = cc - 1\n        for (c >= 0) {\n            let cn = paged_get(ef, (fc + c) * 2)\n")
+    return 0
+}
+fn ast_tpl_c42(rows List<Str>) int {
+    rows.push("            if (sp == paged_len(stack)) {\n                paged_push(stack, cn)\n            } else {\n                paged_set(stack, sp, cn)\n            }\n            sp = sp + 1\n")
+    rows.push("            c = c - 1\n        }\n    }\n    return 0\n}\n\n")
+    rows.push("// Payload format (all header numbers are UTF-8 byte offsets/lengths):\n//   \"<start>|<end>|<insert_bytes>|<old_bytes>\\n<old_src><insert_text>\"\n// Every slicing and splice below stays in the same byte domain as the parser's\n// token/tree offsets, so CJK/emoji inputs never mix scalar indices with UTF-8\n// byte offsets.\nfn inc_slice_bytes(src List<List<int>>, lo int, hi int, out List<List<int>>) int {\n")
+    rows.push("    var i = lo\n    for (i < hi) {\n        paged_push(out, paged_get(src, i))\n        i = i + 1\n    }\n    return 0\n")
+    return 0
+}
+fn ast_tpl_c43(rows List<Str>) int {
+    rows.push("}\n\n// Non-negative decimal field. `limit` is the payload byte count: a field can\n// never name an offset or length past it, so the value is refused by\n// subtraction before the multiply-add can overflow. Zeros and leading zeros\n// stay legal.\n")
+    rows.push("fn inc_parse_header_int(src List<List<int>>, lo int, hi int, limit int) int {\n    if (lo >= hi) { return -1 }\n    var i = lo\n    var acc = 0\n    for (i < hi) {\n        let c = paged_get(src, i)\n")
+    rows.push("        if (c < 48 || c > 57) { return -1 }\n        if (acc > (limit - (c - 48)) / 10) { return -1 }\n        acc = acc * 10 + (c - 48)\n        i = i + 1\n    }\n    return acc\n")
+    rows.push("}\n\nfn inc_copy_elems(src List<List<int>>, out List<List<int>>) int {\n    let n = paged_len(src)\n    var i = 0\n    for (i < n) {\n")
+    return 0
+}
+fn ast_tpl_c44(rows List<Str>) int {
+    rows.push("        paged_push(out, paged_get(src, i))\n        i = i + 1\n    }\n    return n\n}\n\n")
+    rows.push("// Shared incremental-vs-fresh comparison. Fills `idiags` / `fdiags` with the raw\n// diagnostic quadruples of both parses and `meta` with [fallback, matched,\n// reused_decls, reused_containers] (matched is -1 when the splice fell back).\nfn inc_compare_report(payload str, idiags List<List<int>>, fdiags List<List<int>>, meta List<int>) Str {\n    let pb = rt_str_to_paged_bytes(payload)\n    let n = paged_len(pb)\n")
+    rows.push("    var nl = -1\n    var i = 0\n    for (i < n) {\n        if (paged_get(pb, i) == 10) {\n            nl = i\n            break\n")
+    rows.push("        }\n        i = i + 1\n    }\n    if (nl < 0) { return \"BAD_PAYLOAD\\n\" }\n    var pipes = List<int>.new()\n    i = 0\n")
+    return 0
+}
+fn ast_tpl_c45(rows List<Str>) int {
+    rows.push("    for (i < nl) {\n        if (paged_get(pb, i) == 124) { pipes.push(i) }\n        i = i + 1\n    }\n    if (pipes.len() != 3) { return \"BAD_HEADER\\n\" }\n    let e_start = inc_parse_header_int(pb, 0, pipes.get(0), n)\n")
+    rows.push("    let e_end = inc_parse_header_int(pb, pipes.get(0) + 1, pipes.get(1), n)\n    let ins_len = inc_parse_header_int(pb, pipes.get(1) + 1, pipes.get(2), n)\n    let old_len = inc_parse_header_int(pb, pipes.get(2) + 1, nl, n)\n    if (e_start < 0 || e_end < e_start || ins_len < 0 || old_len < e_end) {\n        return \"BAD_BOUNDS\\n\"\n    }\n")
+    rows.push("    if (nl + 1 + old_len + ins_len != n) { return \"BAD_BOUNDS\\n\" }\n    let old_b = paged_new()\n    inc_slice_bytes(pb, nl + 1, nl + 1 + old_len, old_b)\n    let new_b = paged_new()\n    inc_slice_bytes(pb, nl + 1, nl + 1 + e_start, new_b)\n    inc_slice_bytes(pb, nl + 1 + old_len, n, new_b)\n")
+    rows.push("    inc_slice_bytes(pb, nl + 1 + e_end, nl + 1 + old_len, new_b)\n    let delta = ins_len - (e_end - e_start)\n\n    var ot = paged_new()\n    var oef = paged_new()\n    var odecls = paged_new()\n")
+    return 0
+}
+fn ast_tpl_c46(rows List<Str>) int {
+    rows.push("    var odmsg = paged_new()\n    var old_toks = paged_new()\n    var old_lexd = paged_new()\n    let oroot = parse_with_tables(old_b, ot, oef, odecls, odmsg, 1048576, 67108864, old_toks, old_lexd)\n\n    var ft = paged_new()\n")
+    rows.push("    var fef = paged_new()\n    var fdecls = paged_new()\n    var fdmsg = paged_new()\n    var ftoks = paged_new()\n    var flexd = paged_new()\n    let froot = parse_with_tables(new_b, ft, fef, fdecls, fdmsg, 1048576, 67108864, ftoks, flexd)\n")
+    rows.push("    if (oroot < 0 || froot < 0) { return \"PARSE_ERR\\n\" }\n    let fresh_canon = cst_canonical(ft, fef, fdecls, froot)\n    let fresh_diags = render_diags(fdmsg)\n    inc_copy_elems(fdmsg, fdiags)\n\n    var inc_toks = paged_new()\n")
+    rows.push("    var splice = paged_new()\n    var inc_lexd = paged_new()\n    let inc_ok = incremental_lex_diags(old_toks, old_lexd, new_b, paged_len(new_b), e_start, e_end, delta, inc_toks, inc_lexd, splice)\n    let fb = paged_get(splice, 1)\n    if (inc_ok == 0) {\n        meta.push(fb)\n")
+    return 0
+}
+fn ast_tpl_c47(rows List<Str>) int {
+    rows.push("        meta.push(-1)\n        meta.push(0)\n        meta.push(0)\n        return \"MATCH 1 REUSED_DECLS 0 REUSED_CONTAINERS 0 FALLBACK \" + rt_int_to_str(fb) + \"\\n\"\n    }\n\n")
+    rows.push("    let new_base = paged_get(splice, 3)\n    let old_base = paged_get(splice, 4)\n    let prefix_len = paged_get(splice, 5)\n    let inc_ntoks = paged_get(splice, 6)\n\n    // Collect top-level decl graft candidates (sorted by old_tok_idx). A decl\n")
+    rows.push("    // holding error nodes is re-parsed instead: a graft copies tree nodes only,\n    // so the recovery diagnostics of its original parse would be lost.\n    var gcand = paged_new()\n    var rng = paged_new()\n    paged_push2(rng, 0, 0)\n    var tr = List<int>.new()\n")
+    rows.push("    tr.push(0)\n    tr.push(0)\n    let nd = paged_len(odecls) / 3\n    var di = 0\n    for (di < nd) {\n        let onode = paged_get(odecls, di * 3 + 1)\n")
+    return 0
+}
+fn ast_tpl_c48(rows List<Str>) int {
+    rows.push("        abs_range(ot, odecls, onode, rng)\n        let ds = paged_get(rng, 0)\n        let de = paged_get(rng, 1)\n        if ((de <= e_start || ds >= e_end) && !has_error_nodes(ot, oef, onode)) {\n            inc_find_tok_range(old_toks, ds, de, tr)\n            if (tr.get(1) > tr.get(0)) {\n")
+    rows.push("                paged_push2(gcand, tr.get(0), di)\n                paged_push2(gcand, tr.get(0), tr.get(1))\n            }\n        }\n        di = di + 1\n    }\n")
+    rows.push("\n    // Collect Parser v4 @reuse container candidates strictly outside the edited range.\n    var greuse_all = paged_new()\n    inc_collect_reuse_cands(ot, oef, odecls, old_toks, oroot, greuse_all)\n    var greuse = paged_new()\n    var ri = 0\n")
+    rows.push("    let rcnt = paged_len(greuse_all) / 6\n    for (ri < rcnt) {\n        let rb = ri * 6\n        let tlo = paged_get(greuse_all, rb + 4)\n        let thi = paged_get(greuse_all, rb + 5)\n        let s0 = tok_start(old_toks, tlo)\n")
+    return 0
+}
+fn ast_tpl_c49(rows List<Str>) int {
+    rows.push("        let e0 = tok_end(old_toks, thi - 1)\n        if (e0 <= e_start || s0 >= e_end) {\n            paged_push2(greuse, paged_get(greuse_all, rb), paged_get(greuse_all, rb + 1))\n            paged_push2(greuse, paged_get(greuse_all, rb + 2), paged_get(greuse_all, rb + 3))\n            paged_push2(greuse, tlo, thi)\n        }\n")
+    rows.push("        ri = ri + 1\n    }\n\n    var gshift = paged_new()\n    paged_push2(gshift, e_end, delta)\n    var ginfo = paged_new()\n")
+    rows.push("    paged_push2(ginfo, 1, new_base)\n    paged_push2(ginfo, old_base, prefix_len)\n    paged_push2(ginfo, 0, 0)\n\n    var it = paged_new()\n    var ief = paged_new()\n")
+    rows.push("    var idecls = paged_new()\n    var idmsg = paged_new()\n    let iroot = parse_tokens_with_reuse(inc_toks, new_b, it, ief, idecls, idmsg, ot, oef, odecls, gcand, greuse, gshift, ginfo, 1048576, 67108864, inc_ntoks, List<int>.new())\n    if (iroot < 0) { return \"INC_ERR \" + rt_int_to_str(iroot) + \"\\n\" }\n    let inc_canon = cst_canonical(it, ief, idecls, iroot)\n    ast_merge_lex_diags(inc_lexd, idmsg)\n")
+    return 0
+}
+fn ast_tpl_c50(rows List<Str>) int {
+    rows.push("    inc_copy_elems(idmsg, idiags)\n    let inc_diags = render_diags(idmsg)\n    let reused_decls = paged_get(ginfo, 4)\n    let reused_containers = paged_get(ginfo, 5)\n    var matched = 0\n    if (inc_canon == fresh_canon && inc_diags == fresh_diags) { matched = 1 }\n")
+    rows.push("    meta.push(fb)\n    meta.push(matched)\n    meta.push(reused_decls)\n    meta.push(reused_containers)\n    if (matched == 1) {\n        return \"MATCH 1 REUSED_DECLS \" + rt_int_to_str(reused_decls) + \" REUSED_CONTAINERS \" + rt_int_to_str(reused_containers) + \" FALLBACK 0\\n\"\n")
+    rows.push("    }\n    return \"MATCH 0 REUSED_DECLS \" + rt_int_to_str(reused_decls) + \" REUSED_CONTAINERS \" + rt_int_to_str(reused_containers) + \" FALLBACK 0\\nFRESH\\n\" + fresh_canon + \"INC\\n\" + inc_canon\n}\n\npub fn aace_incremental_report(payload str) Str {\n    return inc_compare_report(payload, paged_new(), paged_new(), List<int>.new())\n")
+    rows.push("}\n\n// AV endpoint exposing the incremental lexer diagnostics: fallback reason,\n// match flag and both rendered diagnostic lists (fresh vs incremental).\npub fn aace_incremental_diag_report(payload str) Str {\n    var idiags = paged_new()\n")
+    return 0
+}
+fn ast_tpl_c51(rows List<Str>) int {
+    rows.push("    var fdiags = paged_new()\n    var meta = List<int>.new()\n    let _keep = inc_compare_report(payload, idiags, fdiags, meta)\n    return \"FB \" + rt_int_to_str(meta.get(0)) + \" MATCH \" + rt_int_to_str(meta.get(1)) + \" REUSED_DECLS \" + rt_int_to_str(meta.get(2)) + \" REUSED_CONTAINERS \" + rt_int_to_str(meta.get(3)) + \"\\nFRESH\\n\" + render_diags(fdiags) + \"INC\\n\" + render_diags(idiags)\n}\n\n")
+    rows.push("pub fn aace_apg_validate_report(hex str) Str {\n    let bytes = rt_hex_to_bytes(hex)\n    if (bytes.len() == 0) { return \"APG -1\\n\" }\n    let code = rt_validate_apg_header(bytes)\n    return \"APG \" + rt_int_to_str(code) + \"\\n\"\n}\n")
+    return 0
+}
+
+fn ast_tpl_g0(rows List<Str>) int {
+    let _c0 = ast_tpl_c0(rows)
+    let _c1 = ast_tpl_c1(rows)
+    let _c2 = ast_tpl_c2(rows)
+    let _c3 = ast_tpl_c3(rows)
+    let _c4 = ast_tpl_c4(rows)
+    let _c5 = ast_tpl_c5(rows)
+    let _c6 = ast_tpl_c6(rows)
+    let _c7 = ast_tpl_c7(rows)
+    let _c8 = ast_tpl_c8(rows)
+    let _c9 = ast_tpl_c9(rows)
+    let _c10 = ast_tpl_c10(rows)
+    let _c11 = ast_tpl_c11(rows)
+    let _c12 = ast_tpl_c12(rows)
+    let _c13 = ast_tpl_c13(rows)
+    let _c14 = ast_tpl_c14(rows)
+    let _c15 = ast_tpl_c15(rows)
+    return 0
+}
+
+fn ast_tpl_g1(rows List<Str>) int {
+    let _c16 = ast_tpl_c16(rows)
+    let _c17 = ast_tpl_c17(rows)
+    let _c18 = ast_tpl_c18(rows)
+    let _c19 = ast_tpl_c19(rows)
+    let _c20 = ast_tpl_c20(rows)
+    let _c21 = ast_tpl_c21(rows)
+    let _c22 = ast_tpl_c22(rows)
+    let _c23 = ast_tpl_c23(rows)
+    let _c24 = ast_tpl_c24(rows)
+    let _c25 = ast_tpl_c25(rows)
+    let _c26 = ast_tpl_c26(rows)
+    let _c27 = ast_tpl_c27(rows)
+    let _c28 = ast_tpl_c28(rows)
+    let _c29 = ast_tpl_c29(rows)
+    let _c30 = ast_tpl_c30(rows)
+    let _c31 = ast_tpl_c31(rows)
+    return 0
+}
+
+fn ast_tpl_g2(rows List<Str>) int {
+    let _c32 = ast_tpl_c32(rows)
+    let _c33 = ast_tpl_c33(rows)
+    let _c34 = ast_tpl_c34(rows)
+    let _c35 = ast_tpl_c35(rows)
+    let _c36 = ast_tpl_c36(rows)
+    let _c37 = ast_tpl_c37(rows)
+    let _c38 = ast_tpl_c38(rows)
+    let _c39 = ast_tpl_c39(rows)
+    let _c40 = ast_tpl_c40(rows)
+    let _c41 = ast_tpl_c41(rows)
+    let _c42 = ast_tpl_c42(rows)
+    let _c43 = ast_tpl_c43(rows)
+    let _c44 = ast_tpl_c44(rows)
+    let _c45 = ast_tpl_c45(rows)
+    let _c46 = ast_tpl_c46(rows)
+    let _c47 = ast_tpl_c47(rows)
+    return 0
+}
+
+fn ast_tpl_g3(rows List<Str>) int {
+    let _c48 = ast_tpl_c48(rows)
+    let _c49 = ast_tpl_c49(rows)
+    let _c50 = ast_tpl_c50(rows)
+    let _c51 = ast_tpl_c51(rows)
+    return 0
+}
+
+pub fn tpl_push_ast(rows List<Str>) int {
+    let _g0 = ast_tpl_g0(rows)
+    let _g1 = ast_tpl_g1(rows)
+    let _g2 = ast_tpl_g2(rows)
+    let _g3 = ast_tpl_g3(rows)
+    return 0
+}

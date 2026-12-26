@@ -1,0 +1,1021 @@
+// @auto-parser-auto (PLAN-022 / M7 B1 pure Auto full 5-module AACE frontend emitter)
+// Emits full, executable aace_frontend_rt.at, aace_gen_kinds.at, aace_gen_lexer.at,
+// aace_gen_parser.at, and aace_gen_ast.at matching Rust `aace_codegen.rs` byte-for-byte.
+// Pure Auto, LF-only, zero std.* imports.
+
+use app.gx_crypto.gx_join
+use app.gx_crypto.gx_int_to_str
+use app.gx_crypto.gx_i64_to_str
+use app.gx_crypto.gx_escape_str
+use app.gx_crypto.gx_find_str
+use app.gx_crypto.gx_bit
+use app.gx_crypto.gx_str_utf8_len
+use app.gx_crypto.gx_push_str_utf8_flat
+use app.gx_crypto.gx_make_auto_fn_ident
+use app.gx_emit_tables.em_banner
+use app.gx_emit_tables.em_bin_str_table
+use app.gx_emit_tables.em_bin_int_table
+use app.gx_emit_tables.em_bin_i64_table
+use app.gx_emit_tables.em_bin_name_to_id
+use app.gx_emit_tables.em_bin_bool_set
+use app.gx_emit_tables.em_bin_sparse_i64_table
+use app.gx_tpl_rt.tpl_push_rt
+use app.gx_tpl_lex.tpl_push_lex
+use app.gx_tpl_par.tpl_push_par
+use app.gx_tpl_ast.tpl_push_ast
+
+fn em_profile_format_mode(gname str) int {
+    // Extract segment after last '/', then before first '+'
+    let n = gname.len()
+    var slash = -1
+    var i = 0
+    for (i < n) {
+        if gname.char_at(i).to_codepoint() == 47 { slash = i }
+        i = i + 1
+    }
+    let start = slash + 1
+    var end = n
+    i = start
+    for (i < n) {
+        if gname.char_at(i).to_codepoint() == 43 {
+            end = i
+            break
+        }
+        i = i + 1
+    }
+    let base = gname.slice(start, end)
+    if base == "auto" { return 1 }
+    if base == "scheduler" { return 2 }
+    if base == "aac" { return 3 }
+    return 0
+}
+
+fn em_bool_str(v int) Str {
+    if v != 0 { return "true" }
+    return "false"
+}
+
+fn em_seed_kinds_used(used List<Str>) int {
+    used.push("token_kind_base")
+    used.push("rule_kind_base")
+    used.push("kind_error")
+    used.push("kind_missing")
+    used.push("kind_call")
+    used.push("kind_postfix")
+    used.push("no_field")
+    used.push("token_kind")
+    used.push("rule_kind")
+    used.push("n_tokens")
+    used.push("n_rules")
+    used.push("n_fields")
+    used.push("n_pratt")
+    used.push("n_scan")
+    used.push("n_ctx")
+    used.push("start_rule")
+    used.push("grammar_name")
+    used.push("grammar_codec_version")
+    used.push("format_mode")
+    used.push("newline_significant")
+    used.push("has_indent")
+    used.push("overlay_count")
+    used.push("token_name")
+    used.push("token_name_len")
+    used.push("token_name_is")
+    used.push("find_token_kind")
+    used.push("rule_name")
+    used.push("rule_name_len")
+    used.push("rule_name_is")
+    used.push("find_rule_kind")
+    used.push("rule_expect")
+    used.push("rule_has_expect")
+    used.push("rule_is_recover")
+    used.push("rule_is_reuse")
+    used.push("is_domain_rule")
+    used.push("field_name")
+    used.push("field_name_len")
+    used.push("field_name_is")
+    used.push("find_field_id")
+    used.push("ctx_spelling")
+    used.push("ctx_role")
+    used.push("ctx_token")
+    used.push("ctx_is_domain")
+    used.push("ast_kind_name")
+    used.push("ast_kind_name_len")
+    used.push("ast_kind_is")
+    used.push("find_ast_kind")
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Module 1: aace_frontend_rt.at
+// ---------------------------------------------------------------------------
+
+pub fn emit_full_rt(
+    rows List<Str>,
+    gname str,
+    codec_ver int,
+    grammar_id str,
+    overlays_csv str,
+    domain_hash str,
+    source_hash str
+) int {
+    let _b = em_banner(rows, "aace_frontend_rt.at", gname, codec_ver, grammar_id, overlays_csv, domain_hash, source_hash)
+    return tpl_push_rt(rows)
+}
+
+// ---------------------------------------------------------------------------
+// Module 2: aace_gen_kinds.at
+// ---------------------------------------------------------------------------
+
+pub fn emit_full_kinds(
+    rows List<Str>,
+    gname str,
+    codec_ver int,
+    grammar_id str,
+    overlays_csv str,
+    overlay_count int,
+    domain_hash str,
+    source_hash str,
+    start_rule int,
+    nl_sig int,
+    has_indent int,
+    tok_names List<Str>,
+    scan_count int,
+    rule_names List<Str>,
+    rule_recover List<int>,
+    rule_reuse List<int>,
+    rule_has_expect List<int>,
+    rule_expect List<Str>,
+    field_names List<Str>,
+    pratt_count int,
+    ctx_spell List<Str>,
+    ctx_role List<Str>,
+    ctx_tok List<int>,
+    dom_role_names List<Str>,
+    dom_rule_ids List<int>,
+    dom_rule_role_ids List<int>
+) int {
+    let _b = em_banner(rows, "aace_gen_kinds.at", gname, codec_ver, grammar_id, overlays_csv, domain_hash, source_hash)
+    rows.push("use app.aace_frontend_rt.rt_bit\n\n")
+
+    rows.push("pub fn token_kind_base() int { return 1048576 }\n")
+    rows.push("pub fn rule_kind_base() int { return 2097152 }\n")
+    rows.push("pub fn kind_error() int { return -1 }\n")
+    rows.push("pub fn kind_missing() int { return -2 }\n")
+    rows.push("pub fn kind_call() int { return -3 }\n")
+    rows.push("pub fn kind_postfix() int { return -4 }\n")
+    rows.push("pub fn no_field() int { return -1 }\n")
+    rows.push("pub fn token_kind(t int) int { return 1048576 + t }\n")
+    rows.push("pub fn rule_kind(r int) int { return 2097152 + r }\n")
+    rows.push("pub fn n_tokens() int { return ")
+    rows.push(gx_int_to_str(tok_names.len()))
+    rows.push(" }\npub fn n_rules() int { return ")
+    rows.push(gx_int_to_str(rule_names.len()))
+    rows.push(" }\npub fn n_fields() int { return ")
+    rows.push(gx_int_to_str(field_names.len()))
+    rows.push(" }\npub fn n_pratt() int { return ")
+    rows.push(gx_int_to_str(pratt_count))
+    rows.push(" }\npub fn n_scan() int { return ")
+    rows.push(gx_int_to_str(scan_count))
+    rows.push(" }\npub fn n_ctx() int { return ")
+    rows.push(gx_int_to_str(ctx_spell.len()))
+    rows.push(" }\npub fn start_rule() int { return ")
+    rows.push(gx_int_to_str(start_rule))
+    rows.push(" }\npub fn grammar_name() Str { return ")
+    rows.push(gx_escape_str(gname))
+    rows.push(" }\npub fn grammar_codec_version() int { return ")
+    rows.push(gx_int_to_str(codec_ver))
+    rows.push(" }\npub fn format_mode() int { return ")
+    rows.push(gx_int_to_str(em_profile_format_mode(gname)))
+    rows.push(" }\npub fn newline_significant() bool { return ")
+    rows.push(em_bool_str(nl_sig))
+    rows.push(" }\npub fn has_indent() bool { return ")
+    rows.push(em_bool_str(has_indent))
+    rows.push(" }\npub fn overlay_count() int { return ")
+    rows.push(gx_int_to_str(overlay_count))
+    rows.push(" }\n\n")
+
+    var used = List<Str>.new()
+    let _su = em_seed_kinds_used(used)
+    var i = 0
+    for (i < tok_names.len()) {
+        let tn = tok_names.get(i).clone()
+        let cname = gx_make_auto_fn_ident("tok_", tn, i, used)
+        let kname = gx_make_auto_fn_ident("kind_tok_", tn, i, used)
+        rows.push("pub fn ")
+        rows.push(cname.clone())
+        rows.push("() int { return ")
+        rows.push(gx_int_to_str(i))
+        rows.push(" }\npub fn ")
+        rows.push(kname.clone())
+        rows.push("() int { return ")
+        rows.push(gx_int_to_str(1048576 + i))
+        rows.push(" }\n")
+        i = i + 1
+    }
+    i = 0
+    for (i < rule_names.len()) {
+        let rn = rule_names.get(i).clone()
+        let cname = gx_make_auto_fn_ident("rule_", rn, i, used)
+        let kname = gx_make_auto_fn_ident("kind_rule_", rn, i, used)
+        rows.push("pub fn ")
+        rows.push(cname.clone())
+        rows.push("() int { return ")
+        rows.push(gx_int_to_str(i))
+        rows.push(" }\npub fn ")
+        rows.push(kname.clone())
+        rows.push("() int { return ")
+        rows.push(gx_int_to_str(2097152 + i))
+        rows.push(" }\n")
+        i = i + 1
+    }
+    i = 0
+    for (i < field_names.len()) {
+        let fnm = field_names.get(i).clone()
+        let fname = gx_make_auto_fn_ident("field_", fnm, i, used)
+        rows.push("pub fn ")
+        rows.push(fname.clone())
+        rows.push("() int { return ")
+        rows.push(gx_int_to_str(i))
+        rows.push(" }\n")
+        i = i + 1
+    }
+    rows.push("\n")
+
+    // Token name / len / lookup tables
+    var tok_lens = List<int>.new()
+    i = 0
+    for (i < tok_names.len()) {
+        tok_lens.push(gx_str_utf8_len(tok_names.get(i).clone()))
+        i = i + 1
+    }
+    let _t1 = em_bin_str_table(rows, "token_name", tok_names, "")
+    let _t2 = em_bin_int_table(rows, "token_name_len", tok_lens, 0)
+    rows.push("pub fn token_name_is(id int, expected str) bool { return token_name(id) == expected }\n")
+    let _t3 = em_bin_name_to_id(rows, "find_token_kind", tok_names, 1048576, -99)
+    rows.push("\n")
+
+    // Rule name / len / expect / recover / reuse / domain tables
+    var rule_lens = List<int>.new()
+    var has_expect_ids = List<int>.new()
+    var recover_ids = List<int>.new()
+    var reuse_ids = List<int>.new()
+    i = 0
+    for (i < rule_names.len()) {
+        rule_lens.push(gx_str_utf8_len(rule_names.get(i).clone()))
+        if rule_has_expect.get(i) != 0 { has_expect_ids.push(i) }
+        if rule_recover.get(i) != 0 { recover_ids.push(i) }
+        if rule_reuse.get(i) != 0 { reuse_ids.push(i) }
+        i = i + 1
+    }
+    var dom_role_vals = List<i64>.new()
+    i = 0
+    for (i < dom_rule_role_ids.len()) {
+        dom_role_vals.push(dom_rule_role_ids.get(i).to(i64))
+        i = i + 1
+    }
+    let _r1 = em_bin_str_table(rows, "rule_name", rule_names, "")
+    let _r2 = em_bin_int_table(rows, "rule_name_len", rule_lens, 0)
+    rows.push("pub fn rule_name_is(id int, expected str) bool { return rule_name(id) == expected }\n")
+    let _r3 = em_bin_name_to_id(rows, "find_rule_kind", rule_names, 2097152, -99)
+    let _r4 = em_bin_str_table(rows, "rule_expect", rule_expect, "")
+    let _r5 = em_bin_bool_set(rows, "rule_has_expect", has_expect_ids)
+    let _r6 = em_bin_bool_set(rows, "rule_is_recover", recover_ids)
+    let _r7 = em_bin_bool_set(rows, "rule_is_reuse", reuse_ids)
+    let _r8 = em_bin_bool_set(rows, "is_domain_rule", dom_rule_ids)
+    rows.push("pub fn n_domain_roles() int { return ")
+    rows.push(gx_int_to_str(dom_role_names.len()))
+    rows.push(" }\npub fn domain_map_hash() Str { return ")
+    rows.push(gx_escape_str(domain_hash))
+    rows.push(" }\n")
+    let _d1 = em_bin_str_table(rows, "domain_role_name", dom_role_names, "")
+    let _d2 = em_bin_sparse_i64_table(rows, "domain_role_id", dom_rule_ids, dom_role_vals, -1i64, true)
+    rows.push("pub fn domain_role_of_rule(rule_id int) Str { let rid = domain_role_id(rule_id); if (rid < 0) { return \"\" }; return domain_role_name(rid) }\n\n")
+
+    // Field tables
+    var field_lens = List<int>.new()
+    i = 0
+    for (i < field_names.len()) {
+        field_lens.push(gx_str_utf8_len(field_names.get(i).clone()))
+        i = i + 1
+    }
+    let _f1 = em_bin_str_table(rows, "field_name", field_names, "")
+    let _f2 = em_bin_int_table(rows, "field_name_len", field_lens, 0)
+    rows.push("pub fn field_name_is(id int, expected str) bool { return field_name(id) == expected }\n")
+    let _f3 = em_bin_name_to_id(rows, "find_field_id", field_names, 0, -1)
+    rows.push("\n")
+
+    // Ctx tables
+    var ctx_dom_ids = List<int>.new()
+    i = 0
+    for (i < ctx_role.len()) {
+        if ctx_role.get(i).len() > 0 { ctx_dom_ids.push(i) }
+        i = i + 1
+    }
+    let _c1 = em_bin_str_table(rows, "ctx_spelling", ctx_spell, "")
+    let _c2 = em_bin_str_table(rows, "ctx_role", ctx_role, "")
+    let _c3 = em_bin_int_table(rows, "ctx_token", ctx_tok, -1)
+    let _c4 = em_bin_bool_set(rows, "ctx_is_domain", ctx_dom_ids)
+    rows.push("\n")
+
+    // Unified AST kind helpers
+    rows.push("pub fn ast_kind_name(k int) Str {\n    if (k >= 2097152) { return rule_name(k - 2097152) }\n    if (k >= 1048576) { return token_name(k - 1048576) }\n    if (k == -1) { return \"error\" }\n    if (k == -2) { return \"missing\" }\n    if (k == -3) { return \"call\" }\n    if (k == -4) { return \"postfix\" }\n    return \"unknown\"\n}\n\n")
+    rows.push("pub fn ast_kind_name_len(k int) int {\n    if (k >= 2097152) { return rule_name_len(k - 2097152) }\n    if (k >= 1048576) { return token_name_len(k - 1048576) }\n    if (k == -1) { return 5 }\n    if (k == -3) { return 4 }\n    return 7\n}\n\n")
+    rows.push("pub fn ast_kind_is(k int, expected str) bool {\n    if (k >= 2097152) { return rule_name_is(k - 2097152, expected) }\n    if (k >= 1048576) { return token_name_is(k - 1048576, expected) }\n    if (k == -1) { return expected == \"error\" }\n    if (k == -2) { return expected == \"missing\" }\n    if (k == -3) { return expected == \"call\" }\n    if (k == -4) { return expected == \"postfix\" }\n    return expected == \"unknown\"\n}\n\n")
+    rows.push("pub fn find_ast_kind(expected str) int {\n    let rk = find_rule_kind(expected)\n    if (rk >= 0) { return rk }\n    let tk = find_token_kind(expected)\n    if (tk >= 0) { return tk }\n    if (expected == \"error\") { return -1 }\n    if (expected == \"missing\") { return -2 }\n    if (expected == \"call\") { return -3 }\n    if (expected == \"postfix\") { return -4 }\n    if (expected == \"unknown\") { return -5 }\n    return -99\n}\n")
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Module 3: aace_gen_lexer.at
+// ---------------------------------------------------------------------------
+
+fn lex_intern_bytes(
+    s str,
+    pool List<int>,
+    intern_keys List<Str>,
+    intern_offs List<int>,
+    intern_lens List<int>,
+    out_pair List<int>
+) int {
+    let hit = gx_find_str(intern_keys, s)
+    if hit >= 0 {
+        out_pair.set(0, intern_offs.get(hit))
+        out_pair.set(1, intern_lens.get(hit))
+        return 0
+    }
+    let off = pool.len()
+    let _p = gx_push_str_utf8_flat(s, pool)
+    let blen = pool.len() - off
+    intern_keys.push(s.clone())
+    intern_offs.push(off)
+    intern_lens.push(blen)
+    out_pair.set(0, off)
+    out_pair.set(1, blen)
+    return 0
+}
+
+fn lex_cs4_to_5x30(cs4 List<i64>, cs_id int, out5 List<i64>) int {
+    var w = 0
+    for (w < 5) {
+        out5.set(w, 0i64)
+        w = w + 1
+    }
+    var c = 0
+    for (c < 128) {
+        let word32 = cs4.get(cs_id * 4 + c / 32)
+        if (word32 & gx_bit(c % 32)) != 0i64 {
+            let wi = c / 30
+            let bi = c % 30
+            out5.set(wi, out5.get(wi) | gx_bit(bi))
+        }
+        c = c + 1
+    }
+    return 0
+}
+
+fn lex_intern_cs(cs4 List<i64>, cs_id int, cstab List<i64>) int {
+    var w5 = List<i64>.new()
+    var k = 0
+    for (k < 5) {
+        w5.push(0i64)
+        k = k + 1
+    }
+    let _c = lex_cs4_to_5x30(cs4, cs_id, w5)
+    let n = cstab.len() / 5
+    var i = 0
+    for (i < n) {
+        if cstab.get(i * 5) == w5.get(0) && cstab.get(i * 5 + 1) == w5.get(1) && cstab.get(i * 5 + 2) == w5.get(2) && cstab.get(i * 5 + 3) == w5.get(3) && cstab.get(i * 5 + 4) == w5.get(4) {
+            return i * 5
+        }
+        i = i + 1
+    }
+    let idx = cstab.len()
+    k = 0
+    for (k < 5) {
+        cstab.push(w5.get(k))
+        k = k + 1
+    }
+    return idx
+}
+
+fn lex_ascii_lower_byte(b int) int {
+    if b >= 65 && b <= 90 { return b + 32 }
+    return b
+}
+
+fn lex_ascii_upper_byte(b int) int {
+    if b >= 97 && b <= 122 { return b - 32 }
+    return b
+}
+
+pub fn emit_full_lexer(
+    rows List<Str>,
+    gname str,
+    codec_ver int,
+    grammar_id str,
+    overlays_csv str,
+    domain_hash str,
+    source_hash str,
+    n_toks int,
+    scan_mtag List<int>,
+    scan_s1 List<Str>,
+    scan_s2 List<Str>,
+    scan_i1 List<int>,
+    scan_i2 List<int>,
+    scan_i3 List<int>,
+    scan_tok List<int>,
+    scan_trivia List<int>,
+    cs4 List<i64>,
+    indent_cfg List<int>
+) int {
+    let _b = em_banner(rows, "aace_gen_lexer.at", gname, codec_ver, grammar_id, overlays_csv, domain_hash, source_hash)
+    rows.push("use app.aace_frontend_rt.paged_new\nuse app.aace_frontend_rt.paged_len\nuse app.aace_frontend_rt.paged_get\nuse app.aace_frontend_rt.paged_set\nuse app.aace_frontend_rt.paged_push\nuse app.aace_frontend_rt.paged_push2\nuse app.aace_frontend_rt.paged_truncate\nuse app.aace_frontend_rt.rt_bit\nuse app.aace_frontend_rt.rt_hard_len\nuse app.aace_frontend_rt.rt_byte_at\nuse app.aace_frontend_rt.rt_ascii_lower\nuse app.aace_frontend_rt.rt_scan_string\nuse app.aace_frontend_rt.rt_count_newlines\nuse app.aace_gen_kinds.n_tokens\nuse app.aace_gen_kinds.n_scan\n\n")
+
+    var pool = List<int>.new()
+    var intern_keys = List<Str>.new()
+    var intern_offs = List<int>.new()
+    var intern_lens = List<int>.new()
+    var pair = List<int>.new()
+    pair.push(0)
+    pair.push(0)
+    var cstab = List<i64>.new()
+
+    // 256 buckets stored as List<List<int>>
+    var buckets = List<List<int>>.new()
+    var bi = 0
+    for (bi < 256) {
+        buckets.push(List<int>.new())
+        bi = bi + 1
+    }
+
+    var trivia_flags = List<int>.new()
+    var ti = 0
+    for (ti < n_toks) {
+        trivia_flags.push(0)
+        ti = ti + 1
+    }
+
+    let n_scan = scan_mtag.len()
+    var lit_lens = List<int>.new()
+    var meta_tab = List<i64>.new()
+    var a_keys = List<int>.new()
+    var a_vals = List<i64>.new()
+    var b_keys = List<int>.new()
+    var b_vals = List<i64>.new()
+    var c_keys = List<int>.new()
+    var c_vals = List<i64>.new()
+    var d_keys = List<int>.new()
+    var d_vals = List<i64>.new()
+    var e_keys = List<int>.new()
+    var e_vals = List<i64>.new()
+    var has_range = 0
+
+    var ri = 0
+    for (ri < n_scan) {
+        let mtag = scan_mtag.get(ri)
+        let s1 = scan_s1.get(ri).clone()
+        let s2 = scan_s2.get(ri).clone()
+        let i1 = scan_i1.get(ri)
+        let i2 = scan_i2.get(ri)
+        let i3 = scan_i3.get(ri)
+        let tok = scan_tok.get(ri)
+        let triv = scan_trivia.get(ri)
+
+        var a = 0
+        var bv = 0
+        var c = 0
+        var d = 0
+        var e = 0
+        var llen = 0
+
+        if mtag == 0 {
+            // Literal(s1)
+            if s1 == ".." { has_range = 1 }
+            let _ip = lex_intern_bytes(s1, pool, intern_keys, intern_offs, intern_lens, pair)
+            a = pair.get(0)
+            bv = pair.get(1)
+            llen = bv
+            if bv > 0 {
+                let b0 = pool.get(a)
+                var bk = buckets.remove(b0)
+                bk.push(ri)
+                buckets.insert(b0, bk.move)
+            }
+        } else if mtag == 1 {
+            // Charset { first=i1, cont=i2, min_len=i3 }
+            var ch = 0
+            for (ch < 128) {
+                if (cs4.get(i1 * 4 + ch / 32) & gx_bit(ch % 32)) != 0i64 {
+                    var bk = buckets.remove(ch)
+                    bk.push(ri)
+                    buckets.insert(ch, bk.move)
+                }
+                ch = ch + 1
+            }
+            a = lex_intern_cs(cs4, i1, cstab)
+            bv = 0
+            c = i3
+            d = lex_intern_cs(cs4, i2, cstab)
+            e = 0
+        } else if mtag == 2 {
+            // LineComment(s1)
+            let _ip = lex_intern_bytes(s1, pool, intern_keys, intern_offs, intern_lens, pair)
+            a = pair.get(0)
+            bv = pair.get(1)
+            llen = bv
+            if bv > 0 {
+                let b0 = pool.get(a)
+                var bk = buckets.remove(b0)
+                bk.push(ri)
+                buckets.insert(b0, bk.move)
+            }
+        } else if mtag == 3 {
+            // BlockComment { start=s1, end=s2, nested=i1 }
+            let _ip1 = lex_intern_bytes(s1, pool, intern_keys, intern_offs, intern_lens, pair)
+            a = pair.get(0)
+            bv = pair.get(1)
+            llen = bv
+            let _ip2 = lex_intern_bytes(s2, pool, intern_keys, intern_offs, intern_lens, pair)
+            c = pair.get(0)
+            d = pair.get(1)
+            e = i1
+            if bv > 0 {
+                let b0 = pool.get(a)
+                var bk = buckets.remove(b0)
+                bk.push(ri)
+                buckets.insert(b0, bk.move)
+            }
+        } else if mtag == 4 {
+            // StringLit { quote=i1, escape=i2 }
+            a = i1
+            bv = i2
+            var bk = buckets.remove(i1)
+            bk.push(ri)
+            buckets.insert(i1, bk.move)
+        } else if mtag == 5 {
+            // LineText { start=s1, close=i1 }
+            let _ip = lex_intern_bytes(s1, pool, intern_keys, intern_offs, intern_lens, pair)
+            a = pair.get(0)
+            bv = pair.get(1)
+            llen = bv
+            c = i1
+            if bv > 0 {
+                let b0 = pool.get(a)
+                var bk = buckets.remove(b0)
+                bk.push(ri)
+                buckets.insert(b0, bk.move)
+            }
+        } else if mtag == 6 {
+            // LiteralIgnoreCase(s1)
+            let _ip = lex_intern_bytes(s1, pool, intern_keys, intern_offs, intern_lens, pair)
+            a = pair.get(0)
+            bv = pair.get(1)
+            llen = bv
+            if bv > 0 {
+                let b0 = pool.get(a)
+                let lo = lex_ascii_lower_byte(b0)
+                let hi = lex_ascii_upper_byte(b0)
+                var bk1 = buckets.remove(lo)
+                bk1.push(ri)
+                buckets.insert(lo, bk1.move)
+                if hi != lo {
+                    var bk2 = buckets.remove(hi)
+                    bk2.push(ri)
+                    buckets.insert(hi, bk2.move)
+                }
+            }
+        } else {
+            // DelimitedString { start=s1, end=s2, escape=i1 }
+            let _ip1 = lex_intern_bytes(s1, pool, intern_keys, intern_offs, intern_lens, pair)
+            a = pair.get(0)
+            bv = pair.get(1)
+            llen = bv
+            let _ip2 = lex_intern_bytes(s2, pool, intern_keys, intern_offs, intern_lens, pair)
+            c = pair.get(0)
+            d = pair.get(1)
+            e = i1
+            if bv > 0 {
+                let b0 = pool.get(a)
+                var bk = buckets.remove(b0)
+                bk.push(ri)
+                buckets.insert(b0, bk.move)
+            }
+        }
+
+        lit_lens.push(llen)
+        if triv != 0 { trivia_flags.set(tok, 2) }
+        meta_tab.push(mtag.to(i64) + triv.to(i64) * 8i64 + tok.to(i64) * 65536i64)
+        if a != 0 {
+            a_keys.push(ri)
+            a_vals.push(a.to(i64))
+        }
+        if bv != 0 {
+            b_keys.push(ri)
+            b_vals.push(bv.to(i64))
+        }
+        if c != 0 {
+            c_keys.push(ri)
+            c_vals.push(c.to(i64))
+        }
+        if d != 0 {
+            d_keys.push(ri)
+            d_vals.push(d.to(i64))
+        }
+        if e != 0 {
+            e_keys.push(ri)
+            e_vals.push(e.to(i64))
+        }
+        ri = ri + 1
+    }
+
+    // Sort each bucket by lit_len DESC, ri ASC, and build CSR [257 offsets][rule_ids]
+    var csr = List<int>.new()
+    var acc = 257
+    bi = 0
+    for (bi < 256) {
+        csr.push(acc)
+        acc = acc + buckets.get(bi).len()
+        bi = bi + 1
+    }
+    csr.push(acc)
+
+    bi = 0
+    for (bi < 256) {
+        var bk = buckets.remove(bi)
+        let bn = bk.len()
+        var i = 1
+        for (i < bn) {
+            let cur = bk.get(i)
+            let clen = lit_lens.get(cur)
+            var j = i - 1
+            for (j >= 0) {
+                let prev = bk.get(j)
+                let plen = lit_lens.get(prev)
+                if clen > plen || (clen == plen && cur < prev) {
+                    bk.set(j + 1, prev)
+                    j = j - 1
+                } else {
+                    break
+                }
+            }
+            bk.set(j + 1, cur)
+            i = i + 1
+        }
+        i = 0
+        for (i < bn) {
+            csr.push(bk.get(i))
+            i = i + 1
+        }
+        buckets.insert(bi, bk.move)
+        bi = bi + 1
+    }
+
+    // Contextual line_text collisions
+    var lt_coll = List<int>.new()
+    var lt_ctx_ids = List<int>.new()
+    ri = 0
+    for (ri < n_scan) {
+        if scan_mtag.get(ri) == 5 {
+            let start = scan_s1.get(ri).clone()
+            var has_c = 0
+            var li = 0
+            for (li < n_scan) {
+                if scan_mtag.get(li) == 0 && scan_s1.get(li).clone() == start {
+                    lt_coll.push(ri)
+                    lt_coll.push(scan_tok.get(li))
+                    has_c = 1
+                }
+                li = li + 1
+            }
+            if has_c != 0 { lt_ctx_ids.push(ri) }
+        }
+        ri = ri + 1
+    }
+
+    var trivia_ids = List<int>.new()
+    ti = 0
+    for (ti < n_toks) {
+        if trivia_flags.get(ti) != 0 { trivia_ids.push(ti) }
+        ti = ti + 1
+    }
+
+    let _e1 = em_bin_int_table(rows, "lex_pool_byte", pool, 0)
+    let _e2 = em_bin_i64_table(rows, "lex_cstab_word", cstab, 0i64)
+    let _e3 = em_bin_int_table(rows, "lex_csr_val", csr, 0)
+    let _e4 = em_bin_int_table(rows, "lex_lt_coll_at", lt_coll, 0)
+    rows.push("pub fn lex_lt_coll_len() int { return ")
+    rows.push(gx_int_to_str(lt_coll.len()))
+    rows.push(" }\n")
+    let _e5 = em_bin_i64_table(rows, "lex_rule_meta", meta_tab, 0i64)
+    let _e6 = em_bin_sparse_i64_table(rows, "lex_rule_a", a_keys, a_vals, 0i64, false)
+    let _e7 = em_bin_sparse_i64_table(rows, "lex_rule_b", b_keys, b_vals, 0i64, false)
+    let _e8 = em_bin_sparse_i64_table(rows, "lex_rule_c", c_keys, c_vals, 0i64, false)
+    let _e9 = em_bin_sparse_i64_table(rows, "lex_rule_d", d_keys, d_vals, 0i64, false)
+    let _e10 = em_bin_sparse_i64_table(rows, "lex_rule_e", e_keys, e_vals, 0i64, false)
+    let _e11 = em_bin_bool_set(rows, "lex_tok_is_trivia", trivia_ids)
+    let _e12 = em_bin_bool_set(rows, "lex_is_contextual_lt", lt_ctx_ids)
+
+    rows.push("pub fn has_range_token() bool { return ")
+    rows.push(em_bool_str(has_range))
+    rows.push(" }\npub fn has_line_text_alternatives() bool { return ")
+    if lt_coll.len() > 0 { rows.push("true") } else { rows.push("false") }
+    rows.push(" }\n")
+    if indent_cfg.get(0) != 0 {
+        rows.push("pub fn indent_enabled() bool { return true }\n")
+        rows.push("fn indent_tok_nl() int { return ")
+        rows.push(gx_int_to_str(indent_cfg.get(1)))
+        rows.push(" }\nfn indent_tok_in() int { return ")
+        rows.push(gx_int_to_str(indent_cfg.get(2)))
+        rows.push(" }\nfn indent_tok_de() int { return ")
+        rows.push(gx_int_to_str(indent_cfg.get(3)))
+        rows.push(" }\nfn indent_tok_ws() int { return ")
+        rows.push(gx_int_to_str(indent_cfg.get(4)))
+        rows.push(" }\nfn indent_tok_comment() int { return ")
+        rows.push(gx_int_to_str(indent_cfg.get(5)))
+        rows.push(" }\nfn indent_tab_width() int { return ")
+        rows.push(gx_int_to_str(indent_cfg.get(6)))
+        rows.push(" }\n\n")
+    } else {
+        rows.push("pub fn indent_enabled() bool { return false }\nfn indent_tok_nl() int { return -1 }\nfn indent_tok_in() int { return -1 }\nfn indent_tok_de() int { return -1 }\nfn indent_tok_ws() int { return -1 }\nfn indent_tok_comment() int { return -1 }\nfn indent_tab_width() int { return 4 }\n\n")
+    }
+
+    return tpl_push_lex(rows)
+}
+
+// ---------------------------------------------------------------------------
+// Module 4: aace_gen_parser.at
+// ---------------------------------------------------------------------------
+
+pub fn emit_full_parser(
+    rows List<Str>,
+    gname str,
+    codec_ver int,
+    grammar_id str,
+    overlays_csv str,
+    domain_hash str,
+    source_hash str,
+    tok_names List<Str>,
+    n_rules int,
+    rule_alt_start List<int>,
+    rule_alt_count List<int>,
+    alt_step_start List<int>,
+    alt_step_count List<int>,
+    step_mtag List<int>,
+    step_aref List<int>,
+    step_rep List<int>,
+    step_same_line List<int>,
+    step_cut List<int>,
+    step_field_p1 List<int>,
+    pratt_prim List<int>,
+    pratt_op_start List<int>,
+    pratt_op_count List<int>,
+    pratt_go List<int>,
+    pratt_gc List<int>,
+    pratt_has_cp List<int>,
+    pratt_cpo List<int>,
+    pratt_cpc List<int>,
+    pratt_cp_csl List<int>,
+    pratt_ca List<int>,
+    pratt_pt List<int>,
+    op_tok List<int>,
+    op_bind List<int>,
+    op_assoc List<int>,
+    op_rhs_nl List<int>,
+    ctx_spell List<Str>,
+    ctx_tok List<int>,
+    sep_ids List<int>,
+    stmt_end_ids List<int>,
+    sync_ids List<int>
+) int {
+    let _b = em_banner(rows, "aace_gen_parser.at", gname, codec_ver, grammar_id, overlays_csv, domain_hash, source_hash)
+    rows.push("use app.aace_frontend_rt.paged_new\nuse app.aace_frontend_rt.paged_len\nuse app.aace_frontend_rt.paged_get\nuse app.aace_frontend_rt.paged_set\nuse app.aace_frontend_rt.paged_push\nuse app.aace_frontend_rt.paged_push2\nuse app.aace_frontend_rt.paged_push8\nuse app.aace_frontend_rt.rt_bit\nuse app.aace_frontend_rt.flag_missing\nuse app.aace_frontend_rt.flag_error\nuse app.aace_frontend_rt.flag_trivia\nuse app.aace_gen_kinds.token_kind\nuse app.aace_gen_kinds.rule_kind\nuse app.aace_gen_kinds.kind_call\nuse app.aace_gen_kinds.kind_postfix\nuse app.aace_gen_kinds.no_field\nuse app.aace_gen_kinds.n_tokens\nuse app.aace_gen_kinds.n_rules\nuse app.aace_gen_kinds.n_pratt\nuse app.aace_gen_kinds.start_rule\nuse app.aace_gen_kinds.newline_significant\nuse app.aace_gen_kinds.rule_is_recover\nuse app.aace_gen_kinds.rule_is_reuse\nuse app.aace_gen_kinds.rule_has_expect\nuse app.aace_gen_kinds.ctx_token\nuse app.aace_gen_kinds.ctx_spelling\nuse app.aace_gen_lexer.tok_count\nuse app.aace_gen_lexer.tok_token\nuse app.aace_gen_lexer.tok_start\nuse app.aace_gen_lexer.tok_end\nuse app.aace_gen_lexer.tok_line\nuse app.aace_gen_lexer.tok_error\nuse app.aace_gen_lexer.tok_trivia\nuse app.aace_gen_lexer.line_text_alternative\n\n")
+
+    // Precompute FIRST / NULLABLE fixed-point matching `aace_codegen.rs::precompute_first_nullable`
+    let nt = tok_names.len()
+    let width = (nt + 29) / 30
+    var firsts = List<i64>.new()
+    var i = 0
+    for (i < n_rules * width) {
+        firsts.push(0i64)
+        i = i + 1
+    }
+    var nullable = List<int>.new()
+    i = 0
+    for (i < n_rules) {
+        nullable.push(0)
+        i = i + 1
+    }
+    var changed = 1
+    for (changed != 0) {
+        changed = 0
+        var ri = 0
+        for (ri < n_rules) {
+            let as0 = rule_alt_start.get(ri)
+            let ac = rule_alt_count.get(ri)
+            var ai = 0
+            for (ai < ac) {
+                let aid = as0 + ai
+                let ss0 = alt_step_start.get(aid)
+                let sc = alt_step_count.get(aid)
+                var all_null = 1
+                var si = 0
+                for (si < sc) {
+                    let sid = ss0 + si
+                    let mtag = step_mtag.get(sid)
+                    let aref = step_aref.get(sid)
+                    if mtag == 0 || mtag == 4 {
+                        let idx = ri * width + aref / 30
+                        let bit = gx_bit(aref % 30)
+                        if (firsts.get(idx) & bit) == 0i64 {
+                            firsts.set(idx, firsts.get(idx) | bit)
+                            changed = 1
+                        }
+                        all_null = 0
+                        break
+                    } else if mtag == 3 {
+                        let t = ctx_tok.get(aref)
+                        let idx = ri * width + t / 30
+                        let bit = gx_bit(t % 30)
+                        if (firsts.get(idx) & bit) == 0i64 {
+                            firsts.set(idx, firsts.get(idx) | bit)
+                            changed = 1
+                        }
+                        all_null = 0
+                        break
+                    } else if mtag == 1 {
+                        var w = 0
+                        for (w < width) {
+                            let old = firsts.get(ri * width + w)
+                            let upd = old | firsts.get(aref * width + w)
+                            if upd != old {
+                                firsts.set(ri * width + w, upd)
+                                changed = 1
+                            }
+                            w = w + 1
+                        }
+                        if nullable.get(aref) == 0 {
+                            all_null = 0
+                            break
+                        }
+                    } else {
+                        // mtag == 2 (Pratt)
+                        let prim = pratt_prim.get(aref)
+                        var w = 0
+                        for (w < width) {
+                            let old = firsts.get(ri * width + w)
+                            let upd = old | firsts.get(prim * width + w)
+                            if upd != old {
+                                firsts.set(ri * width + w, upd)
+                                changed = 1
+                            }
+                            w = w + 1
+                        }
+                        if nullable.get(prim) == 0 {
+                            all_null = 0
+                            break
+                        }
+                    }
+                    si = si + 1
+                }
+                if all_null != 0 && nullable.get(ri) == 0 {
+                    nullable.set(ri, 1)
+                    changed = 1
+                }
+                ai = ai + 1
+            }
+            ri = ri + 1
+        }
+    }
+
+    var null_ids = List<int>.new()
+    i = 0
+    for (i < n_rules) {
+        if nullable.get(i) != 0 { null_ids.push(i) }
+        i = i + 1
+    }
+
+    var first_keys = List<int>.new()
+    var first_vals = List<i64>.new()
+    i = 0
+    for (i < firsts.len()) {
+        let w = firsts.get(i)
+        if w != 0i64 {
+            first_keys.push(i)
+            first_vals.push(w)
+        }
+        i = i + 1
+    }
+
+    // Pack pr_packed, pa_packed, ps_packed
+    var pr_packed = List<i64>.new()
+    i = 0
+    for (i < n_rules) {
+        pr_packed.push(rule_alt_start.get(i).to(i64) * 16384i64 + rule_alt_count.get(i).to(i64))
+        i = i + 1
+    }
+    var pa_packed = List<i64>.new()
+    i = 0
+    for (i < alt_step_start.len()) {
+        pa_packed.push(alt_step_start.get(i).to(i64) * 8192i64 + alt_step_count.get(i).to(i64))
+        i = i + 1
+    }
+    var ps_packed = List<i64>.new()
+    i = 0
+    for (i < step_mtag.len()) {
+        let v = step_mtag.get(i).to(i64) + step_rep.get(i).to(i64) * 8i64 + step_same_line.get(i).to(i64) * 64i64 + step_cut.get(i).to(i64) * 128i64 + step_field_p1.get(i).to(i64) * 256i64 + step_aref.get(i).to(i64) * 131072i64
+        ps_packed.push(v)
+        i = i + 1
+    }
+
+    // Open/close tokens from Pratt tables
+    var open_toks = List<int>.new()
+    var close_toks = List<int>.new()
+    i = 0
+    for (i < pratt_prim.len()) {
+        if pratt_go.get(i) >= 0 { open_toks.push(pratt_go.get(i)) }
+        if pratt_gc.get(i) >= 0 { close_toks.push(pratt_gc.get(i)) }
+        if pratt_has_cp.get(i) != 0 {
+            open_toks.push(pratt_cpo.get(i))
+            close_toks.push(pratt_cpc.get(i))
+        }
+        i = i + 1
+    }
+
+    // Ctx raw spelling bytes
+    var tcm_off = List<int>.new()
+    var tcm_len = List<int>.new()
+    var tcb_byte = List<int>.new()
+    i = 0
+    for (i < ctx_spell.len()) {
+        let off = tcb_byte.len()
+        let _p = gx_push_str_utf8_flat(ctx_spell.get(i).clone(), tcb_byte)
+        tcm_off.push(off)
+        tcm_len.push(tcb_byte.len() - off)
+        i = i + 1
+    }
+
+    // Name-like tokens (`ident` or starting with `r-`)
+    var name_like = List<int>.new()
+    i = 0
+    for (i < tok_names.len()) {
+        let tn = tok_names.get(i).clone()
+        if tn == "ident" || (tn.len() >= 2 && tn.slice(0, 2) == "r-") {
+            name_like.push(i)
+        }
+        i = i + 1
+    }
+
+    rows.push("pub fn first_word_width() int { return ")
+    rows.push(gx_int_to_str(width))
+    rows.push(" }\n")
+    let _p1 = em_bin_i64_table(rows, "pr_packed", pr_packed, 0i64)
+    let _p2 = em_bin_i64_table(rows, "pa_packed", pa_packed, 0i64)
+    let _p3 = em_bin_i64_table(rows, "ps_packed", ps_packed, 0i64)
+    let _p4 = em_bin_sparse_i64_table(rows, "par_first_word", first_keys, first_vals, 0i64, false)
+    let _p5 = em_bin_int_table(rows, "pp_primary_val", pratt_prim, 0)
+    let _p6 = em_bin_int_table(rows, "pp_op_start_val", pratt_op_start, 0)
+    let _p7 = em_bin_int_table(rows, "pp_op_count_val", pratt_op_count, 0)
+    let _p8 = em_bin_int_table(rows, "pp_group_open_val", pratt_go, -1)
+    let _p9 = em_bin_int_table(rows, "pp_group_close_val", pratt_gc, -1)
+    let _p10 = em_bin_int_table(rows, "pp_has_cp_val", pratt_has_cp, 0)
+    let _p11 = em_bin_int_table(rows, "pp_cp_open_val", pratt_cpo, -1)
+    let _p12 = em_bin_int_table(rows, "pp_cp_close_val", pratt_cpc, -1)
+    let _p13 = em_bin_int_table(rows, "pp_cp_csl_val", pratt_cp_csl, 0)
+    let _p14 = em_bin_int_table(rows, "pp_call_args_val", pratt_ca, -1)
+    let _p15 = em_bin_int_table(rows, "pp_postfix_tail_val", pratt_pt, -1)
+    let _p16 = em_bin_int_table(rows, "po_token_val", op_tok, -1)
+    let _p17 = em_bin_int_table(rows, "po_binding_val", op_bind, -1)
+    let _p18 = em_bin_int_table(rows, "po_assoc_val", op_assoc, 0)
+    let _p19 = em_bin_int_table(rows, "po_rhs_nl_val", op_rhs_nl, 0)
+    let _p20 = em_bin_int_table(rows, "tcm_off", tcm_off, 0)
+    let _p21 = em_bin_int_table(rows, "tcm_len", tcm_len, 0)
+    let _p22 = em_bin_int_table(rows, "tcb_byte", tcb_byte, 0)
+    let _b1 = em_bin_bool_set(rows, "par_is_nullable", null_ids)
+    let _b2 = em_bin_bool_set(rows, "par_in_sep_consume", sep_ids)
+    let _b3 = em_bin_bool_set(rows, "par_in_stmt_end", stmt_end_ids)
+    let _b4 = em_bin_bool_set(rows, "par_in_sync", sync_ids)
+    let _b5 = em_bin_bool_set(rows, "par_is_open_tok", open_toks)
+    let _b6 = em_bin_bool_set(rows, "par_is_close_tok", close_toks)
+    let _b7 = em_bin_bool_set(rows, "par_tok_is_name_like", name_like)
+    rows.push("\n")
+
+    return tpl_push_par(rows)
+}
+
+// ---------------------------------------------------------------------------
+// Module 5: aace_gen_ast.at
+// ---------------------------------------------------------------------------
+
+pub fn emit_full_ast(
+    rows List<Str>,
+    gname str,
+    codec_ver int,
+    grammar_id str,
+    overlays_csv str,
+    domain_hash str,
+    source_hash str
+) int {
+    let _b = em_banner(rows, "aace_gen_ast.at", gname, codec_ver, grammar_id, overlays_csv, domain_hash, source_hash)
+    return tpl_push_ast(rows)
+}

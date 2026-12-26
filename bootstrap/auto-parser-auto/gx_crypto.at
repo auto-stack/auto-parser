@@ -1,0 +1,1139 @@
+// @auto-parser-auto (PLAN-022 / M7 B1 pure Auto crypto, paged byte buffers, and string helpers)
+// Pure Auto, LF-only, zero std.* imports.
+
+pub fn gx_join(rows List<Str>, count int) Str {
+    if count == 0 { return "" }
+    if count == 1 { return rows.remove(rows.len() - 1) }
+    let nright = count / 2
+    let right = gx_join(rows, nright)
+    let left = gx_join(rows, count - nright)
+    return left + right
+}
+
+pub fn gx_chunk64_rec(s str, out List<Str>) int {
+    let n = s.len()
+    if n == 0 { return 0 }
+    if n <= 64 {
+        out.push(s.clone())
+        return 0
+    }
+    var mid = (n / 128) * 64
+    if mid == 0 { mid = 64 }
+    let _l = gx_chunk64_rec(s.slice(0, mid), out)
+    let _r = gx_chunk64_rec(s.slice(mid, n), out)
+    return 0
+}
+
+pub fn gx_chunks_to_cps(chunks List<Str>, cps List<List<int>>) int {
+    var ci = 0
+    for (ci < chunks.len()) {
+        let ch = chunks.get(ci).clone()
+        let cl = ch.len()
+        var page = List<int>.new()
+        var j = 0
+        for (j < cl) {
+            page.push(ch.char_at(j).to_codepoint())
+            j = j + 1
+        }
+        cps.push(page.move)
+        ci = ci + 1
+    }
+    return 0
+}
+
+pub fn gx_cp_len(cps List<List<int>>) int {
+    let pages = cps.len()
+    if pages == 0 { return 0 }
+    return (pages - 1) * 64 + cps.get(pages - 1).len()
+}
+
+pub fn gx_cp_at(cps List<List<int>>, i int) int {
+    return cps.get(i / 64).get(i % 64)
+}
+
+pub fn gx_chunk_slice(chunks List<Str>, lo int, hi int) Str {
+    if hi <= lo { return "" }
+    let c0 = lo / 64
+    let o0 = lo % 64
+    let c1 = (hi - 1) / 64
+    let o1 = ((hi - 1) % 64) + 1
+    if c0 == c1 {
+        let one = chunks.get(c0).clone()
+        return one.slice(o0, o1).clone()
+    }
+    var parts = List<Str>.new()
+    let first = chunks.get(c0).clone()
+    parts.push(first.slice(o0, first.len()).clone())
+    var ci = c0 + 1
+    for (ci < c1) {
+        parts.push(chunks.get(ci).clone())
+        ci = ci + 1
+    }
+    let last = chunks.get(c1).clone()
+    parts.push(last.slice(0, o1).clone())
+    return gx_join(parts, parts.len())
+}
+
+fn gx_digit(d int) Str {
+    if d == 0 { return "0" }
+    if d == 1 { return "1" }
+    if d == 2 { return "2" }
+    if d == 3 { return "3" }
+    if d == 4 { return "4" }
+    if d == 5 { return "5" }
+    if d == 6 { return "6" }
+    if d == 7 { return "7" }
+    if d == 8 { return "8" }
+    return "9"
+}
+
+pub fn gx_int_to_str(v int) Str {
+    if v == 0 { return "0" }
+    var n = v
+    var neg = 0
+    if n < 0 {
+        neg = 1
+        n = 0 - n
+    }
+    var digits = List<Str>.new()
+    for (n > 0) {
+        digits.push(gx_digit(n % 10))
+        n = n / 10
+    }
+    var rows = List<Str>.new()
+    if neg != 0 { rows.push("-") }
+    for (digits.len() > 0) {
+        let dg = digits.remove(digits.len() - 1)
+        rows.push(dg.move)
+    }
+    return gx_join(rows, rows.len())
+}
+
+pub fn gx_i64_to_str(v i64) Str {
+    if v == 0i64 { return "0" }
+    var n = v
+    var neg = 0
+    if n < 0i64 {
+        neg = 1
+        n = 0i64 - n
+    }
+    var digits = List<Str>.new()
+    for (n > 0i64) {
+        digits.push(gx_digit((n % 10i64).to(i32)))
+        n = n / 10i64
+    }
+    var rows = List<Str>.new()
+    if neg != 0 { rows.push("-") }
+    for (digits.len() > 0) {
+        let dg = digits.remove(digits.len() - 1)
+        rows.push(dg.move)
+    }
+    return gx_join(rows, rows.len())
+}
+
+pub fn gx_parse_int(s str) int {
+    let n = s.len()
+    if n == 0 { return 0 }
+    var i = 0
+    var neg = 0
+    if s.char_at(0).to_codepoint() == 45 {
+        neg = 1
+        i = 1
+    }
+    var acc = 0
+    for (i < n) {
+        let cp = s.char_at(i).to_codepoint()
+        if cp >= 48 && cp <= 57 {
+            acc = acc * 10 + (cp - 48)
+        }
+        i = i + 1
+    }
+    if neg != 0 { return 0 - acc }
+    return acc
+}
+
+pub fn gx_hex_nib(n int) Str {
+    let h = "0123456789abcdef"
+    return h.slice(n, n + 1).clone()
+}
+
+pub fn gx_escape_str(s str) Str {
+    let n = s.len()
+    var rows = List<Str>.new()
+    rows.push("\"")
+    var seg = 0
+    var i = 0
+    for (i < n) {
+        let cp = s.char_at(i).to_codepoint()
+        if cp == 92 || cp == 34 || cp == 10 || cp == 13 || cp == 9 {
+            if i > seg { rows.push(s.slice(seg, i).clone()) }
+            if cp == 92 { rows.push("\\\\") }
+            else if cp == 34 { rows.push("\\\"") }
+            else if cp == 10 { rows.push("\\n") }
+            else if cp == 13 { rows.push("\\r") }
+            else { rows.push("\\t") }
+            seg = i + 1
+        }
+        i = i + 1
+    }
+    if n > seg { rows.push(s.slice(seg, n).clone()) }
+    rows.push("\"")
+    return gx_join(rows, rows.len())
+}
+
+pub fn gx_find_str(xs List<Str>, target str) int {
+    let n = xs.len()
+    var i = 0
+    for (i < n) {
+        if xs.get(i).clone() == target { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+pub fn gx_list_contains(xs List<Str>, target str) bool {
+    return gx_find_str(xs, target) >= 0
+}
+
+pub fn gx_list_contains_int(xs List<int>, target int) bool {
+    var i = 0
+    for (i < xs.len()) {
+        if xs.get(i) == target { return true }
+        i = i + 1
+    }
+    return false
+}
+
+pub fn gx_str_lt(a str, b str) bool {
+    let na = a.len()
+    let nb = b.len()
+    var m = na
+    if nb < m { m = nb }
+    var i = 0
+    for (i < m) {
+        let ca = a.char_at(i).to_codepoint()
+        let cb = b.char_at(i).to_codepoint()
+        if ca < cb { return true }
+        if ca > cb { return false }
+        i = i + 1
+    }
+    return na < nb
+}
+
+pub fn gx_sort_strs(xs List<Str>) int {
+    let n = xs.len()
+    var i = 1
+    for (i < n) {
+        let cur = xs.get(i).clone()
+        var j = i - 1
+        for (j >= 0 && gx_str_lt(cur, xs.get(j).clone())) {
+            xs.set(j + 1, xs.get(j).clone())
+            j = j - 1
+        }
+        xs.set(j + 1, cur.clone())
+        i = i + 1
+    }
+    return 0
+}
+
+pub fn gx_sort_ints(xs List<int>) int {
+    let n = xs.len()
+    var i = 1
+    for (i < n) {
+        let cur = xs.get(i)
+        var j = i - 1
+        for (j >= 0 && cur < xs.get(j)) {
+            xs.set(j + 1, xs.get(j))
+            j = j - 1
+        }
+        xs.set(j + 1, cur)
+        i = i + 1
+    }
+    return 0
+}
+
+pub fn gx_dedup_sorted_ints(xs List<int>) List<int> {
+    var out = List<int>.new()
+    var i = 0
+    for (i < xs.len()) {
+        let v = xs.get(i)
+        if out.len() == 0 || out.get(out.len() - 1) != v {
+            out.push(v)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+pub fn gx_bit(k int) i64 {
+    var v = 1i64
+    var i = 0
+    for (i < k) {
+        v = v * 2i64
+        i = i + 1
+    }
+    return v
+}
+
+pub fn gx_str_utf8_len(s str) int {
+    let n = s.len()
+    var acc = 0
+    var i = 0
+    for (i < n) {
+        let cp = s.char_at(i).to_codepoint()
+        if cp < 128 { acc = acc + 1 }
+        else if cp < 2048 { acc = acc + 2 }
+        else if cp < 65536 { acc = acc + 3 }
+        else { acc = acc + 4 }
+        i = i + 1
+    }
+    return acc
+}
+
+pub fn gx_push_str_utf8_flat(s str, out List<int>) int {
+    let n = s.len()
+    var i = 0
+    for (i < n) {
+        let cp = s.char_at(i).to_codepoint()
+        if cp < 128 {
+            out.push(cp)
+        } else if cp < 2048 {
+            out.push(192 + (cp / 64))
+            out.push(128 + (cp % 64))
+        } else if cp < 65536 {
+            out.push(224 + (cp / 4096))
+            out.push(128 + ((cp / 64) % 64))
+            out.push(128 + (cp % 64))
+        } else {
+            out.push(240 + (cp / 262144))
+            out.push(128 + ((cp / 4096) % 64))
+            out.push(128 + ((cp / 64) % 64))
+            out.push(128 + (cp % 64))
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn gx_ascii_lower_char(cp int) Str {
+    let lo = "0123456789abcdefghijklmnopqrstuvwxyz_"
+    if cp >= 48 && cp <= 57 { return lo.slice(cp - 48, cp - 47).clone() }
+    if cp >= 97 && cp <= 122 { return lo.slice(10 + cp - 97, 11 + cp - 97).clone() }
+    if cp >= 65 && cp <= 90 { return lo.slice(10 + cp - 65, 11 + cp - 65).clone() }
+    return "_"
+}
+
+pub fn gx_sanitize_ident(raw str) Str {
+    let n = raw.len()
+    var rows = List<Str>.new()
+    var first_digit = 0
+    var i = 0
+    for (i < n) {
+        let cp = raw.char_at(i).to_codepoint()
+        if i == 0 && cp >= 48 && cp <= 57 {
+            first_digit = 1
+        }
+        rows.push(gx_ascii_lower_char(cp))
+        i = i + 1
+    }
+    if n == 0 || first_digit != 0 {
+        var out = List<Str>.new()
+        out.push("_")
+        var j = 0
+        for (j < rows.len()) {
+            out.push(rows.get(j).clone())
+            j = j + 1
+        }
+        return gx_join(out, out.len())
+    }
+    return gx_join(rows, rows.len())
+}
+
+pub fn gx_is_auto_reserved(s str) bool {
+    if s == "fn" || s == "let" || s == "var" || s == "if" || s == "else" { return true }
+    if s == "while" || s == "for" || s == "in" || s == "is" || s == "type" { return true }
+    if s == "enum" || s == "const" || s == "return" || s == "break" || s == "continue" { return true }
+    if s == "loop" || s == "true" || s == "false" || s == "int" || s == "i32" { return true }
+    if s == "i8" || s == "u8" || s == "byte" || s == "uint" || s == "u32" { return true }
+    if s == "i64" || s == "u64" || s == "float" || s == "f32" || s == "double" { return true }
+    if s == "f64" || s == "bool" || s == "str" || s == "Str" || s == "char" { return true }
+    if s == "void" || s == "use" || s == "pub" || s == "mut" || s == "static" { return true }
+    if s == "as" || s == "has" || s == "ext" || s == "spec" || s == "task" { return true }
+    if s == "try" || s == "catch" || s == "finally" || s == "go" || s == "await" { return true }
+    if s == "hold" || s == "with" || s == "yield" || s == "union" || s == "alias" { return true }
+    if s == "dep" || s == "impl" || s == "link" || s == "mod" || s == "move" { return true }
+    if s == "nil" || s == "null" || s == "outlet" || s == "pac" || s == "reply" { return true }
+    if s == "routes" || s == "shared" || s == "spawn" || s == "super" || s == "take" { return true }
+    if s == "to" || s == "view" || s == "extern" || s == "tag" { return true }
+    return false
+}
+
+pub fn gx_make_auto_fn_ident(prefix str, raw str, id int, used List<Str>) Str {
+    let clean = gx_sanitize_ident(raw)
+    var base = prefix.clone() + clean
+    if gx_is_auto_reserved(base) {
+        base = base + "_id"
+    }
+    if !gx_list_contains(used, base) {
+        used.push(base.clone())
+        return base
+    }
+    let disamb = base + "_" + gx_int_to_str(id)
+    used.push(disamb.clone())
+    return disamb
+}
+
+// ---------------------------------------------------------------------------
+// Paged byte buffer (256-byte pages, unbounded beyond LIST_MAX_ELEMS)
+// ---------------------------------------------------------------------------
+
+pub fn pb_new() List<List<int>> {
+    return List<List<int>>.new()
+}
+
+pub fn pb_len(p List<List<int>>) int {
+    let pages = p.len()
+    if pages == 0 { return 0 }
+    return (pages - 1) * 256 + p.get(pages - 1).len()
+}
+
+pub fn pb_get(p List<List<int>>, i int) int {
+    return p.get(i / 256).get(i % 256)
+}
+
+pub fn pb_push(p List<List<int>>, b int) int {
+    let pages = p.len()
+    if pages == 0 || p.get(pages - 1).len() == 256 {
+        var pg = List<int>.new()
+        pg.push(b)
+        p.push(pg.move)
+        return 0
+    }
+    var last = p.remove(pages - 1)
+    last.push(b)
+    p.push(last.move)
+    return 0
+}
+
+pub fn pb_push_u16_le(p List<List<int>>, v int) int {
+    let _0 = pb_push(p, v % 256)
+    let _1 = pb_push(p, (v / 256) % 256)
+    return 0
+}
+
+pub fn pb_push_u32_le(p List<List<int>>, v int) int {
+    let _0 = pb_push(p, v % 256)
+    let _1 = pb_push(p, (v / 256) % 256)
+    let _2 = pb_push(p, (v / 65536) % 256)
+    let _3 = pb_push(p, (v / 16777216) % 256)
+    return 0
+}
+
+pub fn pb_push_u32_le_i64(p List<List<int>>, v i64) int {
+    let _0 = pb_push(p, (v % 256i64).to(i32))
+    let _1 = pb_push(p, ((v / 256i64) % 256i64).to(i32))
+    let _2 = pb_push(p, ((v / 65536i64) % 256i64).to(i32))
+    let _3 = pb_push(p, ((v / 16777216i64) % 256i64).to(i32))
+    return 0
+}
+
+pub fn pb_push_u64_le(p List<List<int>>, v i64) int {
+    var x = v
+    var i = 0
+    for (i < 8) {
+        let _b = pb_push(p, (x % 256i64).to(i32))
+        x = x / 256i64
+        i = i + 1
+    }
+    return 0
+}
+
+pub fn pb_push_str_raw(p List<List<int>>, s str) int {
+    let n = s.len()
+    if n == 0 { return 0 }
+    if n > 64 {
+        let mid = n / 2
+        let _l = pb_push_str_raw(p, s.slice(0, mid))
+        let _r = pb_push_str_raw(p, s.slice(mid, n))
+        return 0
+    }
+    var i = 0
+    for (i < n) {
+        let cp = s.char_at(i).to_codepoint()
+        if cp < 128 {
+            let _a = pb_push(p, cp)
+        } else if cp < 2048 {
+            let _a = pb_push(p, 192 + (cp / 64))
+            let _b = pb_push(p, 128 + (cp % 64))
+        } else if cp < 65536 {
+            let _a = pb_push(p, 224 + (cp / 4096))
+            let _b = pb_push(p, 128 + ((cp / 64) % 64))
+            let _c = pb_push(p, 128 + (cp % 64))
+        } else {
+            let _a = pb_push(p, 240 + (cp / 262144))
+            let _b = pb_push(p, 128 + ((cp / 4096) % 64))
+            let _c = pb_push(p, 128 + ((cp / 64) % 64))
+            let _d = pb_push(p, 128 + (cp % 64))
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+pub fn pb_push_len_str(p List<List<int>>, s str) int {
+    let blen = gx_str_utf8_len(s)
+    let _l = pb_push_u32_le(p, blen)
+    return pb_push_str_raw(p, s)
+}
+
+pub fn pb_push_paged(dst List<List<int>>, src List<List<int>>) int {
+    let n = pb_len(src)
+    var i = 0
+    for (i < n) {
+        let _b = pb_push(dst, pb_get(src, i))
+        i = i + 1
+    }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// FIPS 180-4 SHA-256 (streaming over strings and paged bytes)
+// ---------------------------------------------------------------------------
+
+fn sha_wrap(x i64) i64 {
+    return x % 4294967296i64
+}
+
+fn sha_rotr(x i64, n int) i64 {
+    if n == 2 { return (x / 4i64) + (x % 4i64) * 1073741824i64 }
+    if n == 6 { return (x / 64i64) + (x % 64i64) * 67108864i64 }
+    if n == 7 { return (x / 128i64) + (x % 128i64) * 33554432i64 }
+    if n == 11 { return (x / 2048i64) + (x % 2048i64) * 2097152i64 }
+    if n == 13 { return (x / 8192i64) + (x % 8192i64) * 524288i64 }
+    if n == 17 { return (x / 131072i64) + (x % 131072i64) * 32768i64 }
+    if n == 18 { return (x / 262144i64) + (x % 262144i64) * 16384i64 }
+    if n == 19 { return (x / 524288i64) + (x % 524288i64) * 8192i64 }
+    if n == 22 { return (x / 4194304i64) + (x % 4194304i64) * 1024i64 }
+    return (x / 33554432i64) + (x % 33554432i64) * 128i64
+}
+
+fn sha_k_lo(i int) i64 {
+    if i == 0 { return 1116352408i64 }
+    if i == 1 { return 1899447441i64 }
+    if i == 2 { return 3049323471i64 }
+    if i == 3 { return 3921009573i64 }
+    if i == 4 { return 961987163i64 }
+    if i == 5 { return 1508970993i64 }
+    if i == 6 { return 2453635748i64 }
+    if i == 7 { return 2870763221i64 }
+    if i == 8 { return 3624381080i64 }
+    if i == 9 { return 310598401i64 }
+    if i == 10 { return 607225278i64 }
+    if i == 11 { return 1426881987i64 }
+    if i == 12 { return 1925078388i64 }
+    if i == 13 { return 2162078206i64 }
+    if i == 14 { return 2614888103i64 }
+    if i == 15 { return 3248222580i64 }
+    if i == 16 { return 3835390401i64 }
+    if i == 17 { return 4022224774i64 }
+    if i == 18 { return 264347078i64 }
+    if i == 19 { return 604807628i64 }
+    if i == 20 { return 770255983i64 }
+    if i == 21 { return 1249150122i64 }
+    if i == 22 { return 1555081692i64 }
+    if i == 23 { return 1996064986i64 }
+    if i == 24 { return 2554220882i64 }
+    if i == 25 { return 2821834349i64 }
+    if i == 26 { return 2952996808i64 }
+    if i == 27 { return 3210313671i64 }
+    if i == 28 { return 3336571891i64 }
+    if i == 29 { return 3584528711i64 }
+    if i == 30 { return 113926993i64 }
+    return 338241895i64
+}
+
+fn sha_k_hi(i int) i64 {
+    if i == 32 { return 666307205i64 }
+    if i == 33 { return 773529912i64 }
+    if i == 34 { return 1294757372i64 }
+    if i == 35 { return 1396182291i64 }
+    if i == 36 { return 1695183700i64 }
+    if i == 37 { return 1986661051i64 }
+    if i == 38 { return 2177026350i64 }
+    if i == 39 { return 2456956037i64 }
+    if i == 40 { return 2730485921i64 }
+    if i == 41 { return 2820302411i64 }
+    if i == 42 { return 3259730800i64 }
+    if i == 43 { return 3345764771i64 }
+    if i == 44 { return 3516065817i64 }
+    if i == 45 { return 3600352804i64 }
+    if i == 46 { return 4094571909i64 }
+    if i == 47 { return 275423344i64 }
+    if i == 48 { return 430227734i64 }
+    if i == 49 { return 506948616i64 }
+    if i == 50 { return 659060556i64 }
+    if i == 51 { return 883997877i64 }
+    if i == 52 { return 958139571i64 }
+    if i == 53 { return 1322822218i64 }
+    if i == 54 { return 1537002063i64 }
+    if i == 55 { return 1747873779i64 }
+    if i == 56 { return 1955562222i64 }
+    if i == 57 { return 2024104815i64 }
+    if i == 58 { return 2227730452i64 }
+    if i == 59 { return 2361852424i64 }
+    if i == 60 { return 2428436474i64 }
+    if i == 61 { return 2756734187i64 }
+    if i == 62 { return 3204031479i64 }
+    return 3329325298i64
+}
+
+fn sha_k(i int) i64 {
+    if i < 32 { return sha_k_lo(i) }
+    return sha_k_hi(i)
+}
+
+fn sha_compress_block(h List<i64>, blk List<int>) int {
+    var w = List<i64>.new()
+    var i = 0
+    for (i < 16) {
+        let b0 = blk.get(i * 4).to(i64)
+        let b1 = blk.get(i * 4 + 1).to(i64)
+        let b2 = blk.get(i * 4 + 2).to(i64)
+        let b3 = blk.get(i * 4 + 3).to(i64)
+        w.push(b0 * 16777216i64 + b1 * 65536i64 + b2 * 256i64 + b3)
+        i = i + 1
+    }
+    for (i < 64) {
+        let w15 = w.get(i - 15)
+        let s0 = sha_rotr(w15, 7) ^ sha_rotr(w15, 18) ^ (w15 / 8i64)
+        let w2 = w.get(i - 2)
+        let s1 = sha_rotr(w2, 17) ^ sha_rotr(w2, 19) ^ (w2 / 1024i64)
+        w.push(sha_wrap(w.get(i - 16) + s0 + w.get(i - 7) + s1))
+        i = i + 1
+    }
+    var a = h.get(0)
+    var b = h.get(1)
+    var c = h.get(2)
+    var d = h.get(3)
+    var e = h.get(4)
+    var f = h.get(5)
+    var g = h.get(6)
+    var hv = h.get(7)
+    i = 0
+    for (i < 64) {
+        let s1 = sha_rotr(e, 6) ^ sha_rotr(e, 11) ^ sha_rotr(e, 25)
+        let ch = (e & f) ^ ((4294967295i64 - e) & g)
+        let t1 = sha_wrap(hv + s1 + ch + sha_k(i) + w.get(i))
+        let s0 = sha_rotr(a, 2) ^ sha_rotr(a, 13) ^ sha_rotr(a, 22)
+        let maj = (a & b) ^ (a & c) ^ (b & c)
+        let t2 = sha_wrap(s0 + maj)
+        hv = g
+        g = f
+        f = e
+        e = sha_wrap(d + t1)
+        d = c
+        c = b
+        b = a
+        a = sha_wrap(t1 + t2)
+        i = i + 1
+    }
+    h.set(0, sha_wrap(h.get(0) + a))
+    h.set(1, sha_wrap(h.get(1) + b))
+    h.set(2, sha_wrap(h.get(2) + c))
+    h.set(3, sha_wrap(h.get(3) + d))
+    h.set(4, sha_wrap(h.get(4) + e))
+    h.set(5, sha_wrap(h.get(5) + f))
+    h.set(6, sha_wrap(h.get(6) + g))
+    h.set(7, sha_wrap(h.get(7) + hv))
+    return 0
+}
+
+fn sha_feed_byte(h List<i64>, blk List<int>, meta List<i64>, b int) int {
+    let pos = meta.get(0).to(i32)
+    blk.set(pos, b)
+    meta.set(1, meta.get(1) + 1i64)
+    if pos + 1 == 64 {
+        let _c = sha_compress_block(h, blk)
+        meta.set(0, 0i64)
+    } else {
+        meta.set(0, (pos + 1).to(i64))
+    }
+    return 0
+}
+
+fn sha_feed_str(h List<i64>, blk List<int>, meta List<i64>, s str) int {
+    let n = s.len()
+    if n == 0 { return 0 }
+    if n > 64 {
+        let mid = n / 2
+        let _l = sha_feed_str(h, blk, meta, s.slice(0, mid))
+        let _r = sha_feed_str(h, blk, meta, s.slice(mid, n))
+        return 0
+    }
+    var i = 0
+    for (i < n) {
+        let cp = s.char_at(i).to_codepoint()
+        if cp < 128 {
+            let _a = sha_feed_byte(h, blk, meta, cp)
+        } else if cp < 2048 {
+            let _a = sha_feed_byte(h, blk, meta, 192 + (cp / 64))
+            let _b = sha_feed_byte(h, blk, meta, 128 + (cp % 64))
+        } else if cp < 65536 {
+            let _a = sha_feed_byte(h, blk, meta, 224 + (cp / 4096))
+            let _b = sha_feed_byte(h, blk, meta, 128 + ((cp / 64) % 64))
+            let _c = sha_feed_byte(h, blk, meta, 128 + (cp % 64))
+        } else {
+            let _a = sha_feed_byte(h, blk, meta, 240 + (cp / 262144))
+            let _b = sha_feed_byte(h, blk, meta, 128 + ((cp / 4096) % 64))
+            let _c = sha_feed_byte(h, blk, meta, 128 + ((cp / 64) % 64))
+            let _d = sha_feed_byte(h, blk, meta, 128 + (cp % 64))
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn sha_init(h List<i64>, blk List<int>, meta List<i64>) int {
+    h.push(1779033703i64)
+    h.push(3144134277i64)
+    h.push(1013904242i64)
+    h.push(2773480762i64)
+    h.push(1359893119i64)
+    h.push(2600822924i64)
+    h.push(528734635i64)
+    h.push(1541459225i64)
+    var i = 0
+    for (i < 64) {
+        blk.push(0)
+        i = i + 1
+    }
+    meta.push(0i64)
+    meta.push(0i64)
+    return 0
+}
+
+fn sha_finalize_hex(h List<i64>, blk List<int>, meta List<i64>) Str {
+    let total_bits = meta.get(1) * 8i64
+    let _p1 = sha_feed_byte(h, blk, meta, 128)
+    for (meta.get(0) != 56i64) {
+        let _p0 = sha_feed_byte(h, blk, meta, 0)
+    }
+    let hi32 = total_bits / 4294967296i64
+    let lo32 = total_bits % 4294967296i64
+    let _b0 = sha_feed_byte(h, blk, meta, ((hi32 / 16777216i64) % 256i64).to(i32))
+    let _b1 = sha_feed_byte(h, blk, meta, ((hi32 / 65536i64) % 256i64).to(i32))
+    let _b2 = sha_feed_byte(h, blk, meta, ((hi32 / 256i64) % 256i64).to(i32))
+    let _b3 = sha_feed_byte(h, blk, meta, (hi32 % 256i64).to(i32))
+    let _b4 = sha_feed_byte(h, blk, meta, ((lo32 / 16777216i64) % 256i64).to(i32))
+    let _b5 = sha_feed_byte(h, blk, meta, ((lo32 / 65536i64) % 256i64).to(i32))
+    let _b6 = sha_feed_byte(h, blk, meta, ((lo32 / 256i64) % 256i64).to(i32))
+    let _b7 = sha_feed_byte(h, blk, meta, (lo32 % 256i64).to(i32))
+    var rows = List<Str>.new()
+    var i = 0
+    for (i < 8) {
+        let w = h.get(i)
+        rows.push(gx_hex_nib(((w / 268435456i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 16777216i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 1048576i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 65536i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 4096i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 256i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib(((w / 16i64) % 16i64).to(i32)))
+        rows.push(gx_hex_nib((w % 16i64).to(i32)))
+        i = i + 1
+    }
+    return gx_join(rows, rows.len())
+}
+
+pub fn gx_sha256_str(s str) Str {
+    var h = List<i64>.new()
+    var blk = List<int>.new()
+    var meta = List<i64>.new()
+    let _i = sha_init(h, blk, meta)
+    let _f = sha_feed_str(h, blk, meta, s)
+    return sha_finalize_hex(h, blk, meta)
+}
+
+pub fn gx_sha256_paged(bs List<List<int>>) Str {
+    var h = List<i64>.new()
+    var blk = List<int>.new()
+    var meta = List<i64>.new()
+    let _i = sha_init(h, blk, meta)
+    let n = pb_len(bs)
+    var i = 0
+    for (i < n) {
+        let _f = sha_feed_byte(h, blk, meta, pb_get(bs, i))
+        i = i + 1
+    }
+    return sha_finalize_hex(h, blk, meta)
+}
+
+// ---------------------------------------------------------------------------
+// Pure Auto BLAKE3 (standard 256-bit digest, matches Rust blake3::Hasher)
+// ---------------------------------------------------------------------------
+
+fn b3_iv(i int) i64 {
+    if i == 0 { return 1779033703i64 }
+    if i == 1 { return 3144134277i64 }
+    if i == 2 { return 1013904242i64 }
+    if i == 3 { return 2773480762i64 }
+    if i == 4 { return 1359893119i64 }
+    if i == 5 { return 2600822924i64 }
+    if i == 6 { return 528734635i64 }
+    return 1541459225i64
+}
+
+fn b3_rotr(x i64, n int) i64 {
+    if n == 16 { return (x / 65536i64) + (x % 65536i64) * 65536i64 }
+    if n == 12 { return (x / 4096i64) + (x % 4096i64) * 1048576i64 }
+    if n == 8 { return (x / 256i64) + (x % 256i64) * 16777216i64 }
+    return (x / 128i64) + (x % 128i64) * 33554432i64
+}
+
+fn b3_g(v List<i64>, a int, b int, c int, d int, mx i64, my i64) int {
+    let va1 = (v.get(a) + v.get(b) + mx) % 4294967296i64
+    v.set(a, va1)
+    let vd1 = b3_rotr(v.get(d) ^ va1, 16)
+    v.set(d, vd1)
+    let vc1 = (v.get(c) + vd1) % 4294967296i64
+    v.set(c, vc1)
+    let vb1 = b3_rotr(v.get(b) ^ vc1, 12)
+    v.set(b, vb1)
+    let va2 = (va1 + vb1 + my) % 4294967296i64
+    v.set(a, va2)
+    let vd2 = b3_rotr(vd1 ^ va2, 8)
+    v.set(d, vd2)
+    let vc2 = (vc1 + vd2) % 4294967296i64
+    v.set(c, vc2)
+    let vb2 = b3_rotr(vb1 ^ vc2, 7)
+    v.set(b, vb2)
+    return 0
+}
+
+fn b3_round(v List<i64>, m List<i64>) int {
+    let _0 = b3_g(v, 0, 4, 8, 12, m.get(0), m.get(1))
+    let _1 = b3_g(v, 1, 5, 9, 13, m.get(2), m.get(3))
+    let _2 = b3_g(v, 2, 6, 10, 14, m.get(4), m.get(5))
+    let _3 = b3_g(v, 3, 7, 11, 15, m.get(6), m.get(7))
+    let _4 = b3_g(v, 0, 5, 10, 15, m.get(8), m.get(9))
+    let _5 = b3_g(v, 1, 6, 11, 12, m.get(10), m.get(11))
+    let _6 = b3_g(v, 2, 7, 8, 13, m.get(12), m.get(13))
+    let _7 = b3_g(v, 3, 4, 9, 14, m.get(14), m.get(15))
+    return 0
+}
+
+fn b3_permute(m List<i64>) int {
+    let m0 = m.get(2)
+    let m1 = m.get(6)
+    let m2 = m.get(3)
+    let m3 = m.get(10)
+    let m4 = m.get(7)
+    let m5 = m.get(0)
+    let m6 = m.get(4)
+    let m7 = m.get(13)
+    let m8 = m.get(1)
+    let m9 = m.get(11)
+    let m10 = m.get(12)
+    let m11 = m.get(5)
+    let m12 = m.get(9)
+    let m13 = m.get(14)
+    let m14 = m.get(15)
+    let m15 = m.get(8)
+    m.set(0, m0)
+    m.set(1, m1)
+    m.set(2, m2)
+    m.set(3, m3)
+    m.set(4, m4)
+    m.set(5, m5)
+    m.set(6, m6)
+    m.set(7, m7)
+    m.set(8, m8)
+    m.set(9, m9)
+    m.set(10, m10)
+    m.set(11, m11)
+    m.set(12, m12)
+    m.set(13, m13)
+    m.set(14, m14)
+    m.set(15, m15)
+    return 0
+}
+
+// Compress one 64-byte block (16 LE u32 words in `m`) into 8-word chaining value `out_cv`.
+fn b3_compress(
+    cv List<i64>,
+    cv_off int,
+    m_in List<i64>,
+    counter i64,
+    block_len int,
+    flags int,
+    out_cv List<i64>
+) int {
+    var v = List<i64>.new()
+    var i = 0
+    for (i < 8) {
+        v.push(cv.get(cv_off + i))
+        i = i + 1
+    }
+    v.push(b3_iv(0))
+    v.push(b3_iv(1))
+    v.push(b3_iv(2))
+    v.push(b3_iv(3))
+    v.push(counter % 4294967296i64)
+    v.push(counter / 4294967296i64)
+    v.push(block_len.to(i64))
+    v.push(flags.to(i64))
+
+    var m = List<i64>.new()
+    i = 0
+    for (i < 16) {
+        m.push(m_in.get(i))
+        i = i + 1
+    }
+
+    var r = 0
+    for (r < 7) {
+        let _r = b3_round(v, m)
+        if r < 6 {
+            let _p = b3_permute(m)
+        }
+        r = r + 1
+    }
+
+    i = 0
+    for (i < 8) {
+        out_cv.push(v.get(i) ^ v.get(i + 8))
+        i = i + 1
+    }
+    return 0
+}
+
+fn b3_load_block_words(bs List<List<int>>, start int, blen int, m List<i64>) int {
+    var i = 0
+    for (i < 16) {
+        let off = i * 4
+        var b0 = 0i64
+        var b1 = 0i64
+        var b2 = 0i64
+        var b3 = 0i64
+        if off < blen { b0 = pb_get(bs, start + off).to(i64) }
+        if off + 1 < blen { b1 = pb_get(bs, start + off + 1).to(i64) }
+        if off + 2 < blen { b2 = pb_get(bs, start + off + 2).to(i64) }
+        if off + 3 < blen { b3 = pb_get(bs, start + off + 3).to(i64) }
+        m.push(b0 + b1 * 256i64 + b2 * 65536i64 + b3 * 16777216i64)
+        i = i + 1
+    }
+    return 0
+}
+
+fn b3_words_to_hex_le(words List<i64>, off int) Str {
+    var rows = List<Str>.new()
+    var i = 0
+    for (i < 8) {
+        let w = words.get(off + i)
+        let b0 = (w % 256i64).to(i32)
+        let b1 = ((w / 256i64) % 256i64).to(i32)
+        let b2 = ((w / 65536i64) % 256i64).to(i32)
+        let b3 = ((w / 16777216i64) % 256i64).to(i32)
+        rows.push(gx_hex_nib(b0 / 16))
+        rows.push(gx_hex_nib(b0 % 16))
+        rows.push(gx_hex_nib(b1 / 16))
+        rows.push(gx_hex_nib(b1 % 16))
+        rows.push(gx_hex_nib(b2 / 16))
+        rows.push(gx_hex_nib(b2 % 16))
+        rows.push(gx_hex_nib(b3 / 16))
+        rows.push(gx_hex_nib(b3 % 16))
+        i = i + 1
+    }
+    return gx_join(rows, rows.len())
+}
+
+pub fn gx_blake3_paged(bs List<List<int>>) Str {
+    let total = pb_len(bs)
+    var iv = List<i64>.new()
+    var i = 0
+    for (i < 8) {
+        iv.push(b3_iv(i))
+        i = i + 1
+    }
+
+    // Special case: <= 1024 bytes (single chunk with ROOT flag on final block).
+    if total <= 1024 {
+        var cv = List<i64>.new()
+        i = 0
+        for (i < 8) {
+            cv.push(iv.get(i))
+            i = i + 1
+        }
+        var off = 0
+        var blk_idx = 0
+        for (true) {
+            var blen = total - off
+            if blen > 64 { blen = 64 }
+            let is_last = (off + blen >= total)
+            var fl = 0
+            if blk_idx == 0 { fl = fl + 1 }
+            if is_last { fl = fl + 2 + 8 }
+            var m = List<i64>.new()
+            let _l = b3_load_block_words(bs, off, blen, m)
+            var next_cv = List<i64>.new()
+            let _c = b3_compress(cv, 0, m, 0i64, blen, fl, next_cv)
+            if is_last {
+                return b3_words_to_hex_le(next_cv, 0)
+            }
+            cv = next_cv
+            off = off + 64
+            blk_idx = blk_idx + 1
+        }
+    }
+
+    // Multi-chunk Merkle tree (> 1024 bytes).
+    // `cv_stack` stores stacked 8-word CVs flat (len = stack_depth * 8).
+    var cv_stack = List<i64>.new()
+    var stack_depth = 0
+    var chunk_idx = 0
+    var pos = 0
+    for (pos < total) {
+        var clen = total - pos
+        if clen > 1024 { clen = 1024 }
+        // Hash this chunk into 8-word CV (no ROOT flag since total > 1024).
+        var cv = List<i64>.new()
+        i = 0
+        for (i < 8) {
+            cv.push(iv.get(i))
+            i = i + 1
+        }
+        var coff = 0
+        var bidx = 0
+        for (true) {
+            var blen = clen - coff
+            if blen > 64 { blen = 64 }
+            let is_last = (coff + blen >= clen)
+            var fl = 0
+            if bidx == 0 { fl = fl + 1 }
+            if is_last { fl = fl + 2 }
+            var m = List<i64>.new()
+            let _l = b3_load_block_words(bs, pos + coff, blen, m)
+            var next_cv = List<i64>.new()
+            let _c = b3_compress(cv, 0, m, chunk_idx.to(i64), blen, fl, next_cv)
+            cv = next_cv
+            if is_last { break }
+            coff = coff + 64
+            bidx = bidx + 1
+        }
+
+        let is_final_chunk = (pos + clen >= total)
+        if !is_final_chunk {
+            // Merge completed subtrees while (total_chunks & 1) == 0.
+            var total_chunks = chunk_idx + 1
+            for (total_chunks % 2) == 0 {
+                // Pop left child from cv_stack and combine with current `cv` as right child.
+                let left_off = (stack_depth - 1) * 8
+                var pm = List<i64>.new()
+                i = 0
+                for (i < 8) {
+                    pm.push(cv_stack.get(left_off + i))
+                    i = i + 1
+                }
+                i = 0
+                for (i < 8) {
+                    pm.push(cv.get(i))
+                    i = i + 1
+                }
+                var k = 0
+                for (k < 8) {
+                    let _rm = cv_stack.remove(cv_stack.len() - 1)
+                    k = k + 1
+                }
+                stack_depth = stack_depth - 1
+                var parent_cv = List<i64>.new()
+                let _pc = b3_compress(iv, 0, pm, 0i64, 64, 4, parent_cv)
+                cv = parent_cv
+                total_chunks = total_chunks / 2
+            }
+            // Push `cv` onto cv_stack.
+            i = 0
+            for (i < 8) {
+                cv_stack.push(cv.get(i))
+                i = i + 1
+            }
+            stack_depth = stack_depth + 1
+        } else {
+            // Finalize: merge right-to-left up the stack; set PARENT | ROOT on the very last merge.
+            var cur = cv
+            for (stack_depth > 0) {
+                let left_off = (stack_depth - 1) * 8
+                var pm = List<i64>.new()
+                i = 0
+                for (i < 8) {
+                    pm.push(cv_stack.get(left_off + i))
+                    i = i + 1
+                }
+                i = 0
+                for (i < 8) {
+                    pm.push(cur.get(i))
+                    i = i + 1
+                }
+                var k = 0
+                for (k < 8) {
+                    let _rm = cv_stack.remove(cv_stack.len() - 1)
+                    k = k + 1
+                }
+                stack_depth = stack_depth - 1
+                var fl = 4
+                if stack_depth == 0 { fl = 4 + 8 }
+                var parent_cv = List<i64>.new()
+                let _pc = b3_compress(iv, 0, pm, 0i64, 64, fl, parent_cv)
+                cur = parent_cv
+            }
+            return b3_words_to_hex_le(cur, 0)
+        }
+
+        pos = pos + clen
+        chunk_idx = chunk_idx + 1
+    }
+    return ""
+}
+
+pub fn gx_blake3_str(s str) Str {
+    var bs = pb_new()
+    let _p = pb_push_str_raw(bs, s)
+    return gx_blake3_paged(bs)
+}
+
+// Exact `ace_syntax_runtime::identity::package_identity` BLAKE3 domain hash (`gram`).
+pub fn gx_blake3_package_grammar_id(
+    name str,
+    canonical_bytes List<List<int>>,
+    v0 str,
+    v1 str,
+    v2 str,
+    v3 str
+) Str {
+    var vblob = pb_new()
+    let _v0 = pb_push_str_raw(vblob, v0)
+    let _z0 = pb_push(vblob, 0)
+    let _v1 = pb_push_str_raw(vblob, v1)
+    let _z1 = pb_push(vblob, 0)
+    let _v2 = pb_push_str_raw(vblob, v2)
+    let _z2 = pb_push(vblob, 0)
+    let _v3 = pb_push_str_raw(vblob, v3)
+    let _z3 = pb_push(vblob, 0)
+
+    var buf = pb_new()
+    let _a = pb_push_str_raw(buf, "blake3-1.5")
+    let _za = pb_push(buf, 0)
+    let _f = pb_push_str_raw(buf, "gram")
+    let _zf = pb_push(buf, 0)
+
+    // part 0: name
+    let _l0 = pb_push_u64_le(buf, gx_str_utf8_len(name).to(i64))
+    let _p0 = pb_push_str_raw(buf, name)
+    // part 1: canonical_bytes
+    let _l1 = pb_push_u64_le(buf, pb_len(canonical_bytes).to(i64))
+    let _p1 = pb_push_paged(buf, canonical_bytes)
+    // part 2: version_blob
+    let _l2 = pb_push_u64_le(buf, pb_len(vblob).to(i64))
+    let _p2 = pb_push_paged(buf, vblob)
+
+    return gx_blake3_paged(buf)
+}

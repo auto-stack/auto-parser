@@ -1,0 +1,427 @@
+// @auto-parser-auto (PLAN-022 / M7 B1 pure Auto runtime template for gx_tpl_rt.at)
+// Pure Auto, LF-only, zero std.* imports.
+
+fn rt_tpl_c0(rows List<Str>) int {
+    rows.push("// Thin grammar-independent runtime base for generated AACE Auto frontends.\n// Zero `std.*` imports; strictly obeys MAX_LIST_ELEMS = 65536 via 256-element pages\n// (256 * 65536 = 16M ints capacity, while keeping AV `check_container_cycle` tiny O(256)).\n\npub fn page_elems() int { return 256 }\n\n")
+    rows.push("pub fn paged_new() List<List<int>> {\n    return List<List<int>>.new()\n}\n\npub fn paged_len(p List<List<int>>) int {\n    let pages = p.len()\n")
+    rows.push("    if (pages == 0) { return 0 }\n    return (pages - 1) * 256 + p.get(pages - 1).len()\n}\n\npub fn paged_get(p List<List<int>>, i int) int {\n    return p.get(i / 256).get(i % 256)\n")
+    rows.push("}\n\npub fn paged_set(p List<List<int>>, i int, v int) int {\n    let idx = i / 256\n    let off = i % 256\n    let last = p.len() - 1\n")
+    return 0
+}
+fn rt_tpl_c1(rows List<Str>) int {
+    rows.push("    if (idx == last) {\n        var fixed = p.remove(last)\n        fixed.set(off, v)\n        p.push(fixed.move)\n        return 0\n    }\n")
+    rows.push("    var fixed = p.remove(idx)\n    fixed.set(off, v)\n    p.insert(idx, fixed.move)\n    return 0\n}\n\n")
+    rows.push("pub fn paged_push(p List<List<int>>, v int) int {\n    let pages = p.len()\n    if (pages == 0) {\n        var first = List<int>.new()\n        first.push(v)\n        p.push(first.move)\n")
+    rows.push("        return 0\n    }\n    var tail = p.remove(pages - 1)\n    if (tail.len() == 256) {\n        p.push(tail.move)\n        var fresh = List<int>.new()\n")
+    return 0
+}
+fn rt_tpl_c2(rows List<Str>) int {
+    rows.push("        fresh.push(v)\n        p.push(fresh.move)\n        return 0\n    }\n    tail.push(v)\n    p.push(tail.move)\n")
+    rows.push("    return 0\n}\n\npub fn paged_push2(p List<List<int>>, v0 int, v1 int) int {\n    let pages = p.len()\n    if (pages > 0) {\n")
+    rows.push("        var tail = p.remove(pages - 1)\n        if (tail.len() <= 254) {\n            tail.push(v0)\n            tail.push(v1)\n            p.push(tail.move)\n            return 0\n")
+    rows.push("        }\n        p.push(tail.move)\n    }\n    paged_push(p, v0)\n    paged_push(p, v1)\n    return 0\n")
+    return 0
+}
+fn rt_tpl_c3(rows List<Str>) int {
+    rows.push("}\n\npub fn paged_push8(p List<List<int>>, v0 int, v1 int, v2 int, v3 int, v4 int, v5 int, v6 int, v7 int) int {\n    let pages = p.len()\n    if (pages > 0) {\n        var tail = p.remove(pages - 1)\n")
+    rows.push("        if (tail.len() <= 248) {\n            tail.push(v0)\n            tail.push(v1)\n            tail.push(v2)\n            tail.push(v3)\n            tail.push(v4)\n")
+    rows.push("            tail.push(v5)\n            tail.push(v6)\n            tail.push(v7)\n            p.push(tail.move)\n            return 0\n        }\n")
+    rows.push("        p.push(tail.move)\n    }\n    paged_push2(p, v0, v1)\n    paged_push2(p, v2, v3)\n    paged_push2(p, v4, v5)\n    paged_push2(p, v6, v7)\n")
+    return 0
+}
+fn rt_tpl_c4(rows List<Str>) int {
+    rows.push("    return 0\n}\n\npub fn paged_truncate(p List<List<int>>, new_len int) int {\n    if (new_len <= 0) {\n        for (p.len() > 0) {\n")
+    rows.push("            let _drop = p.remove(p.len() - 1)\n        }\n        return 0\n    }\n    let keep_pages = (new_len - 1) / 256 + 1\n    let tail_len = new_len - (keep_pages - 1) * 256\n")
+    rows.push("    for (p.len() > keep_pages) {\n        let _drop = p.remove(p.len() - 1)\n    }\n    if (p.len() == keep_pages) {\n        var tail = p.remove(keep_pages - 1)\n        for (tail.len() > tail_len) {\n")
+    rows.push("            let _d = tail.remove(tail.len() - 1)\n        }\n        p.push(tail.move)\n    }\n    return 0\n}\n")
+    return 0
+}
+fn rt_tpl_c5(rows List<Str>) int {
+    rows.push("\npub fn paged_from_flat(src List<int>) List<List<int>> {\n    var p = paged_new()\n    var i = 0\n    for (i < src.len()) {\n        paged_push(p, src.get(i))\n")
+    rows.push("        i = i + 1\n    }\n    return p.move\n}\n\npub fn rt_bit_lo(k int) int {\n")
+    rows.push("    if (k == 0) { return 1 }\n    if (k == 1) { return 2 }\n    if (k == 2) { return 4 }\n    if (k == 3) { return 8 }\n    if (k == 4) { return 16 }\n    if (k == 5) { return 32 }\n")
+    rows.push("    if (k == 6) { return 64 }\n    if (k == 7) { return 128 }\n    if (k == 8) { return 256 }\n    if (k == 9) { return 512 }\n    if (k == 10) { return 1024 }\n    if (k == 11) { return 2048 }\n")
+    return 0
+}
+fn rt_tpl_c6(rows List<Str>) int {
+    rows.push("    if (k == 12) { return 4096 }\n    if (k == 13) { return 8192 }\n    if (k == 14) { return 16384 }\n    return 32768\n}\n\n")
+    rows.push("pub fn rt_bit(k int) int {\n    if (k < 16) { return rt_bit_lo(k) }\n    if (k == 16) { return 65536 }\n    if (k == 17) { return 131072 }\n    if (k == 18) { return 262144 }\n    if (k == 19) { return 524288 }\n")
+    rows.push("    if (k == 20) { return 1048576 }\n    if (k == 21) { return 2097152 }\n    if (k == 22) { return 4194304 }\n    if (k == 23) { return 8388608 }\n    if (k == 24) { return 16777216 }\n    if (k == 25) { return 33554432 }\n")
+    rows.push("    if (k == 26) { return 67108864 }\n    if (k == 27) { return 134217728 }\n    if (k == 28) { return 268435456 }\n    return 536870912\n}\n\n")
+    return 0
+}
+fn rt_tpl_c7(rows List<Str>) int {
+    rows.push("pub fn rt_push_cp_utf8(out List<int>, cp int) int {\n    if (cp < 128) {\n        out.push(cp)\n        return 1\n    }\n    if (cp < 2048) {\n")
+    rows.push("        out.push(192 + cp / 64)\n        out.push(128 + cp % 64)\n        return 2\n    }\n    if (cp < 65536) {\n        out.push(224 + cp / 4096)\n")
+    rows.push("        out.push(128 + (cp / 64) % 64)\n        out.push(128 + cp % 64)\n        return 3\n    }\n    out.push(240 + cp / 262144)\n    out.push(128 + (cp / 4096) % 64)\n")
+    rows.push("    out.push(128 + (cp / 64) % 64)\n    out.push(128 + cp % 64)\n    return 4\n}\n\npub fn rt_push_cp_utf8_paged(out List<List<int>>, cp int) int {\n")
+    return 0
+}
+fn rt_tpl_c8(rows List<Str>) int {
+    rows.push("    if (cp < 128) {\n        paged_push(out, cp)\n        return 1\n    }\n    if (cp < 2048) {\n        paged_push2(out, 192 + cp / 64, 128 + cp % 64)\n")
+    rows.push("        return 2\n    }\n    if (cp < 65536) {\n        paged_push2(out, 224 + cp / 4096, 128 + (cp / 64) % 64)\n        paged_push(out, 128 + cp % 64)\n        return 3\n")
+    rows.push("    }\n    paged_push2(out, 240 + cp / 262144, 128 + (cp / 4096) % 64)\n    paged_push2(out, 128 + (cp / 64) % 64, 128 + cp % 64)\n    return 4\n}\n\n")
+    rows.push("pub fn str_to_bytes(s str) List<int> {\n    var out = List<int>.new()\n    let n = s.len()\n    var i = 0\n    for (i < n) {\n        let cp = s.char_at(i).to_codepoint()\n")
+    return 0
+}
+fn rt_tpl_c9(rows List<Str>) int {
+    rows.push("        let _step = rt_push_cp_utf8(out, cp)\n        i = i + 1\n    }\n    return out\n}\n\n")
+    rows.push("pub fn rt_str_to_paged_bytes(s str) List<List<int>> {\n    var out = paged_new()\n    let n = s.len()\n    var i = 0\n    for (i < n) {\n        let cp = s.char_at(i).to_codepoint()\n")
+    rows.push("        let _step = rt_push_cp_utf8_paged(out, cp)\n        i = i + 1\n    }\n    return out\n}\n\n")
+    rows.push("fn rt_digit(d int) Str {\n    let tab = \"0123456789\"\n    return tab.slice(d, d + 1).clone()\n}\n\npub fn rt_int_to_str(v int) Str {\n")
+    return 0
+}
+fn rt_tpl_c10(rows List<Str>) int {
+    rows.push("    if (v == 0) { return \"0\" }\n    if (v < 0) {\n        return \"-\" + rt_int_to_str(0 - v)\n    }\n    var digits = paged_new()\n    var x = v\n")
+    rows.push("    for (x > 0) {\n        paged_push(digits, x % 10)\n        x = x / 10\n    }\n    var rows = List<Str>.new()\n    var i = paged_len(digits) - 1\n")
+    rows.push("    for (i >= 0) {\n        let d = paged_get(digits, i)\n        rows.push(rt_digit(d))\n        i = i - 1\n    }\n    return join_rows(rows, rows.len())\n")
+    rows.push("}\n\npub fn rt_parse_int(s str) int {\n    let n = s.len()\n    if (n == 0) { return -1 }\n    var i = 0\n")
+    return 0
+}
+fn rt_tpl_c11(rows List<Str>) int {
+    rows.push("    var neg = 0\n    if (s.char_at(0).to_codepoint() == 45) {\n        neg = 1\n        i = 1\n        if (n == 1) { return -1 }\n    }\n")
+    rows.push("    var acc = 0\n    for (i < n) {\n        let cp = s.char_at(i).to_codepoint()\n        if (cp < 48 || cp > 57) { return -1 }\n        acc = acc * 10 + (cp - 48)\n        i = i + 1\n")
+    rows.push("    }\n    if (neg != 0) { return 0 - acc }\n    return acc\n}\n\npub fn rt_hex_val(c int) int {\n")
+    rows.push("    if (c >= 48 && c <= 57) { return c - 48 }\n    if (c >= 97 && c <= 102) { return c - 87 }\n    if (c >= 65 && c <= 70) { return c - 55 }\n    return -1\n}\n\n")
+    return 0
+}
+fn rt_tpl_c12(rows List<Str>) int {
+    rows.push("pub fn rt_hex_to_bytes(s str) List<int> {\n    var out = List<int>.new()\n    let n = s.len()\n    if (n % 2 != 0) { return out }\n    var i = 0\n    for (i < n) {\n")
+    rows.push("        let hi = rt_hex_val(s.char_at(i).to_codepoint())\n        let lo = rt_hex_val(s.char_at(i + 1).to_codepoint())\n        if (hi < 0 || lo < 0) { return List<int>.new() }\n        out.push(hi * 16 + lo)\n        i = i + 2\n    }\n")
+    rows.push("    return out\n}\n\npub fn join_rows(rows List<Str>, count int) Str {\n    if (count == 0) { return \"\" }\n    if (count == 1) { return rows.remove(rows.len() - 1) }\n")
+    rows.push("    let nright = count / 2\n    let right = join_rows(rows, nright)\n    let left = join_rows(rows, count - nright)\n    return left + right\n}\n\n")
+    return 0
+}
+fn rt_tpl_c13(rows List<Str>) int {
+    rows.push("pub fn identifier(name str) bool {\n    let n = name.len()\n    if (n == 0) { return false }\n    var i = 0\n    for (i < n) {\n        let c = name.char_at(i).to_codepoint()\n")
+    rows.push("        let alpha = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95\n        if (!alpha && !(i > 0 && c >= 48 && c <= 57)) { return false }\n        i = i + 1\n    }\n    return true\n}\n")
+    rows.push("\n// CST flags & accessors (stride 8 node, stride 2 edge, stride 3 decl).\n// Exact parity with `auto-lang/aac/syntax/syntax_cst.at` & `syntax_fstr.at`.\npub fn flag_missing() int { return 1 }\npub fn flag_error() int { return 2 }\npub fn flag_trivia() int { return 4 }\n")
+    rows.push("pub fn flag_generated() int { return 8 }\npub fn format_text_flag() int { return 16 }\npub fn node_stride() int { return 8 }\n\n// Cross-page layout interoperability helpers (internal 256 vs host `aac/support/paged.at` 32768).\npub fn host_page_elems() int { return 32768 }\n")
+    return 0
+}
+fn rt_tpl_c14(rows List<Str>) int {
+    rows.push("\npub fn paged_check_layout(p List<List<int>>, expected_page int) int {\n    if (expected_page <= 0 || expected_page > 65536) { return -1 }\n    let pages = p.len()\n    var i = 0\n    for (i < pages) {\n")
+    rows.push("        let clen = p.get(i).len()\n        if (i + 1 < pages) {\n            if (clen != expected_page) { return -1 }\n        } else {\n            if (clen == 0 || clen > expected_page) { return -1 }\n        }\n")
+    rows.push("        i = i + 1\n    }\n    return 0\n}\n\npub fn paged_len_with(p List<List<int>>, page int) int {\n")
+    rows.push("    let pages = p.len()\n    if (pages == 0) { return 0 }\n    return (pages - 1) * page + p.get(pages - 1).len()\n}\n\npub fn paged_get_with(p List<List<int>>, page int, i int) int {\n")
+    return 0
+}
+fn rt_tpl_c15(rows List<Str>) int {
+    rows.push("    return p.get(i / page).get(i % page)\n}\n\npub fn paged_push_with(p List<List<int>>, page int, v int) int {\n    if (page <= 0 || page > 65536) { return -1 }\n    let pages = p.len()\n")
+    rows.push("    var chk = 0\n    for (chk < pages) {\n        let clen = p.get(chk).len()\n        if (clen > page) { return -1 }\n        if (chk + 1 < pages && clen != page) { return -1 }\n        chk = chk + 1\n")
+    rows.push("    }\n    if (pages == 0) {\n        var first = List<int>.new()\n        first.push(v)\n        p.push(first.move)\n        return 0\n")
+    rows.push("    }\n    var tail = p.remove(pages - 1)\n    if (tail.len() == page) {\n        p.push(tail.move)\n        var fresh = List<int>.new()\n        fresh.push(v)\n")
+    return 0
+}
+fn rt_tpl_c16(rows List<Str>) int {
+    rows.push("        p.push(fresh.move)\n        return 0\n    }\n    tail.push(v)\n    p.push(tail.move)\n    return 0\n")
+    rows.push("}\n\npub fn paged_from_host_checked(host List<List<int>>, out List<List<int>>) int {\n    if (out.len() != 0 || paged_check_layout(host, 32768) != 0) { return -1 }\n    let hpages = host.len()\n    var total = 0\n")
+    rows.push("    var cur = List<int>.new()\n    var p = 0\n    for (p < hpages) {\n        let clen = host.get(p).len()\n        var j = 0\n        for (j < clen) {\n")
+    rows.push("            cur.push(host.get(p).get(j))\n            if (cur.len() == 256) {\n                out.push(cur.move)\n                cur = List<int>.new()\n            }\n            j = j + 1\n")
+    return 0
+}
+fn rt_tpl_c17(rows List<Str>) int {
+    rows.push("        }\n        total = total + clen\n        p = p + 1\n    }\n    if (cur.len() > 0) {\n        out.push(cur.move)\n")
+    rows.push("    }\n    return total\n}\n\npub fn paged_to_host_checked(internal List<List<int>>, out List<List<int>>) int {\n    if (out.len() != 0 || paged_check_layout(internal, 256) != 0) { return -1 }\n")
+    rows.push("    let ipages = internal.len()\n    var total = 0\n    var cur = List<int>.new()\n    var p = 0\n    for (p < ipages) {\n        let clen = internal.get(p).len()\n")
+    rows.push("        var j = 0\n        for (j < clen) {\n            cur.push(internal.get(p).get(j))\n            if (cur.len() == 32768) {\n                out.push(cur.move)\n                cur = List<int>.new()\n")
+    return 0
+}
+fn rt_tpl_c18(rows List<Str>) int {
+    rows.push("            }\n            j = j + 1\n        }\n        total = total + clen\n        p = p + 1\n    }\n")
+    rows.push("    if (cur.len() > 0) {\n        out.push(cur.move)\n    }\n    return total\n}\n\n")
+    rows.push("// Streaming UTF-8 validator over a paged byte store (no flat copy; supports 512 KiB+).\npub fn paged_utf8_valid(bs List<List<int>>) bool {\n    let n = paged_len(bs)\n    var i = 0\n    for (i < n) {\n        let b0 = paged_get(bs, i)\n")
+    rows.push("        if (b0 < 0 || b0 > 255) { return false }\n        if (b0 < 128) {\n            i = i + 1\n        } else {\n            if (b0 < 194) { return false }\n            var extra = 1\n")
+    return 0
+}
+fn rt_tpl_c19(rows List<Str>) int {
+    rows.push("            var lowest = 128\n            var highest = 191\n            if (b0 < 224) {\n                extra = 1\n            } else if (b0 < 240) {\n                extra = 2\n")
+    rows.push("                if (b0 == 224) { lowest = 160 }\n                if (b0 == 237) { highest = 159 }\n            } else {\n                if (b0 > 244) { return false }\n                extra = 3\n                if (b0 == 240) { lowest = 144 }\n")
+    rows.push("                if (b0 == 244) { highest = 143 }\n            }\n            if (i + extra >= n) { return false }\n            var k = 1\n            for (k <= extra) {\n                let bk = paged_get(bs, i + k)\n")
+    rows.push("                if (k == 1 && (bk < lowest || bk > highest)) { return false }\n                if (k > 1 && (bk < 128 || bk > 191)) { return false }\n                k = k + 1\n            }\n            i = i + extra + 1\n        }\n")
+    return 0
+}
+fn rt_tpl_c20(rows List<Str>) int {
+    rows.push("    }\n    return true\n}\n\npub fn nk(t List<List<int>>, n int) int { return paged_get(t, n * 8) }\npub fn nstart(t List<List<int>>, n int) int { return paged_get(t, n * 8 + 1) }\n")
+    rows.push("pub fn nlen(t List<List<int>>, n int) int { return paged_get(t, n * 8 + 2) }\npub fn nfc(t List<List<int>>, n int) int { return paged_get(t, n * 8 + 3) }\npub fn ncc(t List<List<int>>, n int) int { return paged_get(t, n * 8 + 4) }\npub fn nexpected(t List<List<int>>, n int) int { return paged_get(t, n * 8 + 5) }\npub fn nflags(t List<List<int>>, n int) int { return paged_get(t, n * 8 + 6) }\npub fn ndecl(t List<List<int>>, n int) int { return paged_get(t, n * 8 + 7) }\n")
+    rows.push("pub fn decl_origin(decls List<List<int>>, d int) int { return paged_get(decls, d * 3) }\npub fn decl_node(decls List<List<int>>, d int) int { return paged_get(decls, d * 3 + 1) }\npub fn decl_node_lo(decls List<List<int>>, d int) int { return paged_get(decls, d * 3 + 2) }\n\npub fn abs_range(t List<List<int>>, decls List<List<int>>, n int, out List<List<int>>) int {\n    var base = 0\n")
+    rows.push("    let d = ndecl(t, n)\n    if (d > 0) {\n        base = decl_origin(decls, d - 1)\n    }\n    let s = base + nstart(t, n)\n    paged_set(out, 0, s)\n")
+    return 0
+}
+fn rt_tpl_c21(rows List<Str>) int {
+    rows.push("    paged_set(out, 1, s + nlen(t, n))\n    return 0\n}\n\npub fn has_error_nodes(t List<List<int>>, ef List<List<int>>, root int) bool {\n    var stack = paged_new()\n")
+    rows.push("    paged_push(stack, root)\n    var depth = 1\n    for (depth > 0) {\n        let cur = paged_get(stack, depth - 1)\n        depth = depth - 1\n        let fl = nflags(t, cur)\n")
+    rows.push("        if ((fl & (flag_error() | flag_missing())) != 0) {\n            return true\n        }\n        var k = ncc(t, cur) - 1\n        for (k >= 0) {\n            let e = nfc(t, cur) + k\n")
+    rows.push("            let c = paged_get(ef, e * 2)\n            if (depth == paged_len(stack)) {\n                paged_push(stack, c)\n            } else {\n                paged_set(stack, depth, c)\n            }\n")
+    return 0
+}
+fn rt_tpl_c22(rows List<Str>) int {
+    rows.push("            depth = depth + 1\n            k = k - 1\n        }\n    }\n    return false\n}\n")
+    rows.push("\npub fn leaves_in_order(t List<List<int>>, ef List<List<int>>, decls List<List<int>>, root int, out List<List<int>>) int {\n    var stack = paged_new()\n    paged_push(stack, root)\n    var depth = 1\n    for (depth > 0) {\n")
+    rows.push("        let cur = paged_get(stack, depth - 1)\n        depth = depth - 1\n        if (ncc(t, cur) == 0) {\n            var base = 0\n            let d = ndecl(t, cur)\n            if (d > 0) {\n")
+    rows.push("                base = decl_origin(decls, d - 1)\n            }\n            let s = base + nstart(t, cur)\n            var is_err = 0\n            if ((nflags(t, cur) & flag_error()) != 0) { is_err = 1 }\n            paged_push2(out, s, s + nlen(t, cur))\n")
+    return 0
+}
+fn rt_tpl_c23(rows List<Str>) int {
+    rows.push("            paged_push2(out, nk(t, cur), is_err)\n        } else {\n            var k = ncc(t, cur) - 1\n            for (k >= 0) {\n                let e = nfc(t, cur) + k\n                let c = paged_get(ef, e * 2)\n")
+    rows.push("                if (depth == paged_len(stack)) {\n                    paged_push(stack, c)\n                } else {\n                    paged_set(stack, depth, c)\n                }\n                depth = depth + 1\n")
+    rows.push("                k = k - 1\n            }\n        }\n    }\n    return 0\n}\n")
+    rows.push("\npub fn assert_lossless(t List<List<int>>, ef List<List<int>>, decls List<List<int>>, root int, total_len int) int {\n    var lv = paged_new()\n    leaves_in_order(t, ef, decls, root, lv)\n    var expect = 0\n    var i = 0\n")
+    return 0
+}
+fn rt_tpl_c24(rows List<Str>) int {
+    rows.push("    let n = paged_len(lv) / 4\n    for (i < n) {\n        let s = paged_get(lv, i * 4)\n        let e = paged_get(lv, i * 4 + 1)\n        if (s < 0 || e < s || e > total_len) { return -1 }\n        if (e > s) {\n")
+    rows.push("            if (s != expect) { return -1 }\n            expect = e\n        }\n        i = i + 1\n    }\n    if (expect != total_len) { return -1 }\n")
+    rows.push("    return 0\n}\n\npub fn cst_canonical(t List<List<int>>, ef List<List<int>>, decls List<List<int>>, root int) Str {\n    var rows = List<Str>.new()\n    var sn = paged_new()\n")
+    rows.push("    var sd = paged_new()\n    paged_push(sn, root)\n    paged_push(sd, 0)\n    var depth = 1\n    var visited = 0\n    let limit = (paged_len(t) / 8) * 4 + 16\n")
+    return 0
+}
+fn rt_tpl_c25(rows List<Str>) int {
+    rows.push("    var rng = paged_new()\n    paged_push2(rng, 0, 0)\n    for (depth > 0) {\n        visited = visited + 1\n        if (visited > limit) {\n            return \"CYCLE\"\n")
+    rows.push("        }\n        let node = paged_get(sn, depth - 1)\n        let d = paged_get(sd, depth - 1)\n        depth = depth - 1\n        var line = List<Str>.new()\n        var i = 0\n")
+    rows.push("        for (i < d) {\n            line.push(\" \")\n            i = i + 1\n        }\n        line.push(\"n\")\n        line.push(rt_int_to_str(nk(t, node)))\n")
+    rows.push("        let fl = nflags(t, node)\n        if ((fl & flag_missing()) != 0) { line.push(\"!\") }\n        if ((fl & flag_error()) != 0) { line.push(\"^\") }\n        if ((fl & flag_trivia()) != 0) { line.push(\"~\") }\n        if ((fl & flag_generated()) != 0) { line.push(\"+\") }\n        abs_range(t, decls, node, rng)\n")
+    return 0
+}
+fn rt_tpl_c26(rows List<Str>) int {
+    rows.push("        line.push(\":[\")\n        line.push(rt_int_to_str(paged_get(rng, 0)))\n        line.push(\",\")\n        line.push(rt_int_to_str(paged_get(rng, 1)))\n        line.push(\") exp=\")\n        line.push(rt_int_to_str(nexpected(t, node)))\n")
+    rows.push("        line.push(\" f=[\")\n        let cc = ncc(t, node)\n        let fc = nfc(t, node)\n        var k = 0\n        for (k < cc) {\n            line.push(rt_int_to_str(paged_get(ef, (fc + k) * 2 + 1)))\n")
+    rows.push("            line.push(\",\")\n            k = k + 1\n        }\n        line.push(\"]\\n\")\n        rows.push(join_rows(line, line.len()))\n        var c = cc - 1\n")
+    rows.push("        for (c >= 0) {\n            let cn = paged_get(ef, (fc + c) * 2)\n            if (depth == paged_len(sn)) {\n                paged_push(sn, cn)\n                paged_push(sd, d + 1)\n            } else {\n")
+    return 0
+}
+fn rt_tpl_c27(rows List<Str>) int {
+    rows.push("                paged_set(sn, depth, cn)\n                paged_set(sd, depth, d + 1)\n            }\n            depth = depth + 1\n            c = c - 1\n        }\n")
+    rows.push("    }\n    return join_rows(rows, rows.len())\n}\n\n// Low-level scanning primitives.\npub fn rt_hard_len(b List<List<int>>, limit int) int {\n")
+    rows.push("    let n = paged_len(b)\n    if (limit >= 0 && limit < n) { return limit }\n    return n\n}\n\npub fn rt_byte_at(b List<List<int>>, limit int, at int) int {\n")
+    rows.push("    if (at < 0 || at >= rt_hard_len(b, limit)) { return -1 }\n    return paged_get(b, at)\n}\n\npub fn rt_ascii_lower(c int) int {\n    if (c >= 65 && c <= 90) { return c + 32 }\n")
+    return 0
+}
+fn rt_tpl_c28(rows List<Str>) int {
+    rows.push("    return c\n}\n\npub fn rt_scan_string(b List<List<int>>, limit int, at int, quote int, escape bool) int {\n    if (rt_byte_at(b, limit, at) != quote) { return -1 }\n    let hard = rt_hard_len(b, limit)\n")
+    rows.push("    var i = at + 1\n    var pending = 0\n    for (i < hard) {\n        let c = paged_get(b, i)\n        if (pending != 0) {\n            pending = 0\n")
+    rows.push("            i = i + 1\n        } else {\n            if (escape && c == 92) {\n                pending = 1\n                i = i + 1\n            } else {\n")
+    rows.push("                if (c == quote) {\n                    return (i + 1 - at) * 2\n                }\n                i = i + 1\n            }\n        }\n")
+    return 0
+}
+fn rt_tpl_c29(rows List<Str>) int {
+    rows.push("    }\n    return (hard - at) * 2 + 1\n}\n\npub fn rt_count_newlines(b List<List<int>>, limit int, from int, end_pos int) int {\n    var n = 0\n")
+    rows.push("    var i = from\n    let hard = rt_hard_len(b, limit)\n    var stop = end_pos\n    if (stop > hard) { stop = hard }\n    for (i < stop) {\n        if (paged_get(b, i) == 10) { n = n + 1 }\n")
+    rows.push("        i = i + 1\n    }\n    return n\n}\n\n// LineIndex helpers (1-based line, UTF-8 byte col, UTF-16 unit col).\n")
+    rows.push("pub fn rt_line_index_build(bytes List<List<int>>, length int, index List<List<int>>) int {\n    var at = 0\n    for (at < length) {\n        if (paged_get(bytes, at) == 10) {\n            paged_push(index, at)\n        }\n")
+    return 0
+}
+fn rt_tpl_c30(rows List<Str>) int {
+    rows.push("        at = at + 1\n    }\n    return paged_len(index) + 1\n}\n\nfn rt_utf8_width(head int) int {\n")
+    rows.push("    if (head < 128) { return 1 }\n    if (head < 224) { return 2 }\n    if (head < 240) { return 3 }\n    return 4\n}\n\n")
+    rows.push("pub fn rt_position_at(bytes List<List<int>>, length int, index List<List<int>>, requested int, out List<List<int>>) int {\n    var offset = requested\n    if (offset < 0) { offset = 0 }\n    if (offset > length) { offset = length }\n    var lo = 0\n    var hi = paged_len(index)\n")
+    rows.push("    for (lo < hi) {\n        let mid = lo + (hi - lo) / 2\n        if (paged_get(index, mid) < offset) { lo = mid + 1 } else { hi = mid }\n    }\n    var start = 0\n    if (lo > 0) {\n")
+    return 0
+}
+fn rt_tpl_c31(rows List<Str>) int {
+    rows.push("        start = paged_get(index, lo - 1) + 1\n    }\n    var units = 0\n    var at = start\n    for (at < offset) {\n        let width = rt_utf8_width(paged_get(bytes, at))\n")
+    rows.push("        units = units + 1\n        if (width == 4) { units = units + 1 }\n        at = at + width\n    }\n    paged_push(out, lo + 1)\n    paged_push(out, offset - start + 1)\n")
+    rows.push("    paged_push(out, units + 1)\n    return 0\n}\n\n// ---------------------------------------------------------------------------\n// Format-string normalization and raw-range capture (parity with\n")
+    rows.push("// `auto-lang/aac/syntax/syntax_fstr.at`). Currently grammar-independent: the\n// dialect `mode` is supplied by the generated kinds module (`format_mode()`).\n// ---------------------------------------------------------------------------\n\npub fn fstr_default() int { return 1 }\npub fn fstr_scheduler() int { return 2 }\n")
+    return 0
+}
+fn rt_tpl_c32(rows List<Str>) int {
+    rows.push("pub fn fstr_aac() int { return 3 }\npub fn rt_fstr_format_resource() int { return 0 - 2147483646 }\npub fn rt_fstr_format_open_boundary() int { return 0 - 2147483647 }\n\nfn rt_fstr_ident_start(c int) bool {\n    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95\n")
+    rows.push("}\n\nfn rt_fstr_ident_continue(c int) bool {\n    return rt_fstr_ident_start(c) || (c >= 48 && c <= 57)\n}\n\n")
+    rows.push("fn rt_fstr_ident_end(src List<List<int>>, start int, limit int) int {\n    var end = start\n    for (end < limit && rt_fstr_ident_continue(paged_get(src, end))) {\n        end = end + 1\n    }\n    return end\n")
+    rows.push("}\n\nfn rt_fstr_plain_quote_end(src List<List<int>>, start int, limit int) int {\n    let quote = paged_get(src, start)\n    var at = start + 1\n    for (at < limit) {\n")
+    return 0
+}
+fn rt_tpl_c33(rows List<Str>) int {
+    rows.push("        let c = paged_get(src, at)\n        at = at + 1\n        if (c == quote) { return at }\n        if (c == 92 && at < limit) { at = at + 1 }\n    }\n    return -1\n")
+    rows.push("}\n\nfn rt_fstr_block_comment_end(src List<List<int>>, start int, limit int) int {\n    var depth = 1\n    var at = start + 2\n    for (at + 1 < limit) {\n")
+    rows.push("        let c = paged_get(src, at)\n        let next = paged_get(src, at + 1)\n        if (c == 42 && next == 47) {\n            depth = depth - 1\n            if (depth == 0) { return at + 2 }\n            at = at + 1\n")
+    rows.push("        }\n        if (c == 47 && next == 42) {\n            depth = depth + 1\n            at = at + 1\n        }\n        at = at + 1\n")
+    return 0
+}
+fn rt_tpl_c34(rows List<Str>) int {
+    rows.push("    }\n    return -1\n}\n\nfn rt_fstr_ordinary_end(src List<List<int>>, at int, limit int) int {\n    let c = paged_get(src, at)\n")
+    rows.push("    if (c == 34 || c == 39) { return rt_fstr_plain_quote_end(src, at, limit) }\n    if (c == 47 && at + 1 < limit && paged_get(src, at + 1) == 47) {\n        var end = at + 2\n        for (end < limit && paged_get(src, end) != 10) { end = end + 1 }\n        return end\n    }\n")
+    rows.push("    if (c == 47 && at + 1 < limit && paged_get(src, at + 1) == 42) {\n        return rt_fstr_block_comment_end(src, at, limit)\n    }\n    return at + 1\n}\n\n")
+    rows.push("// Ordered interval rows [virtual_start, virtual_end, raw_start, raw_end].\nfn rt_fstr_map_range(map List<List<int>>, vlo int, vhi int, rlo int, rhi int) int {\n    paged_push(map, vlo)\n    paged_push(map, vhi)\n    paged_push(map, rlo)\n    paged_push(map, rhi)\n")
+    return 0
+}
+fn rt_tpl_c35(rows List<Str>) int {
+    rows.push("    return 0\n}\n\nfn rt_fstr_format_room(out List<List<int>>, map List<List<int>>, slots int, bytes int, entries int) bool {\n    if (slots <= 0 || bytes < 0 || entries < 0) { return false }\n    return bytes + entries <= slots - paged_len(out) - paged_len(map)\n")
+    rows.push("}\n\n// Append bytes `src[lo..hi]` to paged `out` in whole 256-element chunk batches.\n// Per-byte `paged_push` on a nested `List<List<int>>` charges the AV container\n// cycle/size walk for every byte (quadratic on >64 KiB inputs); batching keeps\n// one outer push per chunk so the 512 KiB budget is reachable on AV.\n")
+    rows.push("fn rt_paged_append_slice(out List<List<int>>, src List<List<int>>, lo int, hi int) int {\n    var at = lo\n    if (paged_len(out) % 256 != 0) {\n        var tail = out.remove(out.len() - 1)\n        for (at < hi && tail.len() < 256) {\n            tail.push(paged_get(src, at))\n")
+    rows.push("            at = at + 1\n        }\n        out.push(tail.move)\n    }\n    for (at < hi) {\n        var page = List<int>.new()\n")
+    return 0
+}
+fn rt_tpl_c36(rows List<Str>) int {
+    rows.push("        var take = hi - at\n        if (take > 256) { take = 256 }\n        var k = 0\n        for (k < take) {\n            page.push(paged_get(src, at + k))\n            k = k + 1\n")
+    rows.push("        }\n        out.push(page.move)\n        at = at + take\n    }\n    return 0\n}\n")
+    rows.push("\nfn rt_fstr_copy_bytes(src List<List<int>>, lo int, hi int, out List<List<int>>, map List<List<int>>, slots int) bool {\n    var vlo = 0\n    var rlo = 0\n    if (paged_len(map) > 0) {\n        vlo = paged_get(map, paged_len(map) - 3)\n")
+    rows.push("        rlo = paged_get(map, paged_len(map) - 1)\n    }\n    let start = paged_len(out)\n    var entries = 0\n    if (start != vlo || lo != rlo) { entries = entries + 4 }\n    if (hi > lo) { entries = entries + 4 }\n")
+    return 0
+}
+fn rt_tpl_c37(rows List<Str>) int {
+    rows.push("    if (!rt_fstr_format_room(out, map, slots, hi - lo, entries)) { return false }\n    if (start != vlo || lo != rlo) {\n        rt_fstr_map_range(map, vlo, start, rlo, lo)\n    }\n    if (hi > lo) {\n        rt_paged_append_slice(out, src, lo, hi)\n")
+    rows.push("    }\n    if (hi > lo) {\n        rt_fstr_map_range(map, start, paged_len(out), lo, hi)\n    }\n    return true\n}\n")
+    rows.push("\nfn rt_fstr_push_call_open(out List<List<int>>) int {\n    paged_push(out, 95)\n    paged_push(out, 95)\n    paged_push(out, 102)\n    paged_push(out, 115)\n")
+    rows.push("    paged_push(out, 116)\n    paged_push(out, 114)\n    paged_push(out, 40)\n    return 0\n}\n\n")
+    return 0
+}
+fn rt_tpl_c38(rows List<Str>) int {
+    rows.push("fn rt_fstr_separate_part(out List<List<int>>, map List<List<int>>, slots int, parts int) bool {\n    if (parts > 0) {\n        if (!rt_fstr_format_room(out, map, slots, 2, 0)) { return false }\n        paged_push(out, 44)\n        paged_push(out, 32)\n    }\n")
+    rows.push("    return true\n}\n\nfn rt_fstr_brace_end(src List<List<int>>, at int, limit int, mode int) int {\n    var i = at\n    var depth = 1\n")
+    rows.push("    for (i < limit) {\n        let c = paged_get(src, i)\n        if (mode == fstr_aac() && (c == 34 || c == 39)) {\n            var q = i + 1\n            for (q < limit) {\n                let qc = paged_get(src, q)\n")
+    rows.push("                if (qc == 92) { q = q + 2; continue }\n                if (qc == c) { break }\n                q = q + 1\n            }\n            if (q >= limit) { return 0 - limit - 1 }\n            i = q + 1\n")
+    return 0
+}
+fn rt_tpl_c39(rows List<Str>) int {
+    rows.push("            continue\n        }\n        if (c == 34) { return 0 - i - 1 }\n        if (c == 123) { depth = depth + 1 }\n        if (c == 125) {\n            depth = depth - 1\n")
+    rows.push("            if (depth == 0) { return i }\n        }\n        i = i + 1\n    }\n    return 0 - limit - 1\n}\n")
+    rows.push("\nfn rt_fstr_emit_text(src List<List<int>>, start int, end int, out List<List<int>>, map List<List<int>>, slots int, fragments List<List<int>>, capture bool) bool {\n    var available = slots - paged_len(fragments)\n    if (capture) { available = available - 4 }\n    if (!rt_fstr_format_room(out, map, available, 1, 0)) { return false }\n    let virtual_start = paged_len(out)\n")
+    rows.push("    paged_push(out, 34)\n    var copy_from = start\n    var at = start\n    for (at + 1 < end) {\n        if (paged_get(src, at) == 92) {\n            if (paged_get(src, at + 1) == 36) {\n")
+    return 0
+}
+fn rt_tpl_c40(rows List<Str>) int {
+    rows.push("                if (!rt_fstr_copy_bytes(src, copy_from, at, out, map, available) || !rt_fstr_format_room(out, map, available, 1, 0)) { return false }\n                paged_push(out, 92)\n                copy_from = at\n            }\n            at = at + 1\n        }\n")
+    rows.push("        at = at + 1\n    }\n    if (!rt_fstr_copy_bytes(src, copy_from, end, out, map, available) || !rt_fstr_format_room(out, map, available, 1, 0)) { return false }\n    paged_push(out, 34)\n    if (capture) { rt_fstr_map_range(fragments, virtual_start, paged_len(out), start, end) }\n    return true\n")
+    rows.push("}\n\nfn rt_fstr_emit_format(src List<List<int>>, start int, limit int, mode int, out List<List<int>>, map List<List<int>>, slots int, fragments List<List<int>>, capture bool) int {\n    if (!rt_fstr_format_room(out, map, slots - paged_len(fragments), 7, 0)) { return rt_fstr_format_resource() }\n    rt_fstr_push_call_open(out)\n    var text = start + 2\n")
+    rows.push("    var at = text\n    var parts = 0\n    for (at < limit) {\n        let c = paged_get(src, at)\n        if (c == 34) {\n            if (text < at || parts == 0) {\n")
+    return 0
+}
+fn rt_tpl_c41(rows List<Str>) int {
+    rows.push("                if (!rt_fstr_separate_part(out, map, slots - paged_len(fragments), parts) || !rt_fstr_emit_text(src, text, at, out, map, slots, fragments, capture)) { return rt_fstr_format_resource() }\n            }\n            if (!rt_fstr_format_room(out, map, slots - paged_len(fragments), 1, 0)) { return rt_fstr_format_resource() }\n            paged_push(out, 41)\n            return at + 1\n        }\n")
+    rows.push("        if (c == 92) {\n            at = at + 2\n        } else {\n            var expr = -1\n            var end = -1\n            var after = -1\n")
+    rows.push("            if (at + 1 < limit) {\n                let next = paged_get(src, at + 1)\n                if (c == 36 && rt_fstr_ident_start(next)) {\n                    expr = at + 1\n                    end = rt_fstr_ident_end(src, expr, limit)\n                    if (mode == fstr_aac()) {\n")
+    rows.push("                        for (end + 1 < limit && paged_get(src, end) == 46 && rt_fstr_ident_start(paged_get(src, end + 1))) {\n                            end = rt_fstr_ident_end(src, end + 1, limit)\n                        }\n                    }\n                    after = end\n                }\n")
+    return 0
+}
+fn rt_tpl_c42(rows List<Str>) int {
+    rows.push("                if (c == 36 && next == 123) {\n                    expr = at + 2\n                    end = rt_fstr_brace_end(src, expr, limit, mode)\n                    if (end < 0) { return end }\n                    after = end + 1\n                }\n")
+    rows.push("                if (mode == fstr_scheduler() && c == 123 && rt_fstr_ident_start(next)) {\n                    let stop = rt_fstr_ident_end(src, at + 1, limit)\n                    if (stop < limit && paged_get(src, stop) == 125) {\n                        expr = at + 1\n                        end = stop\n                        after = stop + 1\n")
+    rows.push("                    }\n                }\n            }\n            if (expr >= 0) {\n                if (text < at) {\n                    if (!rt_fstr_separate_part(out, map, slots - paged_len(fragments), parts) || !rt_fstr_emit_text(src, text, at, out, map, slots, fragments, capture)) { return rt_fstr_format_resource() }\n")
+    rows.push("                    parts = parts + 1\n                }\n                let available = slots - paged_len(fragments)\n                if (!rt_fstr_separate_part(out, map, available, parts) || !rt_fstr_copy_bytes(src, expr, end, out, map, available)) { return rt_fstr_format_resource() }\n                parts = parts + 1\n                text = after\n")
+    return 0
+}
+fn rt_tpl_c43(rows List<Str>) int {
+    rows.push("                at = after\n            } else {\n                if (c == 36 && text < at) {\n                    if (!rt_fstr_separate_part(out, map, slots - paged_len(fragments), parts) || !rt_fstr_emit_text(src, text, at, out, map, slots, fragments, capture)) { return rt_fstr_format_resource() }\n                    parts = parts + 1\n                    text = at\n")
+    rows.push("                }\n                at = at + 1\n            }\n        }\n    }\n    return 0 - limit - 1\n")
+    rows.push("}\n\nfn rt_fstr_normalize_window(src List<List<int>>, limit int, mode int, work int, must_close bool, out List<List<int>>, map List<List<int>>, marks List<List<int>>, fragments List<List<int>>, capture bool) int {\n    if (mode == 0) { return 0 }\n    var copy_from = 0\n    var at = 0\n")
+    rows.push("    for (at < limit) {\n        let c = paged_get(src, at)\n        if (c == 102 && at + 1 < limit && paged_get(src, at + 1) == 34 && (at == 0 || !rt_fstr_ident_continue(paged_get(src, at - 1)))) {\n            let slots = work / 4 - paged_len(marks) - 4\n            if (slots <= 0 || !rt_fstr_copy_bytes(src, copy_from, at, out, map, slots - paged_len(fragments))) { return rt_fstr_format_resource() }\n            let virtual_start = paged_len(out)\n")
+    return 0
+}
+fn rt_tpl_c44(rows List<Str>) int {
+    rows.push("            let end = rt_fstr_emit_format(src, at, limit, mode, out, map, slots, fragments, capture)\n            if (end < 0) { return end }\n            rt_fstr_map_range(marks, virtual_start, paged_len(out), at, end)\n            copy_from = end\n            at = end\n        } else {\n")
+    rows.push("            at = rt_fstr_ordinary_end(src, at, limit)\n            if (at < 0) {\n                if (must_close) { return rt_fstr_format_open_boundary() }\n                at = limit\n            }\n        }\n")
+    rows.push("    }\n    if (paged_len(marks) == 0) { return 0 }\n    if (!rt_fstr_copy_bytes(src, copy_from, limit, out, map, work / 4 - paged_len(marks) - paged_len(fragments))) { return rt_fstr_format_resource() }\n    return 1\n}\n\n")
+    rows.push("pub fn rt_fstr_normalize_formats(src List<List<int>>, limit int, mode int, work int, out List<List<int>>, map List<List<int>>, marks List<List<int>>) int {\n    return rt_fstr_normalize_window(src, limit, mode, work, false, out, map, marks, paged_new(), false)\n}\n\npub fn rt_fstr_normalize_semantic_formats(src List<List<int>>, limit int, mode int, work int, out List<List<int>>, map List<List<int>>, marks List<List<int>>, fragments List<List<int>>) int {\n    return rt_fstr_normalize_window(src, limit, mode, work, false, out, map, marks, fragments, true)\n")
+    return 0
+}
+fn rt_tpl_c45(rows List<Str>) int {
+    rows.push("}\n\npub fn rt_fstr_raw_offset(map List<List<int>>, offset int) int {\n    var lo = 0\n    var hi = paged_len(map) / 4 - 1\n    for (lo < hi) {\n")
+    rows.push("        let mid = lo + (hi - lo) / 2\n        if (paged_get(map, mid * 4 + 1) < offset) { lo = mid + 1 } else { hi = mid }\n    }\n    let row = lo * 4\n    let ve = paged_get(map, row + 1)\n    let rs = paged_get(map, row + 2)\n")
+    rows.push("    let re = paged_get(map, row + 3)\n    if (offset >= ve) { return re }\n    let vs = paged_get(map, row)\n    if (ve - vs == re - rs) { return rs + offset - vs }\n    return rs\n}\n")
+    rows.push("\nfn rt_fstr_range_at(marks List<List<int>>, start int) int {\n    var lo = 0\n    let count = paged_len(marks) / 4\n    var hi = count\n    for (lo < hi) {\n")
+    return 0
+}
+fn rt_tpl_c46(rows List<Str>) int {
+    rows.push("        let mid = lo + (hi - lo) / 2\n        if (paged_get(marks, mid * 4) < start) { lo = mid + 1 } else { hi = mid }\n    }\n    if (lo < count && paged_get(marks, lo * 4) == start) { return lo * 4 }\n    return -1\n}\n")
+    rows.push("\npub fn rt_fstr_remap_format_nodes(map List<List<int>>, marks List<List<int>>, nodes List<List<int>>, edges List<List<int>>, decls List<List<int>>, diags List<List<int>>, fragments List<List<int>>, captures List<List<int>>, root int) int {\n    let total = paged_len(nodes) / 8\n    // Only nodes reachable from `root` belong to the live tree; the generated\n    // parser's arena also retains nodes left behind by failed alternatives.\n    var live = paged_new()\n")
+    rows.push("    var li = 0\n    for (li < total) {\n        paged_push(live, 0)\n        li = li + 1\n    }\n    var stack = paged_new()\n")
+    rows.push("    if (root >= 0 && root < total) { paged_push(stack, root) }\n    for (paged_len(stack) > 0) {\n        let cur = paged_get(stack, paged_len(stack) - 1)\n        paged_truncate(stack, paged_len(stack) - 1)\n        if (paged_get(live, cur) == 0) {\n            paged_set(live, cur, 1)\n")
+    return 0
+}
+fn rt_tpl_c47(rows List<Str>) int {
+    rows.push("            let fc = paged_get(nodes, cur * 8 + 3)\n            let cc = paged_get(nodes, cur * 8 + 4)\n            var k = 0\n            for (k < cc) {\n                let child = paged_get(edges, (fc + k) * 2)\n                if (child >= 0 && child < total && paged_get(live, child) == 0) { paged_push(stack, child) }\n")
+    rows.push("                k = k + 1\n            }\n        }\n    }\n    var n = 0\n    for (n < total) {\n")
+    rows.push("        if (paged_get(live, n) == 1) {\n            let at = n * 8\n            let ordinal = paged_get(nodes, at + 7)\n            var base = 0\n            if (ordinal > 0) { base = decl_origin(decls, ordinal - 1) }\n            let start = base + paged_get(nodes, at + 1)\n")
+    rows.push("            let end = start + paged_get(nodes, at + 2)\n            let raw_start = rt_fstr_raw_offset(map, start)\n            let raw_end = rt_fstr_raw_offset(map, end)\n            paged_set(nodes, at + 1, raw_start - rt_fstr_raw_offset(map, base))\n            paged_set(nodes, at + 2, raw_end - raw_start)\n            if (paged_get(nodes, at + 4) == 0) {\n")
+    return 0
+}
+fn rt_tpl_c48(rows List<Str>) int {
+    rows.push("                if (end - start == 6 && rt_fstr_range_at(marks, start) >= 0) {\n                    paged_set(nodes, at + 6, paged_get(nodes, at + 6) | flag_generated())\n                }\n                if (paged_len(fragments) > 0) {\n                    let fragment = rt_fstr_range_at(fragments, start)\n                    if (fragment >= 0 && paged_get(fragments, fragment + 1) == end) {\n")
+    rows.push("                        paged_push(captures, at)\n                        paged_push(captures, paged_get(fragments, fragment + 2))\n                        paged_push(captures, paged_get(fragments, fragment + 3))\n                    }\n                }\n            }\n")
+    rows.push("        }\n        n = n + 1\n    }\n    var at = 0\n    for (at < paged_len(decls)) {\n        paged_set(decls, at, rt_fstr_raw_offset(map, paged_get(decls, at)))\n")
+    rows.push("        at = at + 3\n    }\n    at = 0\n    for (at < paged_len(diags)) {\n        paged_set(diags, at + 1, rt_fstr_raw_offset(map, paged_get(diags, at + 1)))\n        paged_set(diags, at + 2, rt_fstr_raw_offset(map, paged_get(diags, at + 2)))\n")
+    return 0
+}
+fn rt_tpl_c49(rows List<Str>) int {
+    rows.push("        at = at + 4\n    }\n    return 0\n}\n\n// Fail-closed APG1/APG2 container header check hook for dynamic dialect plugins.\n")
+    rows.push("// Returns: 1 or 2 on valid header, -1 truncated, -2 bad magic, -3 bad version, -4 bad flags.\npub fn rt_validate_apg_header(bytes List<int>) int {\n    let n = bytes.len()\n    if (n < 40) { return -1 }\n    if (bytes.get(0) != 65 || bytes.get(1) != 80 || bytes.get(2) != 71 || bytes.get(3) != 49) {\n        return -2\n")
+    rows.push("    }\n    let ver = bytes.get(4) + bytes.get(5) * 256\n    if (ver != 1 && ver != 2) { return -3 }\n    let flags = bytes.get(6) + bytes.get(7) * 256\n    var allowed = 15\n    if (ver == 2) { allowed = 31 }\n")
+    rows.push("    if ((flags & (0 - allowed - 1)) != 0) { return -4 }\n    return ver\n}\n")
+    return 0
+}
+
+fn rt_tpl_g0(rows List<Str>) int {
+    let _c0 = rt_tpl_c0(rows)
+    let _c1 = rt_tpl_c1(rows)
+    let _c2 = rt_tpl_c2(rows)
+    let _c3 = rt_tpl_c3(rows)
+    let _c4 = rt_tpl_c4(rows)
+    let _c5 = rt_tpl_c5(rows)
+    let _c6 = rt_tpl_c6(rows)
+    let _c7 = rt_tpl_c7(rows)
+    let _c8 = rt_tpl_c8(rows)
+    let _c9 = rt_tpl_c9(rows)
+    let _c10 = rt_tpl_c10(rows)
+    let _c11 = rt_tpl_c11(rows)
+    let _c12 = rt_tpl_c12(rows)
+    let _c13 = rt_tpl_c13(rows)
+    let _c14 = rt_tpl_c14(rows)
+    let _c15 = rt_tpl_c15(rows)
+    return 0
+}
+
+fn rt_tpl_g1(rows List<Str>) int {
+    let _c16 = rt_tpl_c16(rows)
+    let _c17 = rt_tpl_c17(rows)
+    let _c18 = rt_tpl_c18(rows)
+    let _c19 = rt_tpl_c19(rows)
+    let _c20 = rt_tpl_c20(rows)
+    let _c21 = rt_tpl_c21(rows)
+    let _c22 = rt_tpl_c22(rows)
+    let _c23 = rt_tpl_c23(rows)
+    let _c24 = rt_tpl_c24(rows)
+    let _c25 = rt_tpl_c25(rows)
+    let _c26 = rt_tpl_c26(rows)
+    let _c27 = rt_tpl_c27(rows)
+    let _c28 = rt_tpl_c28(rows)
+    let _c29 = rt_tpl_c29(rows)
+    let _c30 = rt_tpl_c30(rows)
+    let _c31 = rt_tpl_c31(rows)
+    return 0
+}
+
+fn rt_tpl_g2(rows List<Str>) int {
+    let _c32 = rt_tpl_c32(rows)
+    let _c33 = rt_tpl_c33(rows)
+    let _c34 = rt_tpl_c34(rows)
+    let _c35 = rt_tpl_c35(rows)
+    let _c36 = rt_tpl_c36(rows)
+    let _c37 = rt_tpl_c37(rows)
+    let _c38 = rt_tpl_c38(rows)
+    let _c39 = rt_tpl_c39(rows)
+    let _c40 = rt_tpl_c40(rows)
+    let _c41 = rt_tpl_c41(rows)
+    let _c42 = rt_tpl_c42(rows)
+    let _c43 = rt_tpl_c43(rows)
+    let _c44 = rt_tpl_c44(rows)
+    let _c45 = rt_tpl_c45(rows)
+    let _c46 = rt_tpl_c46(rows)
+    let _c47 = rt_tpl_c47(rows)
+    return 0
+}
+
+fn rt_tpl_g3(rows List<Str>) int {
+    let _c48 = rt_tpl_c48(rows)
+    let _c49 = rt_tpl_c49(rows)
+    return 0
+}
+
+pub fn tpl_push_rt(rows List<Str>) int {
+    let _g0 = rt_tpl_g0(rows)
+    let _g1 = rt_tpl_g1(rows)
+    let _g2 = rt_tpl_g2(rows)
+    let _g3 = rt_tpl_g3(rows)
+    return 0
+}
