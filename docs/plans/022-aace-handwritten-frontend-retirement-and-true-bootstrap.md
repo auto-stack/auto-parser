@@ -4,9 +4,9 @@ status: drafting
 feature_name: "Phase 8C · M7 纯 Auto 自举与 M8 Spark 独立候选"
 author: [Antigravity]
 created_at: 2026-12-20
-updated_at: 2026-12-25
+updated_at: 2026-12-27
 plan_revision: 3
-current_step: 0
+current_step: 4
 total_steps: 6
 depends_on: [PLAN-021]
 ---
@@ -15,7 +15,7 @@ depends_on: [PLAN-021]
 
 [Design 06](../design/06-aace-generated-auto-frontend.md#handoff) · [Parser-021](archived/021-aace-frontend-integration-and-m4-m5-parity.md) · [M7 自举合同](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#bootstrap) · [M8 独立候选与 M8.5 接管](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#cutover)
 
-**2026-12-25 · 交接说明。** [028](../design/06-aace-generated-auto-frontend.md#m5-overlay-reader) 可提供两份真实 Overlay 的纯 Auto 读取用例。接收时核实版本与覆盖差额，022 仍须自行验完整语法、发射和三代恢复。r3 的开工条件、步骤及状态不变。
+**2026-12-27 · M7 Spark 联合签收交接进展（T-01～T-04 完成，T-05～T-06 留交 M8 / M8.5）。** `auto-parser/main@216385f9746183bf38e6feb41d301dfe882d15ca` 已交付 10 模块纯 Auto 完整文法编译器与五模块发射器（`bootstrap/auto-parser-auto/`，7,033 行，40/40 生成模块与 Rust 逐字节一致），与 `auto-lang` M7 全部 11 案（`PLAN-1496`～`1506`）联合完成 V-01～V-04 实证并形成 [M7 统一自举签收清单](../../../auto-lang/docs/guides/m7-bootstrap-signoff-checklist.md)。本案 M8 脱 RACE 净仓（T-05 / V-05）与 M8.5-E 盘上旧手写语法机物理删除及最终合回归档（T-06）**如实保持未完成（open）**，绝不提前关闭。
 
 ## 1. 目标
 
@@ -30,7 +30,7 @@ depends_on: [PLAN-021]
 
 **依赖次序。** 021 r3 已于 `2ecf7a3` 归档，前置已满足。核语言仓实际采用的生成器及锁，027 的交付不自动改变输入。M6 只要求对应服务在 Spark 本机的调用、ABI、错误、生命周期与恢复证据。禁止以未执行的 Windows、Aunix 项阻塞本案，也不得把 Spark 的结果外推到其他平台。
 
-## 3. 验收标准（均未执行）
+## 3. 验收标准（V-01～V-04 已于 Spark M7 实证；V-05 留 M8）
 
 | ID | 验证动作 | 通过条件 |
 |---|---|---|
@@ -44,12 +44,12 @@ depends_on: [PLAN-021]
 
 ## 4. 任务清单
 
-- [ ] T-01 · work · 接 021 与 M6 对应服务。在两仓明确写入方、版本、预制、工具和恢复入口，冻结独立预期及删除前的对照。V-01、V-02。
-- [ ] T-02 · work · 接 T-01，在 `bootstrap/auto-parser-auto/` 补齐完整语法源直读与五模块发射。语言仓使生成版成为 AACE 研发默认，隔离手写路径并核受检结果，保留旧源码。V-01、V-02。
-- [ ] T-03 · work · 接 T-02，完成原生三代、篡改负控及无 Auto 种子的 AA2R 快照恢复。逐项复核语料、服务和回退。V-01 至 V-03。
-- [ ] T-04 · review / work · 独立核 T-03 同版证据，接语言仓隔离移除后的干净复建与复验。交 Spark M7 签收和 M8 输入。V-04。
-- [ ] T-05 · work · 接 M7 Spark 签收，按 V-05 核隔离后的全能力候选、真实消费者和三条恢复路径。交付工具、配置、锁、产物身份及回退方法。
-- [ ] T-06 · review / merge · 独立复核 Spark V-01～05、性能、失败样本及跨仓版本，交 M8.5 负责人。通过后按仓规合回 `main`、更新路线、规范、归档与清理。
+- [x] T-01 · work · 接 021 与 M6 对应服务。在两仓明确写入方、版本、预制、工具和恢复入口，冻结独立预期及删除前的对照。V-01、V-02。（`auto-lang` `PLAN-1496` ✅ + `PLAN-1500` ✅）
+- [x] T-02 · work · 接 T-01，在 `bootstrap/auto-parser-auto/` 补齐完整语法源直读与五模块发射。语言仓使生成版成为 AACE 研发默认，隔离手写路径并核受检结果，保留旧源码。V-01、V-02。（`auto-parser@216385f974` + `auto-lang@4cdff0a4d1` / `PLAN-1500` ✅：10 文件 7,033 行、40/40 逐字节一致、`generated-auto-av` 设为默认、关闭 `D-M4-1454`/`D-M4-1455`/`age-h0`）
+- [x] T-03 · work · 接 T-02，完成原生三代、篡改负控及无 Auto 种子的 AA2R 快照恢复。逐项复核语料、服务和回退。V-01 至 V-03。（`PLAN-1504` ✅ `7c08e58ef4` 三代固定点 & 821/821 三代 CL 0 差异 + 三代纯 Auto 生成器 5/5 & 40/40 + 1B 篡改检出；`PLAN-1505` ✅ `80bc122270` AA2R 120 文件零外依零 Auto 种子恢复 `53.72s` 四向自证）
+- [x] T-04 · review / work · 独立核 T-03 同版证据，接语言仓隔离移除后的干净复建与复验。交 Spark M7 签收和 M8 输入。V-04。（`PLAN-1506` ✅ 无手写 80 文件隔离闭包 0 手写文件 / 0 `use app.syntax_*` 干净重建 48/48 PASS、`debug` vs `release` 实测、最终 `verified` 双清单与 [m7-bootstrap-signoff-checklist.md](../../../auto-lang/docs/guides/m7-bootstrap-signoff-checklist.md)；主仓 4 份手写源码与 `syntax_frontend.at` 零改动保留至 M8.5-E）
+- [ ] T-05 · work · 接 M7 Spark 签收，按 V-05 核隔离后的全能力候选、真实消费者和三条恢复路径。交付工具、配置、锁、产物身份及回退方法。（留交 **M8**；含 `aac/hir/core_hir.at` `gx_crypto.at` `Str == str` 边界与 `gen1_modules()` 切换）
+- [ ] T-06 · review / merge · 独立复核 Spark V-01～05、性能、失败样本及跨仓版本，交 M8.5 负责人。通过后按仓规合回 `main`、更新路线、规范、归档与清理。（物理删除盘上手写语法机留 **M8.5-E**）
 
 ## 5. 复审记录
 
@@ -60,3 +60,5 @@ depends_on: [PLAN-021]
 2026-12-21 · stage: new · PLAN-022 r2 · outcome: pass · next: 021 与所需 M6 服务交付并确认后进入 work。直读原型前移到 021 的 M5 部分，正式自举和恢复先于物理删除，修正 Python 归属。r1 无已执行证据，仍为 drafting，0/6。
 
 2026-12-24 · stage: new · PLAN-022 r3 · outcome: pass · next: 021 已归档，待 M5 冻结输入及所需 M6 服务就绪后确认 T-01。依据用户裁定和 [Design 06](../design/06-aace-generated-auto-frontend.md#handoff)，修订 V-04、V-05 和 T-04～06。仅签 Spark，M8.5 接全平台双轨及最终退役。drafting 0/6，旧记录保留，尚无实施证据。
+
+2026-12-27 · stage: m7-handoff · PLAN-022 r3 (4/6) · `auto-parser@216385f974` 与 `auto-lang` M7 (`PLAN-1496`～`1506`) 联合完成 V-01～V-04（T-01～T-04 闭环，统一签收台账见 `auto-lang/docs/guides/m7-bootstrap-signoff-checklist.md`）。T-05（M8 脱 RACE 全能力候选）与 T-06（M8.5-E 盘上旧手写文件物理清理与最终归档）保持 open 交接 M8 / M8.5。
