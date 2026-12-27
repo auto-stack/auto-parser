@@ -6,7 +6,7 @@ author: [Antigravity]
 created_at: 2026-12-20
 updated_at: 2026-12-27
 plan_revision: 3
-current_step: 4
+current_step: 5
 total_steps: 6
 depends_on: [PLAN-021]
 ---
@@ -15,7 +15,7 @@ depends_on: [PLAN-021]
 
 [Design 06](../design/06-aace-generated-auto-frontend.md#handoff) · [Parser-021](archived/021-aace-frontend-integration-and-m4-m5-parity.md) · [M7 自举合同](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#bootstrap) · [M8 独立候选与 M8.5 接管](../../../auto-lang/docs/design/78-v06-aace-and-product-architecture.md#cutover)
 
-**2026-12-27 · M7 Spark 联合签收交接进展（T-01～T-04 完成，T-05～T-06 留交 M8 / M8.5）。** `auto-parser/main@216385f9746183bf38e6feb41d301dfe882d15ca` 已交付 10 模块纯 Auto 完整文法编译器与五模块发射器（`bootstrap/auto-parser-auto/`，7,033 行，40/40 生成模块与 Rust 逐字节一致），与 `auto-lang` M7 全部 11 案（`PLAN-1496`～`1506`）联合完成 V-01～V-04 实证并形成 [M7 统一自举签收清单](../../../auto-lang/docs/guides/m7-bootstrap-signoff-checklist.md)。本案 M8 脱 RACE 净仓（T-05 / V-05）与 M8.5-E 盘上旧手写语法机物理删除及最终合回归档（T-06）**如实保持未完成（open）**，绝不提前关闭。
+**2026-12-27 · M8 Spark 联合签收交接进展（T-01～T-05 闭环 `v0.6-M8`，T-06 留交 M8.5-E）。** `auto-parser/main@58dfaa8437e86ce0dab69cc2ab81883684975d03`（含分页 `hints`/`kids`、`var chunk` 与拆分 `gx_run_pipeline` 使 10 模块 `av-core` 校验 `6.71 MiB <= 16 MiB`，40/40 与 Rust 逐字节一致）联合 `auto-lang` M8 全三批 10/10 实施案（`PLAN-1507`～`1516`）已完成 **V-01～V-05 全项实证**并形成 [M8 联合签收清单 (`v0.6-M8`)](../../../auto-lang/docs/guides/m8-candidate-signoff-checklist.md)：实现 `gen1_modules()`/`gen1_compile_modules()` 全面切离手写语法机（`generated-auto-av`，0 手写入包）、`Gen1==Gen2==Gen3` 纯 AAC 直编 `auto-parser-auto.elf`（`2,437,048 B`，0 `rustc`/0 `a2r`/0 `ace-core`）0 字节固定点、CLI/SDK/IDE-LSP/AGE-UI/6 款应用/无源码树安装升级回退/1338-AMP 重放及三路独立恢复 0 字节收敛（`423e76159ec4d346…`）。本案 M8.5-E 盘上旧手写语法机物理删除及最终合回归档（T-06）**如实保持未完成（open）**，绝不提前关闭。
 
 ## 1. 目标
 
@@ -30,7 +30,7 @@ depends_on: [PLAN-021]
 
 **依赖次序。** 021 r3 已于 `2ecf7a3` 归档，前置已满足。核语言仓实际采用的生成器及锁，027 的交付不自动改变输入。M6 只要求对应服务在 Spark 本机的调用、ABI、错误、生命周期与恢复证据。禁止以未执行的 Windows、Aunix 项阻塞本案，也不得把 Spark 的结果外推到其他平台。
 
-## 3. 验收标准（V-01～V-04 已于 Spark M7 实证；V-05 留 M8）
+## 3. 验收标准（V-01～V-05 均已于 Spark M7/M8 实证；物理删码归 M8.5-E）
 
 | ID | 验证动作 | 通过条件 |
 |---|---|---|
@@ -48,7 +48,7 @@ depends_on: [PLAN-021]
 - [x] T-02 · work · 接 T-01，在 `bootstrap/auto-parser-auto/` 补齐完整语法源直读与五模块发射。语言仓使生成版成为 AACE 研发默认，隔离手写路径并核受检结果，保留旧源码。V-01、V-02。（`auto-parser@216385f974` + `auto-lang@4cdff0a4d1` / `PLAN-1500` ✅：10 文件 7,033 行、40/40 逐字节一致、`generated-auto-av` 设为默认、关闭 `D-M4-1454`/`D-M4-1455`/`age-h0`）
 - [x] T-03 · work · 接 T-02，完成原生三代、篡改负控及无 Auto 种子的 AA2R 快照恢复。逐项复核语料、服务和回退。V-01 至 V-03。（`PLAN-1504` ✅ `7c08e58ef4` 三代固定点 & 821/821 三代 CL 0 差异 + 三代纯 Auto 生成器 5/5 & 40/40 + 1B 篡改检出；`PLAN-1505` ✅ `80bc122270` AA2R 120 文件零外依零 Auto 种子恢复 `53.72s` 四向自证）
 - [x] T-04 · review / work · 独立核 T-03 同版证据，接语言仓隔离移除后的干净复建与复验。交 Spark M7 签收和 M8 输入。V-04。（`PLAN-1506` ✅ 无手写 80 文件隔离闭包 0 手写文件 / 0 `use app.syntax_*` 干净重建 48/48 PASS、`debug` vs `release` 实测、最终 `verified` 双清单与 [m7-bootstrap-signoff-checklist.md](../../../auto-lang/docs/guides/m7-bootstrap-signoff-checklist.md)；主仓 4 份手写源码与 `syntax_frontend.at` 零改动保留至 M8.5-E）
-- [ ] T-05 · work · 接 M7 Spark 签收，按 V-05 核隔离后的全能力候选、真实消费者和三条恢复路径。交付工具、配置、锁、产物身份及回退方法。（留交 **M8**；M8-A2 上游三项阻塞修复已落盘于 `plan-022-m8-fixes`：分页 `hints`/错误恢复 `kids` 与 32M step 护栏、`rt_paged_append_slice` 关键字局部变量 `var take`→`var chunk`、`gx_run_pipeline` 等大函数拆解使 10 模块 `auto-parser-auto` AV `verify_analysis_bytes` 降至 `6.71 MiB <= 16 MiB`）
+- [x] T-05 · work · 接 M7 Spark 签收，按 V-05 核隔离后的全能力候选、真实消费者和三条恢复路径。交付工具、配置、锁、产物身份及回退方法。（`auto-parser@58dfaa8437` + `auto-lang` M8 10/10 `PLAN-1507`～`1516` ✅：`gen1_modules()` 全切 `generated-auto-av`、`Gen1==Gen2==Gen3` 纯 AAC 直编 `auto-parser-auto.elf`（`2,437,048 B`，0 `rustc`/`a2r`/`ace-core`）、CL `646 PASS / 0 adapter_error`、CLI/离线 SDK/IDE-LSP/AGE-UI/6 款应用/无源码树安装升级回退/1338-AMP 重放、三路独立恢复 0 字节收敛 `423e76159ec4d346…` 与 10 仓 `m8.m85-migration-freeze/1` 冻结清单交棒 M8.5-A，统一签收台账见 [m8-candidate-signoff-checklist.md](../../../auto-lang/docs/guides/m8-candidate-signoff-checklist.md)）
 - [ ] T-06 · review / merge · 独立复核 Spark V-01～05、性能、失败样本及跨仓版本，交 M8.5 负责人。通过后按仓规合回 `main`、更新路线、规范、归档与清理。（物理删除盘上手写语法机留 **M8.5-E**）
 
 ## 5. 复审记录
@@ -64,3 +64,5 @@ depends_on: [PLAN-021]
 2026-12-27 · stage: m7-handoff · PLAN-022 r3 (4/6) · `auto-parser@216385f974` 与 `auto-lang` M7 (`PLAN-1496`～`1506`) 联合完成 V-01～V-04（T-01～T-04 闭环，统一签收台账见 `auto-lang/docs/guides/m7-bootstrap-signoff-checklist.md`）。T-05（M8 脱 RACE 全能力候选）与 T-06（M8.5-E 盘上旧手写文件物理清理与最终归档）保持 open 交接 M8 / M8.5。
 
 2026-12-27 · stage: t05-m8-a2-fixes · PLAN-022 r3 (4/6, T-05/T-06 仍 open) · 在 `plan-022-m8-fixes` 分支完成 `auto-lang` `PLAN-1508` 所需三项上游修复并保持 Rust `aace_codegen.rs` 与纯 Auto `bootstrap/auto-parser-auto/` 100% 逐字节一致（40/40 模块 4,283,293 B 零差异）：(1) `aace_gen_parser.at` 将 `hints` 及 `p_root_failure_wrap`/`p_recover_rule`/`p_parse_finish` 的 `kids` 分页为 `List<List<int>>`（匹配 `aac/syntax/syntax_parse.at` 并同步 32M step 护栏），消除 500 KB 模块 `trap:ListIndex`；(2) `aace_frontend_rt.at::rt_paged_append_slice` 关键字局部变量 `var take` 重命名为 `var chunk`（全 5 生成模块与 10 生成器模块扫描零其余关键字冲突，5/5 `aac` 生成模块零诊断自解析通过）；(3) 拆解 `gx_compile.at`（`gx_run_pipeline` 1034→232 行 / 310→123 locals / 210→15 branches、`encode_canonical_bytes`、`parse_steps_node`）与 `gx_emit_modules.at`（`emit_full_lexer`、`emit_full_parser`），实测全 10 模块 `bootstrap/auto-parser-auto/` 通过 `av-core` 校验 `analysis_bytes = 7,040,384 B (6.71 MiB <= 16.00 MiB)`（较 63.9 MiB 下降 9.5×）。`plan022_pure_auto_generator` 6/6、`plan020` 5/5、`plan027` 12/12、`plan028` 4/4、`auto-parser-core` 23/23 全部通过。
+
+2026-12-27 · stage: m8-handoff · PLAN-022 r3 (5/6, T-01～T-05 闭环，T-06 留 M8.5-E) · `auto-parser/main@58dfaa8437` 联合 `auto-lang` M8 全三批 10/10 案（`PLAN-1507`～`1516`）完成 V-05 全部实证与 Spark 联合签收（`v0.6-M8`，统一签收台账见 `auto-lang/docs/guides/m8-candidate-signoff-checklist.md`）。盘上 5 份旧手写语法源码零改动保留供 RACE 参考，物理删码与最终归档（T-06）保持 open 移交 **M8.5-E**。
