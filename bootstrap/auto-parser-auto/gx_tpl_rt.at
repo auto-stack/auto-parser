@@ -254,8 +254,8 @@ fn rt_tpl_c35(rows List<Str>) int {
     return 0
 }
 fn rt_tpl_c36(rows List<Str>) int {
-    rows.push("        var take = hi - at\n        if (take > 256) { take = 256 }\n        var k = 0\n        for (k < take) {\n            page.push(paged_get(src, at + k))\n            k = k + 1\n")
-    rows.push("        }\n        out.push(page.move)\n        at = at + take\n    }\n    return 0\n}\n")
+    rows.push("        var chunk = hi - at\n        if (chunk > 256) { chunk = 256 }\n        var k = 0\n        for (k < chunk) {\n            page.push(paged_get(src, at + k))\n            k = k + 1\n")
+    rows.push("        }\n        out.push(page.move)\n        at = at + chunk\n    }\n    return 0\n}\n")
     rows.push("\nfn rt_fstr_copy_bytes(src List<List<int>>, lo int, hi int, out List<List<int>>, map List<List<int>>, slots int) bool {\n    var vlo = 0\n    var rlo = 0\n    if (paged_len(map) > 0) {\n        vlo = paged_get(map, paged_len(map) - 3)\n")
     rows.push("        rlo = paged_get(map, paged_len(map) - 1)\n    }\n    let start = paged_len(out)\n    var entries = 0\n    if (start != vlo || lo != rlo) { entries = entries + 4 }\n    if (hi > lo) { entries = entries + 4 }\n")
     return 0

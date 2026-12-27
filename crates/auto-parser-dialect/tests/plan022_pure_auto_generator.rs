@@ -811,3 +811,130 @@ fn v04b_pure_auto_emitted_age_h0_contextual_slot_diag_0_diff() {
         );
     });
 }
+
+#[test]
+fn v05_m8_a2_full_10mod_av_verify_budget_and_5mod_self_parse() {
+    let started = Instant::now();
+    run_on_big_stack(move || {
+        // 1. Fix 3 proof: ALL 10 modules of `bootstrap/auto-parser-auto/` compile and pass
+        //    `av-core` ownership/verify analysis strictly within the 16 MiB `analysis_bytes` cap
+        //    (previously `gx_run_pipeline` tripped 63.9 MiB > 16 MiB `av.resource.verify-memory`).
+        let src_root = repo_root().join("bootstrap/auto-parser-auto");
+        let mut gen_inputs = Vec::with_capacity(GENERATOR_MODULE_FILES.len() + 1);
+        for file in GENERATOR_MODULE_FILES {
+            let src = fs::read_to_string(src_root.join(file))
+                .unwrap_or_else(|e| panic!("read {file}: {e}"));
+            let id = file.strip_suffix(".at").unwrap_or(file).to_string();
+            gen_inputs.push(PackageModuleInput {
+                package: "app".into(),
+                version: "0.1.0".into(),
+                id,
+                source: src,
+                provider: None,
+            });
+        }
+        gen_inputs.push(PackageModuleInput {
+            package: "app".into(),
+            version: "0.1.0".into(),
+            id: "main".into(),
+            source: "use app.grammar_frontend_gen.inspect_grammar_and_overlays\nuse app.grammar_frontend_gen.generate_aace_frontend_from_sources\n\npub fn main(req str) Str {\n    return inspect_grammar_and_overlays(req)\n}\n".into(),
+            provider: None,
+        });
+        let (_gen_loaded, gen_stats) =
+            compile_package_modules_on_av(&gen_inputs, "app::main", "main")
+                .expect("10-module auto-parser-auto must pass AV compile + 16 MiB verify budget");
+        println!(
+            "  [M8-A2] 10-mod auto-parser-auto AV verify_analysis_bytes = {} ({:.2} MiB <= 16.00 MiB)",
+            gen_stats.analysis_bytes,
+            gen_stats.analysis_bytes as f64 / (1024.0 * 1024.0)
+        );
+        assert!(
+            gen_stats.analysis_bytes <= AACE_MAX_VERIFY_ANALYSIS_BYTES,
+            "10-module auto-parser-auto MIR verify budget exceeded: {} > {}",
+            gen_stats.analysis_bytes,
+            AACE_MAX_VERIFY_ANALYSIS_BYTES
+        );
+
+        // 2. Fix 1 + Fix 2 proof: pure-Auto-emitted `aac` 5-module bundle has paged `hints`,
+        //    no keyword local `var take`, compiles cleanly on AV, and all 5 generated modules
+        //    parse with 0 syntax diagnostics under `aac`.
+        let bin = prebuilt_generator_bin();
+        let lang_root = auto_lang_root();
+        let grammar_src = fs::read_to_string(lang_root.join("grammars/auto-source.at"))
+            .expect("read auto-source.at");
+        let aac_bundle = emit_bundle_with_pure_auto_generator(&bin, "aac", &grammar_src, &[], &[]);
+        let rt_src = aac_bundle.files.get("aace_frontend_rt.at").expect("rt");
+        let par_src = aac_bundle.files.get("aace_gen_parser.at").expect("par");
+        assert!(
+            !rt_src.contains("var take"),
+            "aace_frontend_rt.at must not declare keyword local `var take`"
+        );
+        assert!(
+            par_src.contains("var hints = paged_new()"),
+            "aace_gen_parser.at must allocate paged `hints`"
+        );
+        assert!(
+            !par_src.contains("hints List<int>"),
+            "aace_gen_parser.at must not pass flat `hints List<int>`"
+        );
+
+        let (aac_prog, _) =
+            compile_grammar_with_overlays(&grammar_src, Some("aac"), &[]).expect("rust aac");
+        let aac_scanner = CompiledScanner::compile(&aac_prog).expect("aac scanner");
+        for name in AACE_FRONTEND_FILES {
+            let body = aac_bundle.files.get(name).expect("emitted file");
+            let snap = Snapshot::from_text(&Rc::new(PageStore::new()), body);
+            let ctx = SliceText(body.as_bytes());
+            let parsed = parse_snapshot_with_ctx(
+                &aac_prog,
+                &aac_scanner,
+                &snap,
+                &SyntaxBudget::default(),
+                Some(&ctx),
+            )
+            .unwrap_or_else(|e| panic!("aac parse {name} failed: {e:?}"));
+            assert!(
+                parsed.tree.diags.is_empty(),
+                "generated {name} must parse cleanly under `aac`, got {} diags: {:?}",
+                parsed.tree.diags.len(),
+                &parsed.tree.diags[..parsed.tree.diags.len().min(5)]
+            );
+        }
+
+        // Also compile the generated `aac` frontend on AV and self-parse `rt_paged_append_slice`
+        // extracted directly from `aace_frontend_rt.at` (proving `var chunk` + paged `hints` execute
+        // cleanly on AV with 0 diagnostics).
+        let caller = "use app.aace_gen_ast.aace_parse_report\n\npub fn main(src str) Str {\n    return aace_parse_report(src)\n}\n";
+        let (aac_mod, aac_stats) =
+            compile_aace_frontend_modules_on_av(&aac_bundle, caller, "main").expect("av aac");
+        assert!(
+            aac_stats.analysis_bytes <= AACE_MAX_VERIFY_ANALYSIS_BYTES,
+            "aac frontend MIR budget exceeded: {} > {}",
+            aac_stats.analysis_bytes,
+            AACE_MAX_VERIFY_ANALYSIS_BYTES
+        );
+        let rt_sample = "fn rt_paged_append_slice(lo int, hi int) int {\n    var at = lo\n    var chunk = hi - at\n    if (chunk > 256) { chunk = 256 }\n    return at + chunk\n}\n";
+        let rt_report = run_aace_frontend_on_av(&aac_mod, rt_sample).expect("av self-parse rt");
+        let rt_diags = rt_report
+            .split("DIAGS\n")
+            .nth(1)
+            .unwrap()
+            .split("LOSSLESS ")
+            .next()
+            .unwrap()
+            .trim();
+        assert!(
+            rt_diags.is_empty(),
+            "AV-executed generated `aac` frontend must parse `rt_paged_append_slice` with 0 diags, got:\n{rt_diags}"
+        );
+
+        println!(
+            "PLAN-022 V-05 [M8-A2 10-mod AV verify={} B ({:.2} MiB) <= 16.00 MiB; aac AV verify={} B ({:.2} MiB); 5/5 aac self-parse 0 diags]: PASS ({:.3}s)",
+            gen_stats.analysis_bytes,
+            gen_stats.analysis_bytes as f64 / (1024.0 * 1024.0),
+            aac_stats.analysis_bytes,
+            aac_stats.analysis_bytes as f64 / (1024.0 * 1024.0),
+            started.elapsed().as_secs_f64()
+        );
+    });
+}

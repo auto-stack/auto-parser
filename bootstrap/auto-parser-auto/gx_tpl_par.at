@@ -131,427 +131,439 @@ fn par_tpl_c18(rows List<Str>) int {
     rows.push("                found = 1\n            }\n        }\n        k = k + 1\n    }\n    var start = 0\n")
     rows.push("    var len = 0\n    if (found != 0) {\n        start = min_start\n        len = max_end - min_start\n    }\n    let fc = paged_len(ef) / 2\n")
     rows.push("    k = 0\n    for (k < kids.len()) {\n        paged_push2(ef, kids.get(k), -1)\n        k = k + 1\n    }\n    if (paged_len(ef) / 2 > mc.get(17)) { mc.set(17, paged_len(ef) / 2) }\n")
-    rows.push("    paged_push8(t, kind, start, len, fc, kids.len(), 0, flags_extra, 0)\n    return paged_len(t) / 8 - 1\n}\n\nfn p_diag(dmsg List<List<int>>, kind int, param int, start int, end int) int {\n    paged_push2(dmsg, kind, start)\n")
+    rows.push("    paged_push8(t, kind, start, len, fc, kids.len(), 0, flags_extra, 0)\n    return paged_len(t) / 8 - 1\n}\n\nfn p_alloc_kids_paged(t List<List<int>>, ef List<List<int>>, kids List<List<int>>, kind int, flags_extra int, mc List<int>) int {\n    var min_start = 2147483647\n")
     return 0
 }
 fn par_tpl_c19(rows List<Str>) int {
-    rows.push("    paged_push2(dmsg, end, param)\n    return 0\n}\n\nfn p_hint(hints List<int>, depth int, start int, end int, kind int, param int) int {\n    let n = hints.len() / 5\n")
-    rows.push("    var i = 0\n    for (i < n) {\n        let base = i * 5\n        if (hints.get(base + 1) == start && hints.get(base + 2) == end && hints.get(base + 3) == kind && hints.get(base + 4) == param) {\n            if (depth > hints.get(base)) { hints.set(base, depth) }\n            return 0\n")
-    rows.push("        }\n        i = i + 1\n    }\n    hints.push(depth)\n    hints.push(start)\n    hints.push(end)\n")
-    rows.push("    hints.push(kind)\n    hints.push(param)\n    return 0\n}\n\nfn p_op_find(tk int, which int) int {\n")
+    rows.push("    var max_end = 0\n    var found = 0\n    let nkids = paged_len(kids)\n    var k = 0\n    for (k < nkids) {\n        let c = paged_get(kids, k)\n")
+    rows.push("        let fl = paged_get(t, c * 8 + 6)\n        if ((fl & flag_trivia()) == 0) {\n            let clen2 = paged_get(t, c * 8 + 2)\n            let ccc = paged_get(t, c * 8 + 4)\n            if (clen2 > 0 || ccc > 0 || ((fl & flag_missing()) != 0)) {\n                let s = paged_get(t, c * 8 + 1)\n")
+    rows.push("                let e = s + clen2\n                if (s < min_start) { min_start = s }\n                if (e > max_end) { max_end = e }\n                found = 1\n            }\n        }\n")
+    rows.push("        k = k + 1\n    }\n    var start = 0\n    var len = 0\n    if (found != 0) {\n        start = min_start\n")
     return 0
 }
 fn par_tpl_c20(rows List<Str>) int {
-    rows.push("    var i = 0\n    let np = n_pratt()\n    for (i < np) {\n        let os = pp_op_start(i)\n        let oc = pp_op_count(i)\n        var k = 0\n")
-    rows.push("        for (k < oc) {\n            if (po_token(os + k) == tk) {\n                if (which == 0) { return po_binding(os + k) }\n                if (which == 1) { return po_assoc(os + k) }\n                if (po_rhs_nl(os + k)) { return 1 }\n                return 0\n")
-    rows.push("            }\n            k = k + 1\n        }\n        i = i + 1\n    }\n    if (which == 0) { return -1 }\n")
-    rows.push("    return 0\n}\n\nfn p_ctx_matches(toks List<List<int>>, srcb List<List<int>>, mc List<int>, pending List<List<int>>, c int) bool {\n    let ti = p_peek(toks, mc, pending)\n    if (ti < 0) { return false }\n")
+    rows.push("        len = max_end - min_start\n    }\n    let fc = paged_len(ef) / 2\n    k = 0\n    for (k < nkids) {\n        paged_push2(ef, paged_get(kids, k), -1)\n")
+    rows.push("        k = k + 1\n    }\n    if (paged_len(ef) / 2 > mc.get(17)) { mc.set(17, paged_len(ef) / 2) }\n    paged_push8(t, kind, start, len, fc, nkids, 0, flags_extra, 0)\n    return paged_len(t) / 8 - 1\n}\n")
+    rows.push("\nfn p_diag(dmsg List<List<int>>, kind int, param int, start int, end int) int {\n    paged_push2(dmsg, kind, start)\n    paged_push2(dmsg, end, param)\n    return 0\n}\n")
+    rows.push("\nfn p_hint(hints List<List<int>>, depth int, start int, end int, kind int, param int) int {\n    let n = paged_len(hints) / 5\n    var i = 0\n    for (i < n) {\n        let base = i * 5\n")
     return 0
 }
 fn par_tpl_c21(rows List<Str>) int {
-    rows.push("    if (tok_token(toks, ti) != ctx_token(c)) { return false }\n    let off = tcm_off(c)\n    let len = tcm_len(c)\n    let s = tok_start(toks, ti)\n    if (tok_end(toks, ti) - s != len) { return false }\n    var k = 0\n")
-    rows.push("    for (k < len) {\n        if (paged_get(srcb, s + k) != tcb_byte(off + k)) { return false }\n        k = k + 1\n    }\n    return true\n}\n")
-    rows.push("\nfn p_atom_starts(si int, tk int) bool {\n    if (tk < 0) { return false }\n    let mtag = ps_mtag(si)\n    let aref = ps_aref(si)\n    if (mtag == 0 || mtag == 4) { return aref == tk }\n")
-    rows.push("    if (mtag == 1) { return first_set_has(aref, tk) }\n    if (mtag == 2) { return first_set_has(pp_primary(aref), tk) }\n    return ctx_token(aref) == tk\n}\n\nfn p_cont_can_start(rule int, alt_no int, from_step int, tok int) bool {\n")
+    rows.push("        if (paged_get(hints, base + 1) == start && paged_get(hints, base + 2) == end && paged_get(hints, base + 3) == kind && paged_get(hints, base + 4) == param) {\n            if (depth > paged_get(hints, base)) { paged_set(hints, base, depth) }\n            return 0\n        }\n        i = i + 1\n    }\n")
+    rows.push("    paged_push2(hints, depth, start)\n    paged_push2(hints, end, kind)\n    paged_push(hints, param)\n    return 0\n}\n\n")
+    rows.push("fn p_op_find(tk int, which int) int {\n    var i = 0\n    let np = n_pratt()\n    for (i < np) {\n        let os = pp_op_start(i)\n        let oc = pp_op_count(i)\n")
+    rows.push("        var k = 0\n        for (k < oc) {\n            if (po_token(os + k) == tk) {\n                if (which == 0) { return po_binding(os + k) }\n                if (which == 1) { return po_assoc(os + k) }\n                if (po_rhs_nl(os + k)) { return 1 }\n")
     return 0
 }
 fn par_tpl_c22(rows List<Str>) int {
-    rows.push("    let alt = pr_alt_start(rule) + alt_no\n    let ns = pa_step_count(alt)\n    var si = from_step + 1\n    for (si < ns) {\n        let s = pa_step_start(alt) + si\n        if (p_atom_starts(s, tok)) { return true }\n")
-    rows.push("        let mtag = ps_mtag(s)\n        var pass = false\n        if (mtag == 1 && par_is_nullable(ps_aref(s))) { pass = true }\n        let rep = ps_rep(s)\n        if (!pass && rep != 1 && rep != 2 && rep != 3 && rep != 4) { return false }\n        si = si + 1\n")
-    rows.push("    }\n    return false\n}\n\n// Graft helpers (top-level decls AND Parser v4 @reuse containers).\n// ginfo: [0]=active [1]=new_base [2]=old_base [3]=prefix_len [4]=reused_decls [5]=reused_containers\n")
-    rows.push("// gcand: [old_tok_idx, decl_idx, tok_lo, tok_hi] stride 4 (sorted by old_tok_idx)\n// greuse: [rule, old_tok_idx, old_node, old_origin, tok_lo, tok_hi] stride 6\n// gshift: [end, delta] stride 2\nfn p_graft_old_index(ginfo List<List<int>>, cur_new int) int {\n    if (cur_new >= paged_get(ginfo, 1)) {\n        return paged_get(ginfo, 2) + (cur_new - paged_get(ginfo, 1))\n")
+    rows.push("                return 0\n            }\n            k = k + 1\n        }\n        i = i + 1\n    }\n")
+    rows.push("    if (which == 0) { return -1 }\n    return 0\n}\n\nfn p_ctx_matches(toks List<List<int>>, srcb List<List<int>>, mc List<int>, pending List<List<int>>, c int) bool {\n    let ti = p_peek(toks, mc, pending)\n")
+    rows.push("    if (ti < 0) { return false }\n    if (tok_token(toks, ti) != ctx_token(c)) { return false }\n    let off = tcm_off(c)\n    let len = tcm_len(c)\n    let s = tok_start(toks, ti)\n    if (tok_end(toks, ti) - s != len) { return false }\n")
+    rows.push("    var k = 0\n    for (k < len) {\n        if (paged_get(srcb, s + k) != tcb_byte(off + k)) { return false }\n        k = k + 1\n    }\n    return true\n")
     return 0
 }
 fn par_tpl_c23(rows List<Str>) int {
-    rows.push("    }\n    if (cur_new < paged_get(ginfo, 3)) { return cur_new }\n    return -1\n}\n\nfn p_graft_shift_for(gshift List<List<int>>, origin int) int {\n")
-    rows.push("    var total = 0\n    var i = 0\n    let n = paged_len(gshift) / 2\n    for (i < n) {\n        if (origin >= paged_get(gshift, i * 2)) {\n            total = total + paged_get(gshift, i * 2 + 1)\n")
-    rows.push("        }\n        i = i + 1\n    }\n    return total\n}\n\n")
-    rows.push("fn p_graft_range_valid(ot List<List<int>>, oef List<List<int>>, lo int, root int) bool {\n    if (lo < 0 || lo > root || root >= paged_len(ot) / 8) { return false }\n    var n = lo\n    for (n <= root) {\n        let first = paged_get(ot, n * 8 + 3)\n        let count = paged_get(ot, n * 8 + 4)\n")
+    rows.push("}\n\nfn p_atom_starts(si int, tk int) bool {\n    if (tk < 0) { return false }\n    let mtag = ps_mtag(si)\n    let aref = ps_aref(si)\n")
+    rows.push("    if (mtag == 0 || mtag == 4) { return aref == tk }\n    if (mtag == 1) { return first_set_has(aref, tk) }\n    if (mtag == 2) { return first_set_has(pp_primary(aref), tk) }\n    return ctx_token(aref) == tk\n}\n\n")
+    rows.push("fn p_cont_can_start(rule int, alt_no int, from_step int, tok int) bool {\n    let alt = pr_alt_start(rule) + alt_no\n    let ns = pa_step_count(alt)\n    var si = from_step + 1\n    for (si < ns) {\n        let s = pa_step_start(alt) + si\n")
+    rows.push("        if (p_atom_starts(s, tok)) { return true }\n        let mtag = ps_mtag(s)\n        var pass = false\n        if (mtag == 1 && par_is_nullable(ps_aref(s))) { pass = true }\n        let rep = ps_rep(s)\n        if (!pass && rep != 1 && rep != 2 && rep != 3 && rep != 4) { return false }\n")
     return 0
 }
 fn par_tpl_c24(rows List<Str>) int {
-    rows.push("        if (first < 0 || count < 0 || first > paged_len(oef) / 2 - count) { return false }\n        var k = 0\n        for (k < count) {\n            let child = paged_get(oef, (first + k) * 2)\n            if (child < lo || child >= n) { return false }\n            k = k + 1\n")
-    rows.push("        }\n        n = n + 1\n    }\n    return true\n}\n\n")
-    rows.push("fn p_try_decl_graft(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, ginfo List<List<int>>, gcand List<List<int>>, gshift List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, field int) int {\n    var cur_new = mc.get(0)\n    if (mc.get(12) > 0) { cur_new = paged_get(pending, 0) }\n    let old_idx = p_graft_old_index(ginfo, cur_new)\n    if (old_idx < 0) { return 0 }\n    var lo = 0\n")
-    rows.push("    var hi = paged_len(gcand) / 4\n    var found = -1\n    for (lo < hi) {\n        let mid = (lo + hi) / 2\n        let key = paged_get(gcand, mid * 4)\n        if (key == old_idx) {\n")
+    rows.push("        si = si + 1\n    }\n    return false\n}\n\n// Graft helpers (top-level decls AND Parser v4 @reuse containers).\n")
+    rows.push("// ginfo: [0]=active [1]=new_base [2]=old_base [3]=prefix_len [4]=reused_decls [5]=reused_containers\n// gcand: [old_tok_idx, decl_idx, tok_lo, tok_hi] stride 4 (sorted by old_tok_idx)\n// greuse: [rule, old_tok_idx, old_node, old_origin, tok_lo, tok_hi] stride 6\n// gshift: [end, delta] stride 2\nfn p_graft_old_index(ginfo List<List<int>>, cur_new int) int {\n    if (cur_new >= paged_get(ginfo, 1)) {\n")
+    rows.push("        return paged_get(ginfo, 2) + (cur_new - paged_get(ginfo, 1))\n    }\n    if (cur_new < paged_get(ginfo, 3)) { return cur_new }\n    return -1\n}\n\n")
+    rows.push("fn p_graft_shift_for(gshift List<List<int>>, origin int) int {\n    var total = 0\n    var i = 0\n    let n = paged_len(gshift) / 2\n    for (i < n) {\n        if (origin >= paged_get(gshift, i * 2)) {\n")
     return 0
 }
 fn par_tpl_c25(rows List<Str>) int {
-    rows.push("            found = mid\n            break\n        }\n        if (key < old_idx) { lo = mid + 1 } else { hi = mid }\n    }\n    if (found < 0) { return 0 }\n")
-    rows.push("    let decl_idx = paged_get(gcand, found * 4 + 1)\n    let tok_lo = paged_get(gcand, found * 4 + 2)\n    let tok_hi = paged_get(gcand, found * 4 + 3)\n    let ni = cur_new + tok_hi - tok_lo\n    if (ni <= mc.get(0) || ni > mc.get(18)) { return 0 }\n    if (cur_new < paged_get(ginfo, 3) && tok_hi > paged_get(ginfo, 3)) { return 0 }\n")
-    rows.push("    let onode = paged_get(odecls, decl_idx * 3 + 1)\n    let olo = paged_get(odecls, decl_idx * 3 + 2)\n    if (!p_graft_range_valid(ot, oef, olo, onode)) { return 0 }\n    let delta = paged_len(t) / 8 - olo\n    let d = mc.get(13)\n    var n = olo\n")
-    rows.push("    for (n <= onode) {\n        let base = n * 8\n        let first = paged_get(ot, base + 3)\n        let count = paged_get(ot, base + 4)\n        paged_push8(t, paged_get(ot, base), paged_get(ot, base + 1), paged_get(ot, base + 2), paged_len(ef) / 2, count, paged_get(ot, base + 5), paged_get(ot, base + 6), d + 1)\n        var k = 0\n")
+    rows.push("            total = total + paged_get(gshift, i * 2 + 1)\n        }\n        i = i + 1\n    }\n    return total\n}\n")
+    rows.push("\nfn p_graft_range_valid(ot List<List<int>>, oef List<List<int>>, lo int, root int) bool {\n    if (lo < 0 || lo > root || root >= paged_len(ot) / 8) { return false }\n    var n = lo\n    for (n <= root) {\n        let first = paged_get(ot, n * 8 + 3)\n")
+    rows.push("        let count = paged_get(ot, n * 8 + 4)\n        if (first < 0 || count < 0 || first > paged_len(oef) / 2 - count) { return false }\n        var k = 0\n        for (k < count) {\n            let child = paged_get(oef, (first + k) * 2)\n            if (child < lo || child >= n) { return false }\n")
+    rows.push("            k = k + 1\n        }\n        n = n + 1\n    }\n    return true\n}\n")
     return 0
 }
 fn par_tpl_c26(rows List<Str>) int {
-    rows.push("        for (k < count) {\n            let edge = (first + k) * 2\n            paged_push2(ef, paged_get(oef, edge) + delta, paged_get(oef, edge + 1))\n            k = k + 1\n        }\n        n = n + 1\n")
-    rows.push("    }\n    mc.set(17, paged_len(ef) / 2)\n    let oorigin = paged_get(odecls, decl_idx * 3)\n    let new_origin = oorigin + p_graft_shift_for(gshift, oorigin)\n    if (d * 3 == paged_len(decls)) {\n        paged_push2(decls, new_origin, delta + onode)\n")
-    rows.push("        paged_push(decls, delta + olo)\n    } else {\n        paged_set(decls, d * 3, new_origin)\n        paged_set(decls, d * 3 + 1, delta + onode)\n        paged_set(decls, d * 3 + 2, delta + olo)\n    }\n")
-    rows.push("    mc.set(13, d + 1)\n    mc.set(0, ni)\n    mc.set(12, 0)\n    mc.set(1, tok_line(toks, ni - 1))\n    let top = mc.get(9) - 1\n    p_child_push(ef, fr, top, delta + onode, field, mc)\n")
+    rows.push("\nfn p_try_decl_graft(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, ginfo List<List<int>>, gcand List<List<int>>, gshift List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, field int) int {\n    var cur_new = mc.get(0)\n    if (mc.get(12) > 0) { cur_new = paged_get(pending, 0) }\n    let old_idx = p_graft_old_index(ginfo, cur_new)\n    if (old_idx < 0) { return 0 }\n")
+    rows.push("    var lo = 0\n    var hi = paged_len(gcand) / 4\n    var found = -1\n    for (lo < hi) {\n        let mid = (lo + hi) / 2\n        let key = paged_get(gcand, mid * 4)\n")
+    rows.push("        if (key == old_idx) {\n            found = mid\n            break\n        }\n        if (key < old_idx) { lo = mid + 1 } else { hi = mid }\n    }\n")
+    rows.push("    if (found < 0) { return 0 }\n    let decl_idx = paged_get(gcand, found * 4 + 1)\n    let tok_lo = paged_get(gcand, found * 4 + 2)\n    let tok_hi = paged_get(gcand, found * 4 + 3)\n    let ni = cur_new + tok_hi - tok_lo\n    if (ni <= mc.get(0) || ni > mc.get(18)) { return 0 }\n")
     return 0
 }
 fn par_tpl_c27(rows List<Str>) int {
-    rows.push("    fset(fr, top, 10, 0)\n    fset(fr, top, 15, 1)\n    fset(fr, top, 12, 1)\n    mc.set(8, mc.get(8) + 1)\n    return 1\n}\n")
-    rows.push("\nfn p_reuse_copy_subtree(t List<List<int>>, ef List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, old_root int, shift int, mc List<int>) int {\n    var dfs_n = paged_new()\n    var dfs_e = paged_new()\n    var built = paged_new()\n    paged_push(dfs_n, old_root)\n")
-    rows.push("    paged_push(dfs_e, 0)\n    var sp = 1\n    var bsp = 0\n    for (sp > 0) {\n        sp = sp - 1\n        let oid = paged_get(dfs_n, sp)\n")
-    rows.push("        let expanded = paged_get(dfs_e, sp)\n        if (expanded == 0) {\n            paged_set(dfs_n, sp, oid)\n            paged_set(dfs_e, sp, 1)\n            sp = sp + 1\n            let cc = paged_get(ot, oid * 8 + 4)\n")
+    rows.push("    if (cur_new < paged_get(ginfo, 3) && tok_hi > paged_get(ginfo, 3)) { return 0 }\n    let onode = paged_get(odecls, decl_idx * 3 + 1)\n    let olo = paged_get(odecls, decl_idx * 3 + 2)\n    if (!p_graft_range_valid(ot, oef, olo, onode)) { return 0 }\n    let delta = paged_len(t) / 8 - olo\n    let d = mc.get(13)\n")
+    rows.push("    var n = olo\n    for (n <= onode) {\n        let base = n * 8\n        let first = paged_get(ot, base + 3)\n        let count = paged_get(ot, base + 4)\n        paged_push8(t, paged_get(ot, base), paged_get(ot, base + 1), paged_get(ot, base + 2), paged_len(ef) / 2, count, paged_get(ot, base + 5), paged_get(ot, base + 6), d + 1)\n")
+    rows.push("        var k = 0\n        for (k < count) {\n            let edge = (first + k) * 2\n            paged_push2(ef, paged_get(oef, edge) + delta, paged_get(oef, edge + 1))\n            k = k + 1\n        }\n")
+    rows.push("        n = n + 1\n    }\n    mc.set(17, paged_len(ef) / 2)\n    let oorigin = paged_get(odecls, decl_idx * 3)\n    let new_origin = oorigin + p_graft_shift_for(gshift, oorigin)\n    if (d * 3 == paged_len(decls)) {\n")
     return 0
 }
 fn par_tpl_c28(rows List<Str>) int {
-    rows.push("            let fc = paged_get(ot, oid * 8 + 3)\n            var c = cc - 1\n            for (c >= 0) {\n                let cn = paged_get(oef, (fc + c) * 2)\n                if (sp == paged_len(dfs_n)) {\n                    paged_push(dfs_n, cn)\n")
-    rows.push("                    paged_push(dfs_e, 0)\n                } else {\n                    paged_set(dfs_n, sp, cn)\n                    paged_set(dfs_e, sp, 0)\n                }\n                sp = sp + 1\n")
-    rows.push("                c = c - 1\n            }\n        } else {\n            let ob = oid * 8\n            let cc = paged_get(ot, ob + 4)\n            let fc = paged_get(ot, ob + 3)\n")
-    rows.push("            let new_fc = paged_len(ef) / 2\n            let dstart = bsp - cc\n            var k = 0\n            for (k < cc) {\n                let new_c = paged_get(built, dstart + k)\n                let cf = paged_get(oef, (fc + k) * 2 + 1)\n")
+    rows.push("        paged_push2(decls, new_origin, delta + onode)\n        paged_push(decls, delta + olo)\n    } else {\n        paged_set(decls, d * 3, new_origin)\n        paged_set(decls, d * 3 + 1, delta + onode)\n        paged_set(decls, d * 3 + 2, delta + olo)\n")
+    rows.push("    }\n    mc.set(13, d + 1)\n    mc.set(0, ni)\n    mc.set(12, 0)\n    mc.set(1, tok_line(toks, ni - 1))\n    let top = mc.get(9) - 1\n")
+    rows.push("    p_child_push(ef, fr, top, delta + onode, field, mc)\n    fset(fr, top, 10, 0)\n    fset(fr, top, 15, 1)\n    fset(fr, top, 12, 1)\n    mc.set(8, mc.get(8) + 1)\n    return 1\n")
+    rows.push("}\n\nfn p_reuse_copy_subtree(t List<List<int>>, ef List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, old_root int, shift int, mc List<int>) int {\n    var dfs_n = paged_new()\n    var dfs_e = paged_new()\n    var built = paged_new()\n")
     return 0
 }
 fn par_tpl_c29(rows List<Str>) int {
-    rows.push("                paged_push2(ef, new_c, cf)\n                k = k + 1\n            }\n            bsp = dstart\n            var obase = 0\n            let odecl = paged_get(ot, ob + 7)\n")
-    rows.push("            if (odecl > 0) { obase = paged_get(odecls, (odecl - 1) * 3) }\n            let new_start = obase + paged_get(ot, ob + 1) + shift\n            let new_id = paged_len(t) / 8\n            paged_push8(t, paged_get(ot, ob), new_start, paged_get(ot, ob + 2), new_fc, cc, paged_get(ot, ob + 5), paged_get(ot, ob + 6), 0)\n            if (bsp == paged_len(built)) {\n                paged_push(built, new_id)\n")
-    rows.push("            } else {\n                paged_set(built, bsp, new_id)\n            }\n            bsp = bsp + 1\n        }\n    }\n")
-    rows.push("    if (paged_len(ef) / 2 > mc.get(17)) { mc.set(17, paged_len(ef) / 2) }\n    return paged_get(built, bsp - 1)\n}\n\nfn p_try_reuse_graft(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, ginfo List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, rule int, field int) int {\n    let ncand = paged_len(greuse) / 6\n")
+    rows.push("    paged_push(dfs_n, old_root)\n    paged_push(dfs_e, 0)\n    var sp = 1\n    var bsp = 0\n    for (sp > 0) {\n        sp = sp - 1\n")
+    rows.push("        let oid = paged_get(dfs_n, sp)\n        let expanded = paged_get(dfs_e, sp)\n        if (expanded == 0) {\n            paged_set(dfs_n, sp, oid)\n            paged_set(dfs_e, sp, 1)\n            sp = sp + 1\n")
+    rows.push("            let cc = paged_get(ot, oid * 8 + 4)\n            let fc = paged_get(ot, oid * 8 + 3)\n            var c = cc - 1\n            for (c >= 0) {\n                let cn = paged_get(oef, (fc + c) * 2)\n                if (sp == paged_len(dfs_n)) {\n")
+    rows.push("                    paged_push(dfs_n, cn)\n                    paged_push(dfs_e, 0)\n                } else {\n                    paged_set(dfs_n, sp, cn)\n                    paged_set(dfs_e, sp, 0)\n                }\n")
     return 0
 }
 fn par_tpl_c30(rows List<Str>) int {
-    rows.push("    if (ncand == 0) { return 0 }\n    var cur_new = mc.get(0)\n    if (mc.get(12) > 0) { cur_new = paged_get(pending, 0) }\n    let old_idx = p_graft_old_index(ginfo, cur_new)\n    if (old_idx < 0) { return 0 }\n    var hit = -1\n")
-    rows.push("    var k = 0\n    for (k < ncand) {\n        let base = k * 6\n        if (paged_get(greuse, base) == rule && paged_get(greuse, base + 1) == old_idx) {\n            hit = k\n            break\n")
-    rows.push("        }\n        k = k + 1\n    }\n    if (hit < 0) { return 0 }\n    let hbase = hit * 6\n    let old_node = paged_get(greuse, hbase + 2)\n")
-    rows.push("    let old_origin = paged_get(greuse, hbase + 3)\n    let tok_lo = paged_get(greuse, hbase + 4)\n    let tok_hi = paged_get(greuse, hbase + 5)\n    let ni = cur_new + tok_hi - tok_lo\n    if (ni <= mc.get(0) || ni > mc.get(18)) { return 0 }\n    if (cur_new < paged_get(ginfo, 3) && tok_hi > paged_get(ginfo, 3)) { return 0 }\n")
+    rows.push("                sp = sp + 1\n                c = c - 1\n            }\n        } else {\n            let ob = oid * 8\n            let cc = paged_get(ot, ob + 4)\n")
+    rows.push("            let fc = paged_get(ot, ob + 3)\n            let new_fc = paged_len(ef) / 2\n            let dstart = bsp - cc\n            var k = 0\n            for (k < cc) {\n                let new_c = paged_get(built, dstart + k)\n")
+    rows.push("                let cf = paged_get(oef, (fc + k) * 2 + 1)\n                paged_push2(ef, new_c, cf)\n                k = k + 1\n            }\n            bsp = dstart\n            var obase = 0\n")
+    rows.push("            let odecl = paged_get(ot, ob + 7)\n            if (odecl > 0) { obase = paged_get(odecls, (odecl - 1) * 3) }\n            let new_start = obase + paged_get(ot, ob + 1) + shift\n            let new_id = paged_len(t) / 8\n            paged_push8(t, paged_get(ot, ob), new_start, paged_get(ot, ob + 2), new_fc, cc, paged_get(ot, ob + 5), paged_get(ot, ob + 6), 0)\n            if (bsp == paged_len(built)) {\n")
     return 0
 }
 fn par_tpl_c31(rows List<Str>) int {
-    rows.push("    let shift = p_graft_shift_for(gshift, old_origin)\n    let new_node = p_reuse_copy_subtree(t, ef, ot, oef, odecls, old_node, shift, mc)\n    mc.set(0, ni)\n    mc.set(12, 0)\n    mc.set(1, tok_line(toks, ni - 1))\n    let top = mc.get(9) - 1\n")
-    rows.push("    p_child_push(ef, fr, top, new_node, field, mc)\n    let w = fg(fr, top, 10)\n    fset(fr, top, 10, 0)\n    if (w == 2) { mc.set(19, fg(fr, top, 9)) }\n    if (w == 0 || w == 1 || w == 2) {\n        fset(fr, top, 3, fg(fr, top, 3) + 1)\n")
-    rows.push("    } else {\n        let mark = fg(fr, top, 8)\n        if (mark >= 0) { mc.set(19, mark) }\n        fset(fr, top, 15, 1)\n    }\n    fset(fr, top, 12, 1)\n")
-    rows.push("    mc.set(23, mc.get(23) + 1)\n    return 1\n}\n\nfn p_push_rule(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, arule List<int>, ai List<int>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, rule int, field int) int {\n    if (p_ar_left_rec(mc, arule, ai, rule)) {\n")
+    rows.push("                paged_push(built, new_id)\n            } else {\n                paged_set(built, bsp, new_id)\n            }\n            bsp = bsp + 1\n        }\n")
+    rows.push("    }\n    if (paged_len(ef) / 2 > mc.get(17)) { mc.set(17, paged_len(ef) / 2) }\n    return paged_get(built, bsp - 1)\n}\n\nfn p_try_reuse_graft(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, ginfo List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, rule int, field int) int {\n")
+    rows.push("    let ncand = paged_len(greuse) / 6\n    if (ncand == 0) { return 0 }\n    var cur_new = mc.get(0)\n    if (mc.get(12) > 0) { cur_new = paged_get(pending, 0) }\n    let old_idx = p_graft_old_index(ginfo, cur_new)\n    if (old_idx < 0) { return 0 }\n")
+    rows.push("    var hit = -1\n    var k = 0\n    for (k < ncand) {\n        let base = k * 6\n        if (paged_get(greuse, base) == rule && paged_get(greuse, base + 1) == old_idx) {\n            hit = k\n")
     return 0
 }
 fn par_tpl_c32(rows List<Str>) int {
-    rows.push("        let save_off = p_save_capture(mc, pending, saves)\n        let f = p_frame_push(mc, fr)\n        fr.set(f * 40, 0)\n        p_init_frame(fr, f, rule, field, save_off, 0, 0, 0, paged_len(t) / 8, mc.get(17))\n        fr.set(f * 40 + 2, -1)\n        return 0\n")
-    rows.push("    }\n    var is_decl = 0\n    if (mc.get(9) == 1) { is_decl = 1 }\n    if (is_decl == 1) {\n        if (paged_get(ginfo, 0) != 0 && fr.get(10) == 3) {\n            if (p_try_decl_graft(toks, t, ef, decls, mc, pending, fr, ginfo, gcand, gshift, ot, oef, odecls, field) != 0) {\n")
-    rows.push("                mc.set(19, fr.get(8))\n                return 0\n            }\n        }\n    } else {\n        if (rule != start_rule() && rule_is_reuse(rule) && paged_get(ginfo, 0) != 0) {\n")
-    rows.push("            if (p_try_reuse_graft(toks, t, ef, mc, pending, fr, ginfo, greuse, gshift, ot, oef, odecls, rule, field) != 0) {\n                return 0\n            }\n        }\n    }\n    p_ar_push(mc, arule, ai, rule)\n")
+    rows.push("            break\n        }\n        k = k + 1\n    }\n    if (hit < 0) { return 0 }\n    let hbase = hit * 6\n")
+    rows.push("    let old_node = paged_get(greuse, hbase + 2)\n    let old_origin = paged_get(greuse, hbase + 3)\n    let tok_lo = paged_get(greuse, hbase + 4)\n    let tok_hi = paged_get(greuse, hbase + 5)\n    let ni = cur_new + tok_hi - tok_lo\n    if (ni <= mc.get(0) || ni > mc.get(18)) { return 0 }\n")
+    rows.push("    if (cur_new < paged_get(ginfo, 3) && tok_hi > paged_get(ginfo, 3)) { return 0 }\n    let shift = p_graft_shift_for(gshift, old_origin)\n    let new_node = p_reuse_copy_subtree(t, ef, ot, oef, odecls, old_node, shift, mc)\n    mc.set(0, ni)\n    mc.set(12, 0)\n    mc.set(1, tok_line(toks, ni - 1))\n")
+    rows.push("    let top = mc.get(9) - 1\n    p_child_push(ef, fr, top, new_node, field, mc)\n    let w = fg(fr, top, 10)\n    fset(fr, top, 10, 0)\n    if (w == 2) { mc.set(19, fg(fr, top, 9)) }\n    if (w == 0 || w == 1 || w == 2) {\n")
     return 0
 }
 fn par_tpl_c33(rows List<Str>) int {
-    rows.push("    var cover_from = 0\n    if (mc.get(12) > 0) {\n        cover_from = tok_start(toks, paged_get(pending, 0))\n    } else {\n        let i = mc.get(0)\n        if (i < mc.get(18)) { cover_from = tok_start(toks, i) }\n")
-    rows.push("    }\n    var fail_fast = -1\n    var frozen = false\n    if (mc.get(5) > 0 && mc.get(9) <= mc.get(5)) { frozen = true }\n    if (!frozen) {\n        let hit = p_memo_get(fm, rule, mc.get(0), mc.get(4), mc.get(2))\n")
-    rows.push("        if (hit >= 0) { fail_fast = hit }\n    }\n    let save_off = p_save_capture(mc, pending, saves)\n    let f = p_frame_push(mc, fr)\n    fr.set(f * 40, 0)\n    p_init_frame(fr, f, rule, field, save_off, 1, is_decl, cover_from, paged_len(t) / 8, mc.get(17))\n")
-    rows.push("    fr.set(f * 40 + 20, fail_fast)\n    return 0\n}\n\nfn p_push_pratt(mc List<int>, fr List<int>, saves List<int>, pending List<List<int>>, table int, field int) int {\n    let save_off = p_save_capture(mc, pending, saves)\n")
+    rows.push("        fset(fr, top, 3, fg(fr, top, 3) + 1)\n    } else {\n        let mark = fg(fr, top, 8)\n        if (mark >= 0) { mc.set(19, mark) }\n        fset(fr, top, 15, 1)\n    }\n")
+    rows.push("    fset(fr, top, 12, 1)\n    mc.set(23, mc.get(23) + 1)\n    return 1\n}\n\nfn p_push_rule(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, arule List<int>, ai List<int>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, rule int, field int) int {\n")
+    rows.push("    if (p_ar_left_rec(mc, arule, ai, rule)) {\n        let save_off = p_save_capture(mc, pending, saves)\n        let f = p_frame_push(mc, fr)\n        fr.set(f * 40, 0)\n        p_init_frame(fr, f, rule, field, save_off, 0, 0, 0, paged_len(t) / 8, mc.get(17))\n        fr.set(f * 40 + 2, -1)\n")
+    rows.push("        return 0\n    }\n    var is_decl = 0\n    if (mc.get(9) == 1) { is_decl = 1 }\n    if (is_decl == 1) {\n        if (paged_get(ginfo, 0) != 0 && fr.get(10) == 3) {\n")
     return 0
 }
 fn par_tpl_c34(rows List<Str>) int {
-    rows.push("    let f = p_frame_push(mc, fr)\n    fset(fr, f, 0, 1)\n    p_init_frame(fr, f, 0, field, save_off, 0, 0, 0, 0, mc.get(17))\n    fset(fr, f, 21, table)\n    fset(fr, f, 22, 0)\n    fset(fr, f, 23, -1)\n")
-    rows.push("    fset(fr, f, 24, 0)\n    fset(fr, f, 25, 0)\n    fset(fr, f, 26, 0)\n    fset(fr, f, 28, 0)\n    fset(fr, f, 29, 0)\n    fset(fr, f, 30, 0)\n")
-    rows.push("    fset(fr, f, 31, 0)\n    fset(fr, f, 32, 0)\n    fset(fr, f, 33, 0)\n    fset(fr, f, 34, 0)\n    fset(fr, f, 35, 0)\n    var parent = f - 1\n")
-    rows.push("    for (parent >= 0) {\n        if (fg(fr, parent, 0) == 1) {\n            fset(fr, f, 32, fg(fr, parent, 32) + fg(fr, parent, 33))\n            fset(fr, f, 34, fg(fr, parent, 34) + fg(fr, parent, 35))\n            return 0\n        }\n")
+    rows.push("            if (p_try_decl_graft(toks, t, ef, decls, mc, pending, fr, ginfo, gcand, gshift, ot, oef, odecls, field) != 0) {\n                mc.set(19, fr.get(8))\n                return 0\n            }\n        }\n    } else {\n")
+    rows.push("        if (rule != start_rule() && rule_is_reuse(rule) && paged_get(ginfo, 0) != 0) {\n            if (p_try_reuse_graft(toks, t, ef, mc, pending, fr, ginfo, greuse, gshift, ot, oef, odecls, rule, field) != 0) {\n                return 0\n            }\n        }\n    }\n")
+    rows.push("    p_ar_push(mc, arule, ai, rule)\n    var cover_from = 0\n    if (mc.get(12) > 0) {\n        cover_from = tok_start(toks, paged_get(pending, 0))\n    } else {\n        let i = mc.get(0)\n")
+    rows.push("        if (i < mc.get(18)) { cover_from = tok_start(toks, i) }\n    }\n    var fail_fast = -1\n    var frozen = false\n    if (mc.get(5) > 0 && mc.get(9) <= mc.get(5)) { frozen = true }\n    if (!frozen) {\n")
     return 0
 }
 fn par_tpl_c35(rows List<Str>) int {
-    rows.push("        parent = parent - 1\n    }\n    return 0\n}\n\nfn p_advance_alt(mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>) int {\n")
-    rows.push("    let top = mc.get(9) - 1\n    let base = top * 40\n    let entry = fr.get(base + 6)\n    p_save_restore(mc, pending, saves, entry)\n    mc.set(19, entry + 7 + saves.get(entry + 6))\n    fr.set(base + 5, 0)\n")
-    rows.push("    fr.set(base + 2, fr.get(base + 2) + 1)\n    fr.set(base + 3, 0)\n    return 0\n}\n\nfn p_end_list_step(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, top int) int {\n")
-    rows.push("    let ti = p_peek(toks, mc, pending)\n    if (top == 0 && ti < 0 && mc.get(12) > 0) {\n        p_flush_pending(mc, pending, toks, t, ef, fr, top)\n    }\n    fset(fr, top, 3, fg(fr, top, 3) + 1)\n    return 0\n")
+    rows.push("        let hit = p_memo_get(fm, rule, mc.get(0), mc.get(4), mc.get(2))\n        if (hit >= 0) { fail_fast = hit }\n    }\n    let save_off = p_save_capture(mc, pending, saves)\n    let f = p_frame_push(mc, fr)\n    fr.set(f * 40, 0)\n")
+    rows.push("    p_init_frame(fr, f, rule, field, save_off, 1, is_decl, cover_from, paged_len(t) / 8, mc.get(17))\n    fr.set(f * 40 + 20, fail_fast)\n    return 0\n}\n\nfn p_push_pratt(mc List<int>, fr List<int>, saves List<int>, pending List<List<int>>, table int, field int) int {\n")
+    rows.push("    let save_off = p_save_capture(mc, pending, saves)\n    let f = p_frame_push(mc, fr)\n    fset(fr, f, 0, 1)\n    p_init_frame(fr, f, 0, field, save_off, 0, 0, 0, 0, mc.get(17))\n    fset(fr, f, 21, table)\n    fset(fr, f, 22, 0)\n")
+    rows.push("    fset(fr, f, 23, -1)\n    fset(fr, f, 24, 0)\n    fset(fr, f, 25, 0)\n    fset(fr, f, 26, 0)\n    fset(fr, f, 28, 0)\n    fset(fr, f, 29, 0)\n")
     return 0
 }
 fn par_tpl_c36(rows List<Str>) int {
-    rows.push("}\n\nfn p_root_failure_wrap(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, dmsg List<List<int>>) int {\n    var kids = List<int>.new()\n    var k = 0\n    for (k < mc.get(12)) {\n")
-    rows.push("        kids.push(p_alloc_leaf(toks, t, paged_get(pending, k), flag_trivia()))\n        k = k + 1\n    }\n    mc.set(12, 0)\n    var i = mc.get(0)\n    for (i < mc.get(18)) {\n")
-    rows.push("        var extra = 0\n        if (tok_trivia(toks, i)) { extra = flag_trivia() }\n        kids.push(p_alloc_leaf(toks, t, i, extra))\n        i = i + 1\n    }\n    mc.set(0, mc.get(18))\n")
-    rows.push("    var end = 0\n    if (mc.get(18) > 0) { end = tok_end(toks, mc.get(18) - 1) }\n    let node = p_alloc_kids(t, ef, kids, rule_kind(start_rule()), flag_error(), mc)\n    p_diag(dmsg, 4, 0, 0, end)\n    mc.set(9, 0)\n    mc.set(7, node)\n")
+    rows.push("    fset(fr, f, 30, 0)\n    fset(fr, f, 31, 0)\n    fset(fr, f, 32, 0)\n    fset(fr, f, 33, 0)\n    fset(fr, f, 34, 0)\n    fset(fr, f, 35, 0)\n")
+    rows.push("    var parent = f - 1\n    for (parent >= 0) {\n        if (fg(fr, parent, 0) == 1) {\n            fset(fr, f, 32, fg(fr, parent, 32) + fg(fr, parent, 33))\n            fset(fr, f, 34, fg(fr, parent, 34) + fg(fr, parent, 35))\n            return 0\n")
+    rows.push("        }\n        parent = parent - 1\n    }\n    return 0\n}\n\n")
+    rows.push("fn p_advance_alt(mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>) int {\n    let top = mc.get(9) - 1\n    let base = top * 40\n    let entry = fr.get(base + 6)\n    p_save_restore(mc, pending, saves, entry)\n    mc.set(19, entry + 7 + saves.get(entry + 6))\n")
     return 0
 }
 fn par_tpl_c37(rows List<Str>) int {
-    rows.push("    return 0\n}\n\nfn p_complete_success(ef List<List<int>>, saves List<int>, mc List<int>, fr List<int>, node int, field int) int {\n    let top = mc.get(9) - 1\n    if (fr.get(top * 40 + 16) != 0) { mc.set(14, mc.get(14) - 1) }\n")
-    rows.push("    p_pop_frame(mc, fr, top)\n    if (mc.get(9) == 0) {\n        mc.set(7, node)\n        return 0\n    }\n    let parent = mc.get(9) - 1\n")
-    rows.push("    let pbase = parent * 40\n    p_child_push(ef, fr, parent, node, field, mc)\n    let w = fr.get(pbase + 10)\n    fr.set(pbase + 10, 0)\n    if (w == 2) { mc.set(19, fr.get(pbase + 9)) }\n    if (w == 0 || w == 1 || w == 2) {\n")
-    rows.push("        fr.set(pbase + 3, fr.get(pbase + 3) + 1)\n        return 0\n    }\n    let mark = fr.get(pbase + 8)\n    var no_progress = true\n    if (mark >= 0) {\n")
+    rows.push("    fr.set(base + 5, 0)\n    fr.set(base + 2, fr.get(base + 2) + 1)\n    fr.set(base + 3, 0)\n    return 0\n}\n\n")
+    rows.push("fn p_end_list_step(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, top int) int {\n    let ti = p_peek(toks, mc, pending)\n    if (top == 0 && ti < 0 && mc.get(12) > 0) {\n        p_flush_pending(mc, pending, toks, t, ef, fr, top)\n    }\n    fset(fr, top, 3, fg(fr, top, 3) + 1)\n")
+    rows.push("    return 0\n}\n\nfn p_root_failure_wrap(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, dmsg List<List<int>>) int {\n    var kids = paged_new()\n    var k = 0\n")
+    rows.push("    for (k < mc.get(12)) {\n        paged_push(kids, p_alloc_leaf(toks, t, paged_get(pending, k), flag_trivia()))\n        k = k + 1\n    }\n    mc.set(12, 0)\n    var i = mc.get(0)\n")
     return 0
 }
 fn par_tpl_c38(rows List<Str>) int {
-    rows.push("        if (saves.get(mark) != mc.get(0)) { no_progress = false }\n        mc.set(19, mark)\n    }\n    if (no_progress) {\n        fr.set(pbase + 3, fr.get(pbase + 3) + 1)\n        return 0\n")
-    rows.push("    }\n    fr.set(pbase + 15, 1)\n    return 0\n}\n\nfn p_decl_relativize(t List<List<int>>, mc List<int>, node_start int, origin int, decls List<List<int>>, node int) int {\n")
-    rows.push("    var n = node_start\n    let total = paged_len(t) / 8\n    let ordinal = mc.get(13) + 1\n    for (n < total) {\n        let s = paged_get(t, n * 8 + 1)\n        if (s >= origin) {\n")
-    rows.push("            paged_set(t, n * 8 + 1, s - origin)\n        } else {\n            paged_set(t, n * 8 + 1, 0)\n        }\n        paged_set(t, n * 8 + 7, ordinal)\n        n = n + 1\n")
+    rows.push("    for (i < mc.get(18)) {\n        var extra = 0\n        if (tok_trivia(toks, i)) { extra = flag_trivia() }\n        paged_push(kids, p_alloc_leaf(toks, t, i, extra))\n        i = i + 1\n    }\n")
+    rows.push("    mc.set(0, mc.get(18))\n    var end = 0\n    if (mc.get(18) > 0) { end = tok_end(toks, mc.get(18) - 1) }\n    let node = p_alloc_kids_paged(t, ef, kids, rule_kind(start_rule()), flag_error(), mc)\n    p_diag(dmsg, 4, 0, 0, end)\n    mc.set(9, 0)\n")
+    rows.push("    mc.set(7, node)\n    return 0\n}\n\nfn p_complete_success(ef List<List<int>>, saves List<int>, mc List<int>, fr List<int>, node int, field int) int {\n    let top = mc.get(9) - 1\n")
+    rows.push("    if (fr.get(top * 40 + 16) != 0) { mc.set(14, mc.get(14) - 1) }\n    p_pop_frame(mc, fr, top)\n    if (mc.get(9) == 0) {\n        mc.set(7, node)\n        return 0\n    }\n")
     return 0
 }
 fn par_tpl_c39(rows List<Str>) int {
-    rows.push("    }\n    let d = mc.get(13)\n    if (d * 3 == paged_len(decls)) {\n        paged_push2(decls, origin, node)\n        paged_push(decls, node_start)\n    } else {\n")
-    rows.push("        paged_set(decls, d * 3, origin)\n        paged_set(decls, d * 3 + 1, node)\n        paged_set(decls, d * 3 + 2, node_start)\n    }\n    mc.set(13, d + 1)\n    return 0\n")
-    rows.push("}\n\nfn p_handle_frame_success(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, fr List<int>, saves List<int>) int {\n    let top = mc.get(9) - 1\n    let base = top * 40\n    let rule = fr.get(base + 1)\n")
-    rows.push("    let field = fr.get(base + 27)\n    let node_start = fr.get(base + 19)\n    let is_decl = fr.get(base + 17)\n    if (fr.get(base + 14) != 0) { mc.set(5, 0) }\n    let node = p_alloc_node(t, ef, fr, top, rule_kind(rule), 0, 0, toks, mc)\n    if (is_decl != 0) {\n")
+    rows.push("    let parent = mc.get(9) - 1\n    let pbase = parent * 40\n    p_child_push(ef, fr, parent, node, field, mc)\n    let w = fr.get(pbase + 10)\n    fr.set(pbase + 10, 0)\n    if (w == 2) { mc.set(19, fr.get(pbase + 9)) }\n")
+    rows.push("    if (w == 0 || w == 1 || w == 2) {\n        fr.set(pbase + 3, fr.get(pbase + 3) + 1)\n        return 0\n    }\n    let mark = fr.get(pbase + 8)\n    var no_progress = true\n")
+    rows.push("    if (mark >= 0) {\n        if (saves.get(mark) != mc.get(0)) { no_progress = false }\n        mc.set(19, mark)\n    }\n    if (no_progress) {\n        fr.set(pbase + 3, fr.get(pbase + 3) + 1)\n")
+    rows.push("        return 0\n    }\n    fr.set(pbase + 15, 1)\n    return 0\n}\n\n")
     return 0
 }
 fn par_tpl_c40(rows List<Str>) int {
-    rows.push("        mc.set(5, 0)\n        p_decl_relativize(t, mc, node_start, fr.get(base + 18), decls, node)\n    }\n    p_complete_success(ef, saves, mc, fr, node, field)\n    return 0\n}\n")
-    rows.push("\nfn p_anc_consumed(mc List<int>, fr List<int>, saves List<int>, top int) bool {\n    let cur_i = mc.get(0)\n    let nf = mc.get(9)\n    var k = 0\n    for (k < nf) {\n")
-    rows.push("        if (k != top) {\n            let kb = k * 40\n            if (fr.get(kb) == 0 && cur_i > saves.get(fr.get(kb + 6))) { return true }\n        }\n        k = k + 1\n    }\n")
-    rows.push("    return false\n}\n\nfn p_inside_list_item_attempt_with_items(mc List<int>, fr List<int>) bool {\n    let nf = mc.get(9)\n    if (nf < 2) { return false }\n")
+    rows.push("fn p_decl_relativize(t List<List<int>>, mc List<int>, node_start int, origin int, decls List<List<int>>, node int) int {\n    var n = node_start\n    let total = paged_len(t) / 8\n    let ordinal = mc.get(13) + 1\n    for (n < total) {\n        let s = paged_get(t, n * 8 + 1)\n")
+    rows.push("        if (s >= origin) {\n            paged_set(t, n * 8 + 1, s - origin)\n        } else {\n            paged_set(t, n * 8 + 1, 0)\n        }\n        paged_set(t, n * 8 + 7, ordinal)\n")
+    rows.push("        n = n + 1\n    }\n    let d = mc.get(13)\n    if (d * 3 == paged_len(decls)) {\n        paged_push2(decls, origin, node)\n        paged_push(decls, node_start)\n")
+    rows.push("    } else {\n        paged_set(decls, d * 3, origin)\n        paged_set(decls, d * 3 + 1, node)\n        paged_set(decls, d * 3 + 2, node_start)\n    }\n    mc.set(13, d + 1)\n")
     return 0
 }
 fn par_tpl_c41(rows List<Str>) int {
-    rows.push("    let pbase = (nf - 2) * 40\n    return fr.get(pbase) == 0 && fr.get(pbase + 15) != 0 && fr.get(pbase + 10) == 3\n}\n\nfn p_ctx_matches_hint(toks List<List<int>>, srcb List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, hints List<int>, c int) bool {\n    let ti = p_peek(toks, mc, pending)\n")
-    rows.push("    if (ti < 0) { return false }\n    let hit = p_ctx_matches(toks, srcb, mc, pending, c)\n    if (!hit) {\n        let tk = tok_token(toks, ti)\n        let top = mc.get(9) - 1\n        if ((par_tok_is_name_like(tk) || p_anc_consumed(mc, fr, saves, top)) && !p_inside_list_item_attempt_with_items(mc, fr)) {\n")
-    rows.push("            p_hint(hints, mc.get(9), tok_start(toks, ti), tok_end(toks, ti), 8, c)\n        }\n    }\n    return hit\n}\n\n")
-    rows.push("fn p_record_expect_hint(toks List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, top int, saves List<int>, hints List<int>) int {\n    let base = top * 40\n    if (fr.get(base) == 1) { return 0 }\n    let rule = fr.get(base + 1)\n    if (!rule_has_expect(rule)) { return 0 }\n    let alt_no = fr.get(base + 2)\n")
+    rows.push("    return 0\n}\n\nfn p_handle_frame_success(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, fr List<int>, saves List<int>) int {\n    let top = mc.get(9) - 1\n    let base = top * 40\n")
+    rows.push("    let rule = fr.get(base + 1)\n    let field = fr.get(base + 27)\n    let node_start = fr.get(base + 19)\n    let is_decl = fr.get(base + 17)\n    if (fr.get(base + 14) != 0) { mc.set(5, 0) }\n    let node = p_alloc_node(t, ef, fr, top, rule_kind(rule), 0, 0, toks, mc)\n")
+    rows.push("    if (is_decl != 0) {\n        mc.set(5, 0)\n        p_decl_relativize(t, mc, node_start, fr.get(base + 18), decls, node)\n    }\n    p_complete_success(ef, saves, mc, fr, node, field)\n    return 0\n")
+    rows.push("}\n\nfn p_anc_consumed(mc List<int>, fr List<int>, saves List<int>, top int) bool {\n    let cur_i = mc.get(0)\n    let nf = mc.get(9)\n    var k = 0\n")
     return 0
 }
 fn par_tpl_c42(rows List<Str>) int {
-    rows.push("    let step_idx = fr.get(base + 3)\n    var started = mc.get(0) > saves.get(fr.get(base + 6))\n    let alt = pr_alt_start(rule) + alt_no\n    if (step_idx == 0 && pa_step_count(alt) > 0) {\n        let si0 = pa_step_start(alt)\n        if (ps_mtag(si0) == 3 && !started) { return 0 }\n")
-    rows.push("    }\n    if (!started && p_anc_consumed(mc, fr, saves, top)) { started = true }\n    if (!started) { return 0 }\n    if (step_idx > 0 && step_idx < pa_step_count(alt)) {\n        let si = pa_step_start(alt) + step_idx\n        let dtag = ps_mtag(si)\n")
-    rows.push("        let prev = pa_step_start(alt) + step_idx - 1\n        let prep = ps_rep(prev)\n        if ((dtag == 0 || dtag == 4) && (prep == 3 || prep == 4) && fg(fr, top, 15) == 0) {\n            return 0\n        }\n    }\n")
-    rows.push("    var s = 0\n    var e = 0\n    let ti = p_peek(toks, mc, pending)\n    if (ti >= 0) {\n        s = tok_start(toks, ti)\n        e = tok_end(toks, ti)\n")
+    rows.push("    for (k < nf) {\n        if (k != top) {\n            let kb = k * 40\n            if (fr.get(kb) == 0 && cur_i > saves.get(fr.get(kb + 6))) { return true }\n        }\n        k = k + 1\n")
+    rows.push("    }\n    return false\n}\n\nfn p_inside_list_item_attempt_with_items(mc List<int>, fr List<int>) bool {\n    let nf = mc.get(9)\n")
+    rows.push("    if (nf < 2) { return false }\n    let pbase = (nf - 2) * 40\n    return fr.get(pbase) == 0 && fr.get(pbase + 15) != 0 && fr.get(pbase + 10) == 3\n}\n\nfn p_ctx_matches_hint(toks List<List<int>>, srcb List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, hints List<List<int>>, c int) bool {\n")
+    rows.push("    let ti = p_peek(toks, mc, pending)\n    if (ti < 0) { return false }\n    let hit = p_ctx_matches(toks, srcb, mc, pending, c)\n    if (!hit) {\n        let tk = tok_token(toks, ti)\n        let top = mc.get(9) - 1\n")
     return 0
 }
 fn par_tpl_c43(rows List<Str>) int {
-    rows.push("    } else {\n        if (mc.get(18) > 0) { e = tok_end(toks, mc.get(18) - 1) }\n        s = e\n    }\n    p_hint(hints, mc.get(9), s, e, 9, rule)\n    return 0\n")
-    rows.push("}\n\nfn p_dispatch_child_failure(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, child_consumed int, hints List<int>) bool {\n    let top = mc.get(9) - 1\n    let base = top * 40\n    if (fr.get(base) == 1) { return true }\n")
-    rows.push("    p_record_expect_hint(toks, mc, pending, fr, top, saves, hints)\n    if (child_consumed != 0) { fr.set(base + 12, 1) }\n    let w = fr.get(base + 10)\n    fr.set(base + 10, 0)\n    if (w == 0 || w == 1) {\n        if (fr.get(base + 2) + 1 < pr_alt_count(fr.get(base + 1))) {\n")
-    rows.push("            p_advance_alt(mc, pending, fr, saves)\n            return false\n        }\n        return true\n    }\n    if (w == 2) {\n")
+    rows.push("        if ((par_tok_is_name_like(tk) || p_anc_consumed(mc, fr, saves, top)) && !p_inside_list_item_attempt_with_items(mc, fr)) {\n            p_hint(hints, mc.get(9), tok_start(toks, ti), tok_end(toks, ti), 8, c)\n        }\n    }\n    return hit\n}\n")
+    rows.push("\nfn p_record_expect_hint(toks List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, top int, saves List<int>, hints List<List<int>>) int {\n    let base = top * 40\n    if (fr.get(base) == 1) { return 0 }\n    let rule = fr.get(base + 1)\n    if (!rule_has_expect(rule)) { return 0 }\n")
+    rows.push("    let alt_no = fr.get(base + 2)\n    let step_idx = fr.get(base + 3)\n    var started = mc.get(0) > saves.get(fr.get(base + 6))\n    let alt = pr_alt_start(rule) + alt_no\n    if (step_idx == 0 && pa_step_count(alt) > 0) {\n        let si0 = pa_step_start(alt)\n")
+    rows.push("        if (ps_mtag(si0) == 3 && !started) { return 0 }\n    }\n    if (!started && p_anc_consumed(mc, fr, saves, top)) { started = true }\n    if (!started) { return 0 }\n    if (step_idx > 0 && step_idx < pa_step_count(alt)) {\n        let si = pa_step_start(alt) + step_idx\n")
     return 0
 }
 fn par_tpl_c44(rows List<Str>) int {
-    rows.push("        let off = fr.get(base + 9)\n        if (off < 0) {\n            p_save_restore(mc, pending, saves, fr.get(base + 6))\n        } else {\n            p_save_restore(mc, pending, saves, off)\n            mc.set(19, off)\n")
-    rows.push("        }\n        fr.set(base + 3, fr.get(base + 3) + 1)\n        return false\n    }\n    let off = fr.get(base + 8)\n    if (off < 0) {\n")
-    rows.push("        p_save_restore(mc, pending, saves, fr.get(base + 6))\n    } else {\n        p_save_restore(mc, pending, saves, off)\n        mc.set(19, off)\n    }\n    p_end_list_step(toks, t, ef, mc, pending, fr, top)\n")
-    rows.push("    return false\n}\n\nfn p_recover_decl(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, rule int, field int, dmsg List<List<int>>) int {\n    let top = mc.get(9) - 1\n    let base_i = mc.get(0)\n")
+    rows.push("        let dtag = ps_mtag(si)\n        let prev = pa_step_start(alt) + step_idx - 1\n        let prep = ps_rep(prev)\n        if ((dtag == 0 || dtag == 4) && (prep == 3 || prep == 4) && fg(fr, top, 15) == 0) {\n            return 0\n        }\n")
+    rows.push("    }\n    var s = 0\n    var e = 0\n    let ti = p_peek(toks, mc, pending)\n    if (ti >= 0) {\n        s = tok_start(toks, ti)\n")
+    rows.push("        e = tok_end(toks, ti)\n    } else {\n        if (mc.get(18) > 0) { e = tok_end(toks, mc.get(18) - 1) }\n        s = e\n    }\n    p_hint(hints, mc.get(9), s, e, 9, rule)\n")
+    rows.push("    return 0\n}\n\nfn p_dispatch_child_failure(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, child_consumed int, hints List<List<int>>) bool {\n    let top = mc.get(9) - 1\n    let base = top * 40\n")
     return 0
 }
 fn par_tpl_c45(rows List<Str>) int {
-    rows.push("    mc.set(12, 0)\n    var lead = paged_new()\n    var k = base_i - 1\n    for (k >= 0 && tok_trivia(toks, k)) {\n        paged_push(lead, k)\n        k = k - 1\n")
-    rows.push("    }\n    var kids = List<int>.new()\n    var bi = paged_len(lead) - 1\n    for (bi >= 0) {\n        kids.push(p_alloc_leaf(toks, t, paged_get(lead, bi), flag_trivia()))\n        bi = bi - 1\n")
-    rows.push("    }\n    var ate = 0\n    for (true) {\n        let ti = p_peek(toks, mc, pending)\n        if (ti < 0) { break }\n        let tk = tok_token(toks, ti)\n")
-    rows.push("        var stop = false\n        if (tk != -1) {\n            if (par_in_sync(tk)) {\n                stop = true\n            } else {\n                if (ate > 0 && first_set_has(rule, tk)) { stop = true }\n")
+    rows.push("    if (fr.get(base) == 1) { return true }\n    p_record_expect_hint(toks, mc, pending, fr, top, saves, hints)\n    if (child_consumed != 0) { fr.set(base + 12, 1) }\n    let w = fr.get(base + 10)\n    fr.set(base + 10, 0)\n    if (w == 0 || w == 1) {\n")
+    rows.push("        if (fr.get(base + 2) + 1 < pr_alt_count(fr.get(base + 1))) {\n            p_advance_alt(mc, pending, fr, saves)\n            return false\n        }\n        return true\n    }\n")
+    rows.push("    if (w == 2) {\n        let off = fr.get(base + 9)\n        if (off < 0) {\n            p_save_restore(mc, pending, saves, fr.get(base + 6))\n        } else {\n            p_save_restore(mc, pending, saves, off)\n")
+    rows.push("            mc.set(19, off)\n        }\n        fr.set(base + 3, fr.get(base + 3) + 1)\n        return false\n    }\n    let off = fr.get(base + 8)\n")
     return 0
 }
 fn par_tpl_c46(rows List<Str>) int {
-    rows.push("            }\n        }\n        if (stop) { break }\n        let clen_before = fg(fr, top, 5)\n        if (p_consume(toks, t, ef, mc, pending, fr) < 0) { break }\n        let clen_after = fg(fr, top, 5)\n")
-    rows.push("        let cstart_after = fg(fr, top, 4)\n        var j = clen_before\n        for (j < clen_after) {\n            kids.push(paged_get(ef, (cstart_after + j) * 2))\n            j = j + 1\n        }\n")
-    rows.push("        fset(fr, top, 5, clen_before)\n        ate = ate + 1\n    }\n    var s0 = 0\n    var e0 = 0\n    if (kids.len() == 0) {\n")
-    rows.push("        let ti = p_peek(toks, mc, pending)\n        if (ti >= 0) { s0 = tok_start(toks, ti) }\n        e0 = s0\n    } else {\n        s0 = paged_get(t, kids.get(0) * 8 + 1)\n        let lastn = kids.get(kids.len() - 1)\n")
+    rows.push("    if (off < 0) {\n        p_save_restore(mc, pending, saves, fr.get(base + 6))\n    } else {\n        p_save_restore(mc, pending, saves, off)\n        mc.set(19, off)\n    }\n")
+    rows.push("    p_end_list_step(toks, t, ef, mc, pending, fr, top)\n    return false\n}\n\nfn p_recover_decl(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, rule int, field int, dmsg List<List<int>>) int {\n    let top = mc.get(9) - 1\n")
+    rows.push("    let base_i = mc.get(0)\n    mc.set(12, 0)\n    var lead = paged_new()\n    var k = base_i - 1\n    for (k >= 0 && tok_trivia(toks, k)) {\n        paged_push(lead, k)\n")
+    rows.push("        k = k - 1\n    }\n    var kids = paged_new()\n    var bi = paged_len(lead) - 1\n    for (bi >= 0) {\n        paged_push(kids, p_alloc_leaf(toks, t, paged_get(lead, bi), flag_trivia()))\n")
     return 0
 }
 fn par_tpl_c47(rows List<Str>) int {
-    rows.push("        e0 = paged_get(t, lastn * 8 + 1) + paged_get(t, lastn * 8 + 2)\n    }\n    paged_push8(t, -2, s0, 0, 0, 0, rule_kind(rule), flag_missing(), 0)\n    let miss = paged_len(t) / 8 - 1\n    var kids2 = List<int>.new()\n    kids2.push(miss)\n")
-    rows.push("    var m = 0\n    for (m < kids.len()) {\n        kids2.push(kids.get(m))\n        m = m + 1\n    }\n    let node = p_alloc_kids(t, ef, kids2, rule_kind(rule), flag_error(), mc)\n")
-    rows.push("    p_diag(dmsg, 2, rule, s0, e0)\n    p_complete_success(ef, saves, mc, fr, node, field)\n    return 0\n}\n\nfn p_handle_frame_failure(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, hints List<int>, dmsg List<List<int>>, fm List<int>) int {\n")
-    rows.push("    p_record_expect_hint(toks, mc, pending, fr, mc.get(9) - 1, saves, hints)\n    for (true) {\n        let top = mc.get(9) - 1\n        let base = top * 40\n        let rule = fr.get(base + 1)\n        let frame_save = fr.get(base + 7)\n")
+    rows.push("        bi = bi - 1\n    }\n    var ate = 0\n    for (true) {\n        let ti = p_peek(toks, mc, pending)\n        if (ti < 0) { break }\n")
+    rows.push("        let tk = tok_token(toks, ti)\n        var stop = false\n        if (tk != -1) {\n            if (par_in_sync(tk)) {\n                stop = true\n            } else {\n")
+    rows.push("                if (ate > 0 && first_set_has(rule, tk)) { stop = true }\n            }\n        }\n        if (stop) { break }\n        let clen_before = fg(fr, top, 5)\n        if (p_consume(toks, t, ef, mc, pending, fr) < 0) { break }\n")
+    rows.push("        let clen_after = fg(fr, top, 5)\n        let cstart_after = fg(fr, top, 4)\n        var j = clen_before\n        for (j < clen_after) {\n            paged_push(kids, paged_get(ef, (cstart_after + j) * 2))\n            j = j + 1\n")
     return 0
 }
 fn par_tpl_c48(rows List<Str>) int {
-    rows.push("        let consumed = fr.get(base + 12)\n        var recover = false\n        if (fr.get(base) == 0 && rule_is_recover(rule)) { recover = true }\n        let field = fr.get(base + 27)\n        let pushed_active = fr.get(base + 16)\n        p_save_restore(mc, pending, saves, frame_save)\n")
-    rows.push("        if (recover && consumed != 0) {\n            p_recover_decl(toks, t, ef, mc, pending, fr, saves, rule, field, dmsg)\n            return 0\n        }\n        if (pushed_active != 0) {\n            var frozen = false\n")
-    rows.push("            if (mc.get(5) > 0 && mc.get(9) <= mc.get(5)) { frozen = true }\n            if (!frozen) { p_memo_put(fm, rule, mc.get(0), mc.get(4), mc.get(2), consumed) }\n            mc.set(14, mc.get(14) - 1)\n        }\n        p_pop_frame(mc, fr, top)\n        if (mc.get(9) == 0) {\n")
-    rows.push("            p_root_failure_wrap(toks, t, ef, mc, pending, dmsg)\n            return 0\n        }\n        if (!p_dispatch_child_failure(toks, t, ef, mc, pending, fr, saves, consumed, hints)) {\n            return 0\n        }\n")
+    rows.push("        }\n        fset(fr, top, 5, clen_before)\n        ate = ate + 1\n    }\n    var s0 = 0\n    var e0 = 0\n")
+    rows.push("    if (paged_len(kids) == 0) {\n        let ti = p_peek(toks, mc, pending)\n        if (ti >= 0) { s0 = tok_start(toks, ti) }\n        e0 = s0\n    } else {\n        s0 = paged_get(t, paged_get(kids, 0) * 8 + 1)\n")
+    rows.push("        let lastn = paged_get(kids, paged_len(kids) - 1)\n        e0 = paged_get(t, lastn * 8 + 1) + paged_get(t, lastn * 8 + 2)\n    }\n    paged_push8(t, -2, s0, 0, 0, 0, rule_kind(rule), flag_missing(), 0)\n    let miss = paged_len(t) / 8 - 1\n    var kids2 = paged_new()\n")
+    rows.push("    paged_push(kids2, miss)\n    var m = 0\n    for (m < paged_len(kids)) {\n        paged_push(kids2, paged_get(kids, m))\n        m = m + 1\n    }\n")
     return 0
 }
 fn par_tpl_c49(rows List<Str>) int {
-    rows.push("    }\n    return 0\n}\n\nfn p_fail_alt(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, hints List<int>, dmsg List<List<int>>, fm List<int>) int {\n    let top = mc.get(9) - 1\n")
-    rows.push("    let base = top * 40\n    let rule = fr.get(base + 1)\n    let has_next = fr.get(base + 2) + 1 < pr_alt_count(rule)\n    let committed = fr.get(base + 13) != 0\n    var frozen = false\n    if (mc.get(5) > 0 && mc.get(9) <= mc.get(5)) { frozen = true }\n")
-    rows.push("    if (has_next && !committed && !frozen) {\n        p_advance_alt(mc, pending, fr, saves)\n        return 0\n    }\n    p_handle_frame_failure(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n    return 0\n")
-    rows.push("}\n\nfn p_consume_marked(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, si int, field int) int {\n    let top = mc.get(9) - 1\n    if (p_consume_same_line(toks, t, ef, mc, pending, fr, ps_same_line(si)) < 0) { return -1 }\n    let base = top * 40\n")
+    rows.push("    let node = p_alloc_kids_paged(t, ef, kids2, rule_kind(rule), flag_error(), mc)\n    p_diag(dmsg, 2, rule, s0, e0)\n    p_complete_success(ef, saves, mc, fr, node, field)\n    return 0\n}\n\n")
+    rows.push("fn p_handle_frame_failure(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, hints List<List<int>>, dmsg List<List<int>>, fm List<int>) int {\n    p_record_expect_hint(toks, mc, pending, fr, mc.get(9) - 1, saves, hints)\n    for (true) {\n        let top = mc.get(9) - 1\n        let base = top * 40\n        let rule = fr.get(base + 1)\n")
+    rows.push("        let frame_save = fr.get(base + 7)\n        let consumed = fr.get(base + 12)\n        var recover = false\n        if (fr.get(base) == 0 && rule_is_recover(rule)) { recover = true }\n        let field = fr.get(base + 27)\n        let pushed_active = fr.get(base + 16)\n")
+    rows.push("        p_save_restore(mc, pending, saves, frame_save)\n        if (recover && consumed != 0) {\n            p_recover_decl(toks, t, ef, mc, pending, fr, saves, rule, field, dmsg)\n            return 0\n        }\n        if (pushed_active != 0) {\n")
     return 0
 }
 fn par_tpl_c50(rows List<Str>) int {
-    rows.push("    let at = fr.get(base + 4) + fr.get(base + 5) - 1\n    paged_set(ef, at * 2 + 1, field)\n    let is_cut = ps_cut(si)\n    if (is_cut) {\n        fr.set(base + 13, 1)\n        fr.set(base + 14, 1)\n")
-    rows.push("    }\n    fr.set(base + 3, fr.get(base + 3) + 1)\n    if (is_cut) { mc.set(5, mc.get(9)) }\n    return 0\n}\n\n")
-    rows.push("fn p_rule_once(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, arule List<int>, ai List<int>, hints List<int>, dmsg List<List<int>>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, si int, field int) int {\n    let mtag = ps_mtag(si)\n    let aref = ps_aref(si)\n    if (mtag == 0 || mtag == 4) {\n        let ti = p_peek(toks, mc, pending)\n        var ok = false\n")
-    rows.push("        if (ti >= 0) {\n            var adj = true\n            if (mtag == 4) {\n                adj = mc.get(12) == 0 && ti > 0 && tok_end(toks, ti - 1) == tok_start(toks, ti)\n            }\n            if (adj && tok_token(toks, ti) == aref) { ok = true }\n")
+    rows.push("            var frozen = false\n            if (mc.get(5) > 0 && mc.get(9) <= mc.get(5)) { frozen = true }\n            if (!frozen) { p_memo_put(fm, rule, mc.get(0), mc.get(4), mc.get(2), consumed) }\n            mc.set(14, mc.get(14) - 1)\n        }\n        p_pop_frame(mc, fr, top)\n")
+    rows.push("        if (mc.get(9) == 0) {\n            p_root_failure_wrap(toks, t, ef, mc, pending, dmsg)\n            return 0\n        }\n        if (!p_dispatch_child_failure(toks, t, ef, mc, pending, fr, saves, consumed, hints)) {\n            return 0\n")
+    rows.push("        }\n    }\n    return 0\n}\n\nfn p_fail_alt(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, hints List<List<int>>, dmsg List<List<int>>, fm List<int>) int {\n")
+    rows.push("    let top = mc.get(9) - 1\n    let base = top * 40\n    let rule = fr.get(base + 1)\n    let has_next = fr.get(base + 2) + 1 < pr_alt_count(rule)\n    let committed = fr.get(base + 13) != 0\n    var frozen = false\n")
     return 0
 }
 fn par_tpl_c51(rows List<Str>) int {
-    rows.push("        }\n        if (!ok) {\n            if (mtag == 0 && ti >= 0 && mc.get(20) == 1) {\n                let sl_ok = !(ps_same_line(si) && newline_significant() && mc.get(2) == 0 && tok_line(toks, ti) != mc.get(1))\n                if (sl_ok && line_text_alternative(aref, tok_token(toks, ti))) {\n                    mc.set(21, tok_start(toks, ti))\n")
-    rows.push("                    mc.set(22, aref)\n                    mc.set(16, 0)\n                    return 0\n                }\n            }\n            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n")
-    rows.push("            return 0\n        }\n        if (p_consume_marked(toks, t, ef, mc, pending, fr, si, field) < 0) {\n            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        }\n        return 0\n")
-    rows.push("    }\n    if (mtag == 3) {\n        if (!p_ctx_matches_hint(toks, srcb, mc, pending, fr, saves, hints, aref)) {\n            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n            return 0\n        }\n")
+    rows.push("    if (mc.get(5) > 0 && mc.get(9) <= mc.get(5)) { frozen = true }\n    if (has_next && !committed && !frozen) {\n        p_advance_alt(mc, pending, fr, saves)\n        return 0\n    }\n    p_handle_frame_failure(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n")
+    rows.push("    return 0\n}\n\nfn p_consume_marked(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, si int, field int) int {\n    let top = mc.get(9) - 1\n    if (p_consume_same_line(toks, t, ef, mc, pending, fr, ps_same_line(si)) < 0) { return -1 }\n")
+    rows.push("    let base = top * 40\n    let at = fr.get(base + 4) + fr.get(base + 5) - 1\n    paged_set(ef, at * 2 + 1, field)\n    let is_cut = ps_cut(si)\n    if (is_cut) {\n        fr.set(base + 13, 1)\n")
+    rows.push("        fr.set(base + 14, 1)\n    }\n    fr.set(base + 3, fr.get(base + 3) + 1)\n    if (is_cut) { mc.set(5, mc.get(9)) }\n    return 0\n}\n")
     return 0
 }
 fn par_tpl_c52(rows List<Str>) int {
-    rows.push("        if (p_consume_marked(toks, t, ef, mc, pending, fr, si, field) < 0) {\n            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        }\n        return 0\n    }\n    if (mtag == 1) {\n")
-    rows.push("        if (ps_same_line(si)) { mc.set(4, 1) }\n        fr.set((mc.get(9) - 1) * 40 + 10, 1)\n        p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, aref, field)\n        return 0\n    }\n    if (aref >= n_pratt()) {\n")
-    rows.push("        p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        return 0\n    }\n    if (ps_same_line(si)) { mc.set(4, 1) }\n    p_push_pratt(mc, fr, saves, pending, aref, field)\n    return 0\n")
-    rows.push("}\n\nfn p_rule_optional(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, arule List<int>, ai List<int>, hints List<int>, dmsg List<List<int>>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, si int, field int) int {\n    let top = mc.get(9) - 1\n    let mtag = ps_mtag(si)\n    let aref = ps_aref(si)\n")
+    rows.push("\nfn p_rule_once(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, arule List<int>, ai List<int>, hints List<List<int>>, dmsg List<List<int>>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, si int, field int) int {\n    let mtag = ps_mtag(si)\n    let aref = ps_aref(si)\n    if (mtag == 0 || mtag == 4) {\n        let ti = p_peek(toks, mc, pending)\n")
+    rows.push("        var ok = false\n        if (ti >= 0) {\n            var adj = true\n            if (mtag == 4) {\n                adj = mc.get(12) == 0 && ti > 0 && tok_end(toks, ti - 1) == tok_start(toks, ti)\n            }\n")
+    rows.push("            if (adj && tok_token(toks, ti) == aref) { ok = true }\n        }\n        if (!ok) {\n            if (mtag == 0 && ti >= 0 && mc.get(20) == 1) {\n                let sl_ok = !(ps_same_line(si) && newline_significant() && mc.get(2) == 0 && tok_line(toks, ti) != mc.get(1))\n                if (sl_ok && line_text_alternative(aref, tok_token(toks, ti))) {\n")
+    rows.push("                    mc.set(21, tok_start(toks, ti))\n                    mc.set(22, aref)\n                    mc.set(16, 0)\n                    return 0\n                }\n            }\n")
     return 0
 }
 fn par_tpl_c53(rows List<Str>) int {
-    rows.push("    if (mtag == 1 || mtag == 2) {\n        let save_off = p_save_capture(mc, pending, saves)\n        fset(fr, top, 10, 2)\n        fset(fr, top, 9, save_off)\n        if (mtag == 1) {\n            p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, aref, field)\n")
-    rows.push("        } else {\n            if (ps_same_line(si)) { mc.set(4, 1) }\n            p_push_pratt(mc, fr, saves, pending, aref, field)\n        }\n        return 0\n    }\n")
-    rows.push("    var ok = false\n    if (mtag == 0) {\n        let ti = p_peek(toks, mc, pending)\n        if (ti >= 0 && tok_token(toks, ti) == aref) { ok = true }\n    } else {\n        if (p_ctx_matches_hint(toks, srcb, mc, pending, fr, saves, hints, aref)) { ok = true }\n")
-    rows.push("    }\n    if (!ok) {\n        fset(fr, top, 3, fg(fr, top, 3) + 1)\n        return 0\n    }\n    if (p_consume_same_line(toks, t, ef, mc, pending, fr, ps_same_line(si)) < 0) {\n")
+    rows.push("            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n            return 0\n        }\n        if (p_consume_marked(toks, t, ef, mc, pending, fr, si, field) < 0) {\n            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        }\n")
+    rows.push("        return 0\n    }\n    if (mtag == 3) {\n        if (!p_ctx_matches_hint(toks, srcb, mc, pending, fr, saves, hints, aref)) {\n            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n            return 0\n")
+    rows.push("        }\n        if (p_consume_marked(toks, t, ef, mc, pending, fr, si, field) < 0) {\n            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        }\n        return 0\n    }\n")
+    rows.push("    if (mtag == 1) {\n        if (ps_same_line(si)) { mc.set(4, 1) }\n        fr.set((mc.get(9) - 1) * 40 + 10, 1)\n        p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, aref, field)\n        return 0\n    }\n")
     return 0
 }
 fn par_tpl_c54(rows List<Str>) int {
-    rows.push("        p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        return 0\n    }\n    let at = fg(fr, top, 4) + fg(fr, top, 5) - 1\n    paged_set(ef, at * 2 + 1, field)\n    fset(fr, top, 3, fg(fr, top, 3) + 1)\n")
-    rows.push("    return 0\n}\n\nfn p_list_sep_and_gate(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, kind int, top int) int {\n    var consumed_sep = false\n    for (true) {\n")
-    rows.push("        let ti = p_peek(toks, mc, pending)\n        if (ti < 0) { break }\n        if (par_in_sep_consume(tok_token(toks, ti))) {\n            if (p_consume(toks, t, ef, mc, pending, fr) < 0) { return -1 }\n            consumed_sep = true\n        } else {\n")
-    rows.push("            break\n        }\n    }\n    if (kind == 2 && fg(fr, top, 15) != 0 && newline_significant() && mc.get(2) == 0 && !consumed_sep) {\n        let ti = p_peek(toks, mc, pending)\n        if (ti >= 0) {\n")
+    rows.push("    if (aref >= n_pratt()) {\n        p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        return 0\n    }\n    if (ps_same_line(si)) { mc.set(4, 1) }\n    p_push_pratt(mc, fr, saves, pending, aref, field)\n")
+    rows.push("    return 0\n}\n\nfn p_rule_optional(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, arule List<int>, ai List<int>, hints List<List<int>>, dmsg List<List<int>>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, si int, field int) int {\n    let top = mc.get(9) - 1\n    let mtag = ps_mtag(si)\n")
+    rows.push("    let aref = ps_aref(si)\n    if (mtag == 1 || mtag == 2) {\n        let save_off = p_save_capture(mc, pending, saves)\n        fset(fr, top, 10, 2)\n        fset(fr, top, 9, save_off)\n        if (mtag == 1) {\n")
+    rows.push("            p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, aref, field)\n        } else {\n            if (ps_same_line(si)) { mc.set(4, 1) }\n            p_push_pratt(mc, fr, saves, pending, aref, field)\n        }\n        return 0\n")
     return 0
 }
 fn par_tpl_c55(rows List<Str>) int {
-    rows.push("            if (!par_in_stmt_end(tok_token(toks, ti)) && tok_line(toks, ti) <= mc.get(1)) {\n                p_end_list_step(toks, t, ef, mc, pending, fr, top)\n                return 1\n            }\n        }\n    }\n")
-    rows.push("    return 0\n}\n\nfn p_root_garbage_skip(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, si int, rule int, step_idx int, dmsg List<List<int>>) bool {\n    let ti = p_peek(toks, mc, pending)\n    if (ti < 0) { return false }\n")
-    rows.push("    let top = mc.get(9) - 1\n    let alt_no = fg(fr, top, 2)\n    let tk = tok_token(toks, ti)\n    if (p_atom_starts(si, tk) || p_cont_can_start(rule, alt_no, step_idx, tk)) {\n        return false\n    }\n")
-    rows.push("    var ate = 0\n    for (true) {\n        let ti2 = p_peek(toks, mc, pending)\n        if (ti2 < 0) { break }\n        let tk2 = tok_token(toks, ti2)\n        if (p_atom_starts(si, tk2) || p_cont_can_start(rule, alt_no, step_idx, tk2)) {\n")
+    rows.push("    }\n    var ok = false\n    if (mtag == 0) {\n        let ti = p_peek(toks, mc, pending)\n        if (ti >= 0 && tok_token(toks, ti) == aref) { ok = true }\n    } else {\n")
+    rows.push("        if (p_ctx_matches_hint(toks, srcb, mc, pending, fr, saves, hints, aref)) { ok = true }\n    }\n    if (!ok) {\n        fset(fr, top, 3, fg(fr, top, 3) + 1)\n        return 0\n    }\n")
+    rows.push("    if (p_consume_same_line(toks, t, ef, mc, pending, fr, ps_same_line(si)) < 0) {\n        p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        return 0\n    }\n    let at = fg(fr, top, 4) + fg(fr, top, 5) - 1\n    paged_set(ef, at * 2 + 1, field)\n")
+    rows.push("    fset(fr, top, 3, fg(fr, top, 3) + 1)\n    return 0\n}\n\nfn p_list_sep_and_gate(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, kind int, top int) int {\n    var consumed_sep = false\n")
     return 0
 }
 fn par_tpl_c56(rows List<Str>) int {
-    rows.push("            break\n        }\n        if (p_consume(toks, t, ef, mc, pending, fr) < 0) { break }\n        let at = fg(fr, top, 4) + fg(fr, top, 5) - 1\n        let ls = tok_start(toks, ti2)\n        let le = tok_end(toks, ti2)\n")
-    rows.push("        var kids = List<int>.new()\n        kids.push(paged_get(ef, at * 2))\n        let node = p_alloc_kids(t, ef, kids, -1, flag_error(), mc)\n        paged_set(ef, at * 2, node)\n        p_diag(dmsg, 3, 0, ls, le)\n        ate = ate + 1\n")
-    rows.push("    }\n    if (ate > 0) {\n        fset(fr, top, 15, 1)\n    } else {\n        p_end_list_step(toks, t, ef, mc, pending, fr, top)\n    }\n")
-    rows.push("    return true\n}\n\nfn p_rule_list(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, arule List<int>, ai List<int>, hints List<int>, dmsg List<List<int>>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, si int, field int, rule int, step_idx int) int {\n    let top = mc.get(9) - 1\n    let kind = ps_rep(si) - 2\n")
+    rows.push("    for (true) {\n        let ti = p_peek(toks, mc, pending)\n        if (ti < 0) { break }\n        if (par_in_sep_consume(tok_token(toks, ti))) {\n            if (p_consume(toks, t, ef, mc, pending, fr) < 0) { return -1 }\n            consumed_sep = true\n")
+    rows.push("        } else {\n            break\n        }\n    }\n    if (kind == 2 && fg(fr, top, 15) != 0 && newline_significant() && mc.get(2) == 0 && !consumed_sep) {\n        let ti = p_peek(toks, mc, pending)\n")
+    rows.push("        if (ti >= 0) {\n            if (!par_in_stmt_end(tok_token(toks, ti)) && tok_line(toks, ti) <= mc.get(1)) {\n                p_end_list_step(toks, t, ef, mc, pending, fr, top)\n                return 1\n            }\n        }\n")
+    rows.push("    }\n    return 0\n}\n\nfn p_root_garbage_skip(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, si int, rule int, step_idx int, dmsg List<List<int>>) bool {\n    let ti = p_peek(toks, mc, pending)\n")
     return 0
 }
 fn par_tpl_c57(rows List<Str>) int {
-    rows.push("    if (kind >= 1) {\n        let gate_r = p_list_sep_and_gate(toks, t, ef, mc, pending, fr, kind, top)\n        if (gate_r < 0) {\n            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n            return 0\n        }\n")
-    rows.push("        if (gate_r > 0) { return 0 }\n    }\n    if (mc.get(9) == 1 && p_root_garbage_skip(toks, t, ef, mc, pending, fr, si, rule, step_idx, dmsg)) {\n        return 0\n    }\n    let mtag = ps_mtag(si)\n")
-    rows.push("    let aref = ps_aref(si)\n    if (mtag == 1 || mtag == 2) {\n        let save_off = p_save_capture(mc, pending, saves)\n        fset(fr, top, 10, 3)\n        fset(fr, top, 11, kind)\n        fset(fr, top, 8, save_off)\n")
-    rows.push("        if (mtag == 1) {\n            p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, aref, field)\n        } else {\n            if (ps_same_line(si)) { mc.set(4, 1) }\n            p_push_pratt(mc, fr, saves, pending, aref, field)\n        }\n")
+    rows.push("    if (ti < 0) { return false }\n    let top = mc.get(9) - 1\n    let alt_no = fg(fr, top, 2)\n    let tk = tok_token(toks, ti)\n    if (p_atom_starts(si, tk) || p_cont_can_start(rule, alt_no, step_idx, tk)) {\n        return false\n")
+    rows.push("    }\n    var ate = 0\n    for (true) {\n        let ti2 = p_peek(toks, mc, pending)\n        if (ti2 < 0) { break }\n        let tk2 = tok_token(toks, ti2)\n")
+    rows.push("        if (p_atom_starts(si, tk2) || p_cont_can_start(rule, alt_no, step_idx, tk2)) {\n            break\n        }\n        if (p_consume(toks, t, ef, mc, pending, fr) < 0) { break }\n        let at = fg(fr, top, 4) + fg(fr, top, 5) - 1\n        let ls = tok_start(toks, ti2)\n")
+    rows.push("        let le = tok_end(toks, ti2)\n        var kids = List<int>.new()\n        kids.push(paged_get(ef, at * 2))\n        let node = p_alloc_kids(t, ef, kids, -1, flag_error(), mc)\n        paged_set(ef, at * 2, node)\n        p_diag(dmsg, 3, 0, ls, le)\n")
     return 0
 }
 fn par_tpl_c58(rows List<Str>) int {
-    rows.push("        return 0\n    }\n    var ok = false\n    if (mtag == 0) {\n        let ti = p_peek(toks, mc, pending)\n        if (ti >= 0 && tok_token(toks, ti) == aref) { ok = true }\n")
-    rows.push("    } else {\n        if (p_ctx_matches_hint(toks, srcb, mc, pending, fr, saves, hints, aref)) { ok = true }\n    }\n    if (!ok) {\n        p_end_list_step(toks, t, ef, mc, pending, fr, top)\n        return 0\n")
-    rows.push("    }\n    if (p_consume_same_line(toks, t, ef, mc, pending, fr, ps_same_line(si)) < 0) {\n        p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        return 0\n    }\n    let at = fg(fr, top, 4) + fg(fr, top, 5) - 1\n")
-    rows.push("    paged_set(ef, at * 2 + 1, field)\n    fset(fr, top, 15, 1)\n    return 0\n}\n\n// Pratt engine\n")
+    rows.push("        ate = ate + 1\n    }\n    if (ate > 0) {\n        fset(fr, top, 15, 1)\n    } else {\n        p_end_list_step(toks, t, ef, mc, pending, fr, top)\n")
+    rows.push("    }\n    return true\n}\n\nfn p_rule_list(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, arule List<int>, ai List<int>, hints List<List<int>>, dmsg List<List<int>>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, si int, field int, rule int, step_idx int) int {\n    let top = mc.get(9) - 1\n")
+    rows.push("    let kind = ps_rep(si) - 2\n    if (kind >= 1) {\n        let gate_r = p_list_sep_and_gate(toks, t, ef, mc, pending, fr, kind, top)\n        if (gate_r < 0) {\n            p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n            return 0\n")
+    rows.push("        }\n        if (gate_r > 0) { return 0 }\n    }\n    if (mc.get(9) == 1 && p_root_garbage_skip(toks, t, ef, mc, pending, fr, si, rule, step_idx, dmsg)) {\n        return 0\n    }\n")
     return 0
 }
 fn par_tpl_c59(rows List<Str>) int {
-    rows.push("fn p_pops_push(pops List<List<int>>, at int, binding int, assoc int, leaf int, tk int, ts int, tl int) int {\n    if (at * 6 == paged_len(pops)) {\n        paged_push2(pops, binding, assoc)\n        paged_push2(pops, leaf, tk)\n        paged_push2(pops, ts, tl)\n    } else {\n")
-    rows.push("        paged_set(pops, at * 6, binding)\n        paged_set(pops, at * 6 + 1, assoc)\n        paged_set(pops, at * 6 + 2, leaf)\n        paged_set(pops, at * 6 + 3, tk)\n        paged_set(pops, at * 6 + 4, ts)\n        paged_set(pops, at * 6 + 5, tl)\n")
-    rows.push("    }\n    return 0\n}\n\nfn p_reduce_one(fr List<int>, pvals List<List<int>>, pops List<List<int>>, t List<List<int>>, ef List<List<int>>, optriv List<List<int>>, top int, mc List<int>) int {\n    let os = fg(fr, top, 34)\n")
-    rows.push("    let ol = fg(fr, top, 35)\n    fset(fr, top, 35, ol - 1)\n    let ob = (os + ol - 1) * 6\n    let op_leaf = paged_get(pops, ob + 2)\n    let op_tok = paged_get(pops, ob + 3)\n    let ts = paged_get(pops, ob + 4)\n")
+    rows.push("    let mtag = ps_mtag(si)\n    let aref = ps_aref(si)\n    if (mtag == 1 || mtag == 2) {\n        let save_off = p_save_capture(mc, pending, saves)\n        fset(fr, top, 10, 3)\n        fset(fr, top, 11, kind)\n")
+    rows.push("        fset(fr, top, 8, save_off)\n        if (mtag == 1) {\n            p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, aref, field)\n        } else {\n            if (ps_same_line(si)) { mc.set(4, 1) }\n            p_push_pratt(mc, fr, saves, pending, aref, field)\n")
+    rows.push("        }\n        return 0\n    }\n    var ok = false\n    if (mtag == 0) {\n        let ti = p_peek(toks, mc, pending)\n")
+    rows.push("        if (ti >= 0 && tok_token(toks, ti) == aref) { ok = true }\n    } else {\n        if (p_ctx_matches_hint(toks, srcb, mc, pending, fr, saves, hints, aref)) { ok = true }\n    }\n    if (!ok) {\n        p_end_list_step(toks, t, ef, mc, pending, fr, top)\n")
     return 0
 }
 fn par_tpl_c60(rows List<Str>) int {
-    rows.push("    let tl = paged_get(pops, ob + 5)\n    let vs = fg(fr, top, 32)\n    let vl = fg(fr, top, 33)\n    var rhs = -1\n    var lhs = -1\n    if (vl >= 2) {\n")
-    rows.push("        rhs = paged_get(pvals, vs + vl - 1)\n        lhs = paged_get(pvals, vs + vl - 2)\n        fset(fr, top, 33, vl - 2)\n    } else {\n        if (vl == 1) {\n            lhs = paged_get(pvals, vs + vl - 1)\n")
-    rows.push("            fset(fr, top, 33, 0)\n        }\n    }\n    let op_start = paged_get(t, op_leaf * 8 + 1)\n    if (lhs < 0) {\n        paged_push8(t, -2, op_start, 0, 0, 0, token_kind(op_tok), flag_missing(), 0)\n")
-    rows.push("        lhs = paged_len(t) / 8 - 1\n    }\n    if (rhs < 0) {\n        paged_push8(t, -2, op_start, 0, 0, 0, token_kind(op_tok), flag_missing(), 0)\n        rhs = paged_len(t) / 8 - 1\n    }\n")
+    rows.push("        return 0\n    }\n    if (p_consume_same_line(toks, t, ef, mc, pending, fr, ps_same_line(si)) < 0) {\n        p_fail_alt(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n        return 0\n    }\n")
+    rows.push("    let at = fg(fr, top, 4) + fg(fr, top, 5) - 1\n    paged_set(ef, at * 2 + 1, field)\n    fset(fr, top, 15, 1)\n    return 0\n}\n\n")
+    rows.push("// Pratt engine\nfn p_pops_push(pops List<List<int>>, at int, binding int, assoc int, leaf int, tk int, ts int, tl int) int {\n    if (at * 6 == paged_len(pops)) {\n        paged_push2(pops, binding, assoc)\n        paged_push2(pops, leaf, tk)\n        paged_push2(pops, ts, tl)\n")
+    rows.push("    } else {\n        paged_set(pops, at * 6, binding)\n        paged_set(pops, at * 6 + 1, assoc)\n        paged_set(pops, at * 6 + 2, leaf)\n        paged_set(pops, at * 6 + 3, tk)\n        paged_set(pops, at * 6 + 4, ts)\n")
     return 0
 }
 fn par_tpl_c61(rows List<Str>) int {
-    rows.push("    var kids = List<int>.new()\n    kids.push(lhs)\n    var k = 0\n    for (k < tl) {\n        kids.push(paged_get(optriv, ts + k))\n        k = k + 1\n")
-    rows.push("    }\n    kids.push(op_leaf)\n    kids.push(rhs)\n    let node = p_alloc_kids(t, ef, kids, token_kind(op_tok), 0, mc)\n    let vs2 = fg(fr, top, 32)\n    let vl2 = fg(fr, top, 33)\n")
-    rows.push("    if (vs2 + vl2 == paged_len(pvals)) {\n        paged_push(pvals, node)\n    } else {\n        paged_set(pvals, vs2 + vl2, node)\n    }\n    fset(fr, top, 33, vl2 + 1)\n")
-    rows.push("    return 0\n}\n\nfn p_fail_pratt(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, hints List<int>, dmsg List<List<int>>) int {\n    let failed = mc.get(9) - 1\n    p_save_restore(mc, pending, saves, fg(fr, failed, 7))\n")
+    rows.push("        paged_set(pops, at * 6 + 5, tl)\n    }\n    return 0\n}\n\nfn p_reduce_one(fr List<int>, pvals List<List<int>>, pops List<List<int>>, t List<List<int>>, ef List<List<int>>, optriv List<List<int>>, top int, mc List<int>) int {\n")
+    rows.push("    let os = fg(fr, top, 34)\n    let ol = fg(fr, top, 35)\n    fset(fr, top, 35, ol - 1)\n    let ob = (os + ol - 1) * 6\n    let op_leaf = paged_get(pops, ob + 2)\n    let op_tok = paged_get(pops, ob + 3)\n")
+    rows.push("    let ts = paged_get(pops, ob + 4)\n    let tl = paged_get(pops, ob + 5)\n    let vs = fg(fr, top, 32)\n    let vl = fg(fr, top, 33)\n    var rhs = -1\n    var lhs = -1\n")
+    rows.push("    if (vl >= 2) {\n        rhs = paged_get(pvals, vs + vl - 1)\n        lhs = paged_get(pvals, vs + vl - 2)\n        fset(fr, top, 33, vl - 2)\n    } else {\n        if (vl == 1) {\n")
     return 0
 }
 fn par_tpl_c62(rows List<Str>) int {
-    rows.push("    p_pop_frame(mc, fr, failed)\n    for (true) {\n        if (mc.get(9) == 0) {\n            p_root_failure_wrap(toks, t, ef, mc, pending, dmsg)\n            return 0\n        }\n")
-    rows.push("        let top = mc.get(9) - 1\n        if (p_dispatch_child_failure(toks, t, ef, mc, pending, fr, saves, 1, hints)) {\n            let pushed_active = fg(fr, top, 16)\n            p_save_restore(mc, pending, saves, fg(fr, top, 7))\n            if (pushed_active != 0) { mc.set(14, mc.get(14) - 1) }\n            p_pop_frame(mc, fr, top)\n")
-    rows.push("        } else {\n            return 0\n        }\n    }\n    return 0\n}\n")
-    rows.push("\nfn p_finish_pratt(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, pvals List<List<int>>, pops List<List<int>>, optriv List<List<int>>, hints List<int>, dmsg List<List<int>>) int {\n    let top = mc.get(9) - 1\n    for (fg(fr, top, 35) > 0 && fg(fr, top, 33) >= 2) {\n        p_reduce_one(fr, pvals, pops, t, ef, optriv, top, mc)\n    }\n")
+    rows.push("            lhs = paged_get(pvals, vs + vl - 1)\n            fset(fr, top, 33, 0)\n        }\n    }\n    let op_start = paged_get(t, op_leaf * 8 + 1)\n    if (lhs < 0) {\n")
+    rows.push("        paged_push8(t, -2, op_start, 0, 0, 0, token_kind(op_tok), flag_missing(), 0)\n        lhs = paged_len(t) / 8 - 1\n    }\n    if (rhs < 0) {\n        paged_push8(t, -2, op_start, 0, 0, 0, token_kind(op_tok), flag_missing(), 0)\n        rhs = paged_len(t) / 8 - 1\n")
+    rows.push("    }\n    var kids = List<int>.new()\n    kids.push(lhs)\n    var k = 0\n    for (k < tl) {\n        kids.push(paged_get(optriv, ts + k))\n")
+    rows.push("        k = k + 1\n    }\n    kids.push(op_leaf)\n    kids.push(rhs)\n    let node = p_alloc_kids(t, ef, kids, token_kind(op_tok), 0, mc)\n    let vs2 = fg(fr, top, 32)\n")
     return 0
 }
 fn par_tpl_c63(rows List<Str>) int {
-    rows.push("    let vl = fg(fr, top, 33)\n    if (vl == 0) {\n        p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n        return 0\n    }\n    let node = paged_get(pvals, fg(fr, top, 32) + vl - 1)\n")
-    rows.push("    fset(fr, top, 22, 4)\n    fset(fr, top, 26, node)\n    return 0\n}\n\nfn p_close_call(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, pvals List<List<int>>, optriv List<List<int>>, hints List<int>, dmsg List<List<int>>, callee int, open_leaf int, args_node int) int {\n")
-    rows.push("    let top = mc.get(9) - 1\n    let table = fg(fr, top, 21)\n    let close_tok = pp_cp_close(table)\n    let ti = p_peek(toks, mc, pending)\n    if (ti < 0 || tok_token(toks, ti) != close_tok) {\n        p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n")
-    rows.push("        return 0\n    }\n    if (p_consume(toks, t, ef, mc, pending, fr) < 0) {\n        p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n        return 0\n    }\n")
+    rows.push("    let vl2 = fg(fr, top, 33)\n    if (vs2 + vl2 == paged_len(pvals)) {\n        paged_push(pvals, node)\n    } else {\n        paged_set(pvals, vs2 + vl2, node)\n    }\n")
+    rows.push("    fset(fr, top, 33, vl2 + 1)\n    return 0\n}\n\nfn p_fail_pratt(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, hints List<List<int>>, dmsg List<List<int>>) int {\n    let failed = mc.get(9) - 1\n")
+    rows.push("    p_save_restore(mc, pending, saves, fg(fr, failed, 7))\n    p_pop_frame(mc, fr, failed)\n    for (true) {\n        if (mc.get(9) == 0) {\n            p_root_failure_wrap(toks, t, ef, mc, pending, dmsg)\n            return 0\n")
+    rows.push("        }\n        let top = mc.get(9) - 1\n        if (p_dispatch_child_failure(toks, t, ef, mc, pending, fr, saves, 1, hints)) {\n            let pushed_active = fg(fr, top, 16)\n            p_save_restore(mc, pending, saves, fg(fr, top, 7))\n            if (pushed_active != 0) { mc.set(14, mc.get(14) - 1) }\n")
     return 0
 }
 fn par_tpl_c64(rows List<Str>) int {
-    rows.push("    let cl = fg(fr, top, 5)\n    let cs2 = fg(fr, top, 4)\n    let close_leaf = paged_get(ef, (cs2 + cl - 1) * 2)\n    var close_triv = paged_new()\n    var k = 0\n    for (k < cl - 1) {\n")
-    rows.push("        let n = paged_get(ef, (cs2 + k) * 2)\n        if (args_node < 0 || n != args_node) { paged_push(close_triv, n) }\n        k = k + 1\n    }\n    fset(fr, top, 5, 0)\n    var kids = List<int>.new()\n")
-    rows.push("    kids.push(callee)\n    k = 0\n    for (k < fg(fr, top, 31)) {\n        kids.push(paged_get(optriv, fg(fr, top, 30) + k))\n        k = k + 1\n    }\n")
-    rows.push("    kids.push(open_leaf)\n    if (args_node >= 0) { kids.push(args_node) }\n    k = 0\n    for (k < paged_len(close_triv)) {\n        kids.push(paged_get(close_triv, k))\n        k = k + 1\n")
+    rows.push("            p_pop_frame(mc, fr, top)\n        } else {\n            return 0\n        }\n    }\n    return 0\n")
+    rows.push("}\n\nfn p_finish_pratt(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, pvals List<List<int>>, pops List<List<int>>, optriv List<List<int>>, hints List<List<int>>, dmsg List<List<int>>) int {\n    let top = mc.get(9) - 1\n    for (fg(fr, top, 35) > 0 && fg(fr, top, 33) >= 2) {\n        p_reduce_one(fr, pvals, pops, t, ef, optriv, top, mc)\n")
+    rows.push("    }\n    let vl = fg(fr, top, 33)\n    if (vl == 0) {\n        p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n        return 0\n    }\n")
+    rows.push("    let node = paged_get(pvals, fg(fr, top, 32) + vl - 1)\n    fset(fr, top, 22, 4)\n    fset(fr, top, 26, node)\n    return 0\n}\n\n")
     return 0
 }
 fn par_tpl_c65(rows List<Str>) int {
-    rows.push("    }\n    kids.push(close_leaf)\n    let node = p_alloc_kids(t, ef, kids, kind_call(), 0, mc)\n    fset(fr, top, 29, 0)\n    paged_set(pvals, fg(fr, top, 32) + fg(fr, top, 33) - 1, node)\n    fset(fr, top, 22, 1)\n")
-    rows.push("    return 0\n}\n\nfn p_step_pratt(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, pvals List<List<int>>, pops List<List<int>>, optriv List<List<int>>, arule List<int>, ai List<int>, hints List<int>, dmsg List<List<int>>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>) int {\n    let top = mc.get(9) - 1\n    let stage = fg(fr, top, 22)\n")
-    rows.push("    if (stage == 0) {\n        var anchor = fg(fr, top, 23)\n        if (mc.get(2) != 0 || !newline_significant()) { anchor = -1 }\n        mc.set(3, anchor)\n        fset(fr, top, 10, 1)\n        fset(fr, top, 22, 1)\n")
-    rows.push("        fset(fr, top, 29, 0)\n        p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, pp_primary(fg(fr, top, 21)), no_field())\n        return 0\n    }\n    if (stage == 1) {\n        if (fg(fr, top, 28) != 0) {\n")
+    rows.push("fn p_close_call(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, pvals List<List<int>>, optriv List<List<int>>, hints List<List<int>>, dmsg List<List<int>>, callee int, open_leaf int, args_node int) int {\n    let top = mc.get(9) - 1\n    let table = fg(fr, top, 21)\n    let close_tok = pp_cp_close(table)\n    let ti = p_peek(toks, mc, pending)\n    if (ti < 0 || tok_token(toks, ti) != close_tok) {\n")
+    rows.push("        p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n        return 0\n    }\n    if (p_consume(toks, t, ef, mc, pending, fr) < 0) {\n        p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n        return 0\n")
+    rows.push("    }\n    let cl = fg(fr, top, 5)\n    let cs2 = fg(fr, top, 4)\n    let close_leaf = paged_get(ef, (cs2 + cl - 1) * 2)\n    var close_triv = paged_new()\n    var k = 0\n")
+    rows.push("    for (k < cl - 1) {\n        let n = paged_get(ef, (cs2 + k) * 2)\n        if (args_node < 0 || n != args_node) { paged_push(close_triv, n) }\n        k = k + 1\n    }\n    fset(fr, top, 5, 0)\n")
     return 0
 }
 fn par_tpl_c66(rows List<Str>) int {
-    rows.push("            fset(fr, top, 28, 0)\n            let cl = fg(fr, top, 5)\n            let cs2 = fg(fr, top, 4)\n            var tail = -1\n            if (cl > 0) { tail = paged_get(ef, (cs2 + cl - 1) * 2) }\n            fset(fr, top, 5, 0)\n")
-    rows.push("            let vs = fg(fr, top, 32)\n            let vl = fg(fr, top, 33)\n            var op = -1\n            if (vl > 0) { op = paged_get(pvals, vs + vl - 1) }\n            if (tail >= 0 && op >= 0 && paged_get(t, tail * 8 + 4) > 0) {\n                var kids = List<int>.new()\n")
-    rows.push("                kids.push(op)\n                kids.push(tail)\n                let node = p_alloc_kids(t, ef, kids, kind_postfix(), 0, mc)\n                paged_set(pvals, vs + vl - 1, node)\n            } else {\n                if (op >= 0) { fset(fr, top, 29, 1) }\n")
-    rows.push("            }\n        }\n        // bootstrap children -> pvals\n        let cl = fg(fr, top, 5)\n        let cs2 = fg(fr, top, 4)\n        let vs = fg(fr, top, 32)\n")
+    rows.push("    var kids = List<int>.new()\n    kids.push(callee)\n    k = 0\n    for (k < fg(fr, top, 31)) {\n        kids.push(paged_get(optriv, fg(fr, top, 30) + k))\n        k = k + 1\n")
+    rows.push("    }\n    kids.push(open_leaf)\n    if (args_node >= 0) { kids.push(args_node) }\n    k = 0\n    for (k < paged_len(close_triv)) {\n        kids.push(paged_get(close_triv, k))\n")
+    rows.push("        k = k + 1\n    }\n    kids.push(close_leaf)\n    let node = p_alloc_kids(t, ef, kids, kind_call(), 0, mc)\n    fset(fr, top, 29, 0)\n    paged_set(pvals, fg(fr, top, 32) + fg(fr, top, 33) - 1, node)\n")
+    rows.push("    fset(fr, top, 22, 1)\n    return 0\n}\n\nfn p_step_pratt(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, mc List<int>, pending List<List<int>>, fr List<int>, saves List<int>, pvals List<List<int>>, pops List<List<int>>, optriv List<List<int>>, arule List<int>, ai List<int>, hints List<List<int>>, dmsg List<List<int>>, fm List<int>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>) int {\n    let top = mc.get(9) - 1\n")
     return 0
 }
 fn par_tpl_c67(rows List<Str>) int {
-    rows.push("        var vl = fg(fr, top, 33)\n        var k = 0\n        for (k < cl) {\n            let v = paged_get(ef, (cs2 + k) * 2)\n            if (vs + vl == paged_len(pvals)) {\n                paged_push(pvals, v)\n")
-    rows.push("            } else {\n                paged_set(pvals, vs + vl, v)\n            }\n            vl = vl + 1\n            k = k + 1\n        }\n")
-    rows.push("        fset(fr, top, 33, vl)\n        fset(fr, top, 5, 0)\n        let ti = p_peek(toks, mc, pending)\n        if (ti < 0) {\n            p_finish_pratt(toks, t, ef, mc, pending, fr, saves, pvals, pops, optriv, hints, dmsg)\n            return 0\n")
-    rows.push("        }\n        let table = fg(fr, top, 21)\n        let tk = tok_token(toks, ti)\n        if (pp_has_cp(table) && tk == pp_cp_open(table)) {\n            if (pp_cp_csl(table) && mc.get(2) == 0 && tok_line(toks, ti) != mc.get(1)) {\n                p_finish_pratt(toks, t, ef, mc, pending, fr, saves, pvals, pops, optriv, hints, dmsg)\n")
+    rows.push("    let stage = fg(fr, top, 22)\n    if (stage == 0) {\n        var anchor = fg(fr, top, 23)\n        if (mc.get(2) != 0 || !newline_significant()) { anchor = -1 }\n        mc.set(3, anchor)\n        fset(fr, top, 10, 1)\n")
+    rows.push("        fset(fr, top, 22, 1)\n        fset(fr, top, 29, 0)\n        p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, pp_primary(fg(fr, top, 21)), no_field())\n        return 0\n    }\n    if (stage == 1) {\n")
+    rows.push("        if (fg(fr, top, 28) != 0) {\n            fset(fr, top, 28, 0)\n            let cl = fg(fr, top, 5)\n            let cs2 = fg(fr, top, 4)\n            var tail = -1\n            if (cl > 0) { tail = paged_get(ef, (cs2 + cl - 1) * 2) }\n")
+    rows.push("            fset(fr, top, 5, 0)\n            let vs = fg(fr, top, 32)\n            let vl = fg(fr, top, 33)\n            var op = -1\n            if (vl > 0) { op = paged_get(pvals, vs + vl - 1) }\n            if (tail >= 0 && op >= 0 && paged_get(t, tail * 8 + 4) > 0) {\n")
     return 0
 }
 fn par_tpl_c68(rows List<Str>) int {
-    rows.push("                return 0\n            }\n            if (vl == 0) {\n                p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n                return 0\n            }\n")
-    rows.push("            let callee = paged_get(pvals, vs + vl - 1)\n            if (p_consume(toks, t, ef, mc, pending, fr) < 0) {\n                p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n                return 0\n            }\n            let ocl = fg(fr, top, 5)\n")
-    rows.push("            let ocs = fg(fr, top, 4)\n            let open_leaf = paged_get(ef, (ocs + ocl - 1) * 2)\n            let ts = paged_len(optriv)\n            k = 0\n            for (k < ocl - 1) {\n                paged_push(optriv, paged_get(ef, (ocs + k) * 2))\n")
-    rows.push("                k = k + 1\n            }\n            fset(fr, top, 5, 0)\n            fset(fr, top, 24, callee)\n            fset(fr, top, 25, open_leaf)\n            fset(fr, top, 30, ts)\n")
+    rows.push("                var kids = List<int>.new()\n                kids.push(op)\n                kids.push(tail)\n                let node = p_alloc_kids(t, ef, kids, kind_postfix(), 0, mc)\n                paged_set(pvals, vs + vl - 1, node)\n            } else {\n")
+    rows.push("                if (op >= 0) { fset(fr, top, 29, 1) }\n            }\n        }\n        // bootstrap children -> pvals\n        let cl = fg(fr, top, 5)\n        let cs2 = fg(fr, top, 4)\n")
+    rows.push("        let vs = fg(fr, top, 32)\n        var vl = fg(fr, top, 33)\n        var k = 0\n        for (k < cl) {\n            let v = paged_get(ef, (cs2 + k) * 2)\n            if (vs + vl == paged_len(pvals)) {\n")
+    rows.push("                paged_push(pvals, v)\n            } else {\n                paged_set(pvals, vs + vl, v)\n            }\n            vl = vl + 1\n            k = k + 1\n")
     return 0
 }
 fn par_tpl_c69(rows List<Str>) int {
-    rows.push("            fset(fr, top, 31, ocl - 1)\n            let args_rule = pp_call_args(table)\n            if (args_rule >= 0) {\n                fset(fr, top, 22, 2)\n                fset(fr, top, 10, 1)\n                p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, args_rule, no_field())\n")
-    rows.push("            } else {\n                fset(fr, top, 22, 3)\n            }\n            return 0\n        }\n        let tail_rule = pp_postfix_tail(table)\n")
-    rows.push("        if (tail_rule >= 0 && fg(fr, top, 29) == 0 && tk >= 0 && first_set_has(tail_rule, tk)) {\n            fset(fr, top, 28, 1)\n            fset(fr, top, 10, 1)\n            p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, tail_rule, no_field())\n            return 0\n        }\n")
-    rows.push("        var b = -1\n        if (tk >= 0) { b = p_op_find(tk, 0) }\n        if (b < 0 || (newline_significant() && mc.get(2) == 0 && tok_line(toks, ti) > mc.get(1))) {\n            p_finish_pratt(toks, t, ef, mc, pending, fr, saves, pvals, pops, optriv, hints, dmsg)\n            return 0\n        }\n")
+    rows.push("        }\n        fset(fr, top, 33, vl)\n        fset(fr, top, 5, 0)\n        let ti = p_peek(toks, mc, pending)\n        if (ti < 0) {\n            p_finish_pratt(toks, t, ef, mc, pending, fr, saves, pvals, pops, optriv, hints, dmsg)\n")
+    rows.push("            return 0\n        }\n        let table = fg(fr, top, 21)\n        let tk = tok_token(toks, ti)\n        if (pp_has_cp(table) && tk == pp_cp_open(table)) {\n            if (pp_cp_csl(table) && mc.get(2) == 0 && tok_line(toks, ti) != mc.get(1)) {\n")
+    rows.push("                p_finish_pratt(toks, t, ef, mc, pending, fr, saves, pvals, pops, optriv, hints, dmsg)\n                return 0\n            }\n            if (vl == 0) {\n                p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n                return 0\n")
+    rows.push("            }\n            let callee = paged_get(pvals, vs + vl - 1)\n            if (p_consume(toks, t, ef, mc, pending, fr) < 0) {\n                p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n                return 0\n            }\n")
     return 0
 }
 fn par_tpl_c70(rows List<Str>) int {
-    rows.push("        for (fg(fr, top, 35) > 0) {\n            let os = fg(fr, top, 34)\n            let ol = fg(fr, top, 35)\n            let tb = paged_get(pops, (os + ol - 1) * 6)\n            let ta = paged_get(pops, (os + ol - 1) * 6 + 1)\n            if ((ta == 0 && tb >= b) || (ta != 0 && tb > b)) {\n")
-    rows.push("                p_reduce_one(fr, pvals, pops, t, ef, optriv, top, mc)\n            } else {\n                break\n            }\n        }\n        if (p_consume(toks, t, ef, mc, pending, fr) < 0) {\n")
-    rows.push("            p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n            return 0\n        }\n        let ocl = fg(fr, top, 5)\n        let ocs = fg(fr, top, 4)\n        let op_leaf = paged_get(ef, (ocs + ocl - 1) * 2)\n")
-    rows.push("        let ts = paged_len(optriv)\n        k = 0\n        for (k < ocl - 1) {\n            paged_push(optriv, paged_get(ef, (ocs + k) * 2))\n            k = k + 1\n        }\n")
+    rows.push("            let ocl = fg(fr, top, 5)\n            let ocs = fg(fr, top, 4)\n            let open_leaf = paged_get(ef, (ocs + ocl - 1) * 2)\n            let ts = paged_len(optriv)\n            k = 0\n            for (k < ocl - 1) {\n")
+    rows.push("                paged_push(optriv, paged_get(ef, (ocs + k) * 2))\n                k = k + 1\n            }\n            fset(fr, top, 5, 0)\n            fset(fr, top, 24, callee)\n            fset(fr, top, 25, open_leaf)\n")
+    rows.push("            fset(fr, top, 30, ts)\n            fset(fr, top, 31, ocl - 1)\n            let args_rule = pp_call_args(table)\n            if (args_rule >= 0) {\n                fset(fr, top, 22, 2)\n                fset(fr, top, 10, 1)\n")
+    rows.push("                p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, args_rule, no_field())\n            } else {\n                fset(fr, top, 22, 3)\n            }\n            return 0\n        }\n")
     return 0
 }
 fn par_tpl_c71(rows List<Str>) int {
-    rows.push("        fset(fr, top, 5, 0)\n        let os = fg(fr, top, 34)\n        let ol = fg(fr, top, 35)\n        p_pops_push(pops, os + ol, b, p_op_find(tk, 1), op_leaf, tk, ts, ocl - 1)\n        fset(fr, top, 35, ol + 1)\n        fset(fr, top, 22, 0)\n")
-    rows.push("        if (p_op_find(tk, 2) != 0) {\n            fset(fr, top, 23, -1)\n        } else {\n            fset(fr, top, 23, mc.get(1))\n        }\n        return 0\n")
-    rows.push("    }\n    if (stage == 2) {\n        let cl = fg(fr, top, 5)\n        var args_node = -1\n        if (cl > 0) { args_node = paged_get(ef, (fg(fr, top, 4) + cl - 1) * 2) }\n        p_close_call(toks, t, ef, mc, pending, fr, saves, pvals, optriv, hints, dmsg, fg(fr, top, 24), fg(fr, top, 25), args_node)\n")
-    rows.push("        return 0\n    }\n    if (stage == 3) {\n        p_close_call(toks, t, ef, mc, pending, fr, saves, pvals, optriv, hints, dmsg, fg(fr, top, 24), fg(fr, top, 25), -1)\n        return 0\n    }\n")
+    rows.push("        let tail_rule = pp_postfix_tail(table)\n        if (tail_rule >= 0 && fg(fr, top, 29) == 0 && tk >= 0 && first_set_has(tail_rule, tk)) {\n            fset(fr, top, 28, 1)\n            fset(fr, top, 10, 1)\n            p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, tail_rule, no_field())\n            return 0\n")
+    rows.push("        }\n        var b = -1\n        if (tk >= 0) { b = p_op_find(tk, 0) }\n        if (b < 0 || (newline_significant() && mc.get(2) == 0 && tok_line(toks, ti) > mc.get(1))) {\n            p_finish_pratt(toks, t, ef, mc, pending, fr, saves, pvals, pops, optriv, hints, dmsg)\n            return 0\n")
+    rows.push("        }\n        for (fg(fr, top, 35) > 0) {\n            let os = fg(fr, top, 34)\n            let ol = fg(fr, top, 35)\n            let tb = paged_get(pops, (os + ol - 1) * 6)\n            let ta = paged_get(pops, (os + ol - 1) * 6 + 1)\n")
+    rows.push("            if ((ta == 0 && tb >= b) || (ta != 0 && tb > b)) {\n                p_reduce_one(fr, pvals, pops, t, ef, optriv, top, mc)\n            } else {\n                break\n            }\n        }\n")
     return 0
 }
 fn par_tpl_c72(rows List<Str>) int {
-    rows.push("    p_complete_success(ef, saves, mc, fr, fg(fr, top, 26), fg(fr, top, 27))\n    return 0\n}\n\nfn p_merge_hints(hints List<int>, dmsg List<List<int>>) int {\n    let n = hints.len() / 5\n")
-    rows.push("    var idx = paged_new()\n    var i = 0\n    for (i < n) {\n        paged_push(idx, i)\n        i = i + 1\n    }\n")
-    rows.push("    var k = 1\n    for (k < n) {\n        let cur = paged_get(idx, k)\n        let cd = hints.get(cur * 5)\n        var j = k - 1\n        for (j >= 0 && hints.get(paged_get(idx, j) * 5) < cd) {\n")
-    rows.push("            paged_set(idx, j + 1, paged_get(idx, j))\n            j = j - 1\n        }\n        paged_set(idx, j + 1, cur)\n        k = k + 1\n    }\n")
+    rows.push("        if (p_consume(toks, t, ef, mc, pending, fr) < 0) {\n            p_fail_pratt(toks, t, ef, mc, pending, fr, saves, hints, dmsg)\n            return 0\n        }\n        let ocl = fg(fr, top, 5)\n        let ocs = fg(fr, top, 4)\n")
+    rows.push("        let op_leaf = paged_get(ef, (ocs + ocl - 1) * 2)\n        let ts = paged_len(optriv)\n        k = 0\n        for (k < ocl - 1) {\n            paged_push(optriv, paged_get(ef, (ocs + k) * 2))\n            k = k + 1\n")
+    rows.push("        }\n        fset(fr, top, 5, 0)\n        let os = fg(fr, top, 34)\n        let ol = fg(fr, top, 35)\n        p_pops_push(pops, os + ol, b, p_op_find(tk, 1), op_leaf, tk, ts, ocl - 1)\n        fset(fr, top, 35, ol + 1)\n")
+    rows.push("        fset(fr, top, 22, 0)\n        if (p_op_find(tk, 2) != 0) {\n            fset(fr, top, 23, -1)\n        } else {\n            fset(fr, top, 23, mc.get(1))\n        }\n")
     return 0
 }
 fn par_tpl_c73(rows List<Str>) int {
-    rows.push("    var m = 0\n    let dn = paged_len(dmsg) / 4\n    for (m < n) {\n        let hi = paged_get(idx, m)\n        let s = hints.get(hi * 5 + 1)\n        let e = hints.get(hi * 5 + 2)\n")
-    rows.push("        let kind = hints.get(hi * 5 + 3)\n        let param = hints.get(hi * 5 + 4)\n        var dup = false\n        var q = 0\n        for (q < dn) {\n            if (paged_get(dmsg, q * 4 + 1) == s && paged_get(dmsg, q * 4 + 2) == e && paged_get(dmsg, q * 4) == kind && paged_get(dmsg, q * 4 + 3) == param) {\n")
-    rows.push("                dup = true\n                break\n            }\n            q = q + 1\n        }\n        if (!dup) { p_diag(dmsg, kind, param, s, e) }\n")
-    rows.push("        m = m + 1\n    }\n    return 0\n}\n\nfn p_parse_finish(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, dmsg List<List<int>>, hints List<int>) int {\n")
+    rows.push("        return 0\n    }\n    if (stage == 2) {\n        let cl = fg(fr, top, 5)\n        var args_node = -1\n        if (cl > 0) { args_node = paged_get(ef, (fg(fr, top, 4) + cl - 1) * 2) }\n")
+    rows.push("        p_close_call(toks, t, ef, mc, pending, fr, saves, pvals, optriv, hints, dmsg, fg(fr, top, 24), fg(fr, top, 25), args_node)\n        return 0\n    }\n    if (stage == 3) {\n        p_close_call(toks, t, ef, mc, pending, fr, saves, pvals, optriv, hints, dmsg, fg(fr, top, 24), fg(fr, top, 25), -1)\n        return 0\n")
+    rows.push("    }\n    p_complete_success(ef, saves, mc, fr, fg(fr, top, 26), fg(fr, top, 27))\n    return 0\n}\n\nfn p_merge_hints(hints List<List<int>>, dmsg List<List<int>>) int {\n")
+    rows.push("    let n = paged_len(hints) / 5\n    var idx = paged_new()\n    var i = 0\n    for (i < n) {\n        paged_push(idx, i)\n        i = i + 1\n")
     return 0
 }
 fn par_tpl_c74(rows List<Str>) int {
-    rows.push("    if (mc.get(7) < 0) { p_root_failure_wrap(toks, t, ef, mc, pending, dmsg) }\n    let root = mc.get(7)\n    var kids = List<int>.new()\n    var pi = 0\n    for (pi < mc.get(12)) {\n        kids.push(p_alloc_leaf(toks, t, paged_get(pending, pi), flag_trivia()))\n")
-    rows.push("        pi = pi + 1\n    }\n    mc.set(12, 0)\n    if (mc.get(0) < mc.get(18)) {\n        var tail_err = false\n        var i = mc.get(0)\n")
-    rows.push("        for (i < mc.get(18)) {\n            var extra = flag_error()\n            if (tok_trivia(toks, i)) {\n                extra = flag_trivia()\n            } else {\n                tail_err = true\n")
-    rows.push("            }\n            kids.push(p_alloc_leaf(toks, t, i, extra))\n            i = i + 1\n        }\n        if (kids.len() > 0) { p_diag(dmsg, 5, 0, 0, 0) }\n        mc.set(0, mc.get(18))\n")
+    rows.push("    }\n    var k = 1\n    for (k < n) {\n        let cur = paged_get(idx, k)\n        let cd = paged_get(hints, cur * 5)\n        var j = k - 1\n")
+    rows.push("        for (j >= 0 && paged_get(hints, paged_get(idx, j) * 5) < cd) {\n            paged_set(idx, j + 1, paged_get(idx, j))\n            j = j - 1\n        }\n        paged_set(idx, j + 1, cur)\n        k = k + 1\n")
+    rows.push("    }\n    var m = 0\n    let dn = paged_len(dmsg) / 4\n    for (m < n) {\n        let hi = paged_get(idx, m)\n        let s = paged_get(hints, hi * 5 + 1)\n")
+    rows.push("        let e = paged_get(hints, hi * 5 + 2)\n        let kind = paged_get(hints, hi * 5 + 3)\n        let param = paged_get(hints, hi * 5 + 4)\n        var dup = false\n        var q = 0\n        for (q < dn) {\n")
     return 0
 }
 fn par_tpl_c75(rows List<Str>) int {
-    rows.push("        if (tail_err || paged_len(dmsg) > 0) { p_merge_hints(hints, dmsg) }\n    }\n    var k = 0\n    for (k < kids.len()) {\n        paged_push2(ef, kids.get(k), -1)\n        paged_set(t, root * 8 + 4, paged_get(t, root * 8 + 4) + 1)\n")
-    rows.push("        k = k + 1\n    }\n    paged_set(t, root * 8 + 7, 0)\n    return root\n}\n\n")
-    rows.push("pub fn parse_tokens_with_reuse(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, dmsg List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, budget_depth int, budget_work int, ntoks int, request List<int>) int {\n    var mc = mk_mc(budget_depth, budget_work)\n    mc.set(18, ntoks)\n    mc.set(15, n_tokens())\n    if (request.len() == 2) { mc.set(20, 1) }\n    var pending = paged_new()\n")
-    rows.push("    var fr = List<int>.new()\n    var saves = List<int>.new()\n    var pvals = paged_new()\n    var pops = paged_new()\n    var optriv = paged_new()\n    var arule = List<int>.new()\n")
+    rows.push("            if (paged_get(dmsg, q * 4 + 1) == s && paged_get(dmsg, q * 4 + 2) == e && paged_get(dmsg, q * 4) == kind && paged_get(dmsg, q * 4 + 3) == param) {\n                dup = true\n                break\n            }\n            q = q + 1\n        }\n")
+    rows.push("        if (!dup) { p_diag(dmsg, kind, param, s, e) }\n        m = m + 1\n    }\n    return 0\n}\n\n")
+    rows.push("fn p_parse_finish(toks List<List<int>>, t List<List<int>>, ef List<List<int>>, mc List<int>, pending List<List<int>>, dmsg List<List<int>>, hints List<List<int>>) int {\n    if (mc.get(7) < 0) { p_root_failure_wrap(toks, t, ef, mc, pending, dmsg) }\n    let root = mc.get(7)\n    var kids = paged_new()\n    var pi = 0\n    for (pi < mc.get(12)) {\n")
+    rows.push("        paged_push(kids, p_alloc_leaf(toks, t, paged_get(pending, pi), flag_trivia()))\n        pi = pi + 1\n    }\n    mc.set(12, 0)\n    if (mc.get(0) < mc.get(18)) {\n        var tail_err = false\n")
     return 0
 }
 fn par_tpl_c76(rows List<Str>) int {
-    rows.push("    var ai = List<int>.new()\n    var hints = List<int>.new()\n    var fm = mk_memo()\n    p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, start_rule(), no_field())\n    for (mc.get(16) == 1) {\n        if (mc.get(9) == 0) { break }\n")
-    rows.push("        let steps = mc.get(6) + 1\n        mc.set(6, steps)\n        if (steps > 16000000) {\n            p_diag(dmsg, 99, 0, mc.get(0), mc.get(9))\n            return -4\n        }\n")
-    rows.push("        if (steps == 1 || steps % 128 == 0) {\n            let mem = (paged_len(t) / 8) * 32 + paged_len(ef) * 4 + (paged_len(toks) / 5) * 32\n            if (mem > mc.get(11)) { return -3 }\n        }\n        if (mc.get(9) > mc.get(10)) { return -2 }\n        let top = mc.get(9) - 1\n")
-    rows.push("        if (fr.get(top * 40) == 1) {\n            p_step_pratt(toks, t, ef, decls, mc, pending, fr, saves, pvals, pops, optriv, arule, ai, hints, dmsg, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo)\n        } else {\n            let ff = fr.get(top * 40 + 20)\n            if (ff >= 0) {\n                fr.set(top * 40 + 12, ff)\n")
+    rows.push("        var i = mc.get(0)\n        for (i < mc.get(18)) {\n            var extra = flag_error()\n            if (tok_trivia(toks, i)) {\n                extra = flag_trivia()\n            } else {\n")
+    rows.push("                tail_err = true\n            }\n            paged_push(kids, p_alloc_leaf(toks, t, i, extra))\n            i = i + 1\n        }\n        if (paged_len(kids) > 0) { p_diag(dmsg, 5, 0, 0, 0) }\n")
+    rows.push("        mc.set(0, mc.get(18))\n        if (tail_err || paged_len(dmsg) > 0) { p_merge_hints(hints, dmsg) }\n    }\n    var k = 0\n    for (k < paged_len(kids)) {\n        paged_push2(ef, paged_get(kids, k), -1)\n")
+    rows.push("        paged_set(t, root * 8 + 4, paged_get(t, root * 8 + 4) + 1)\n        k = k + 1\n    }\n    paged_set(t, root * 8 + 7, 0)\n    return root\n}\n")
     return 0
 }
 fn par_tpl_c77(rows List<Str>) int {
-    rows.push("                fr.set(top * 40 + 20, -1)\n                p_handle_frame_failure(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n            } else {\n                let cur_alt = fr.get(top * 40 + 2)\n                if (cur_alt == -1) {\n                    p_handle_frame_failure(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n")
-    rows.push("                } else {\n                    let rule = fr.get(top * 40 + 1)\n                    let alt = pr_alt_start(rule) + cur_alt\n                    let step_idx = fr.get(top * 40 + 3)\n                    if (step_idx >= pa_step_count(alt)) {\n                        p_handle_frame_success(toks, t, ef, decls, mc, fr, saves)\n")
-    rows.push("                    } else {\n                        let si = pa_step_start(alt) + step_idx\n                        let field = ps_field_p1(si) - 1\n                        let rep = ps_rep(si)\n                        if (rep == 0) {\n                            p_rule_once(toks, srcb, t, ef, decls, mc, pending, fr, saves, arule, ai, hints, dmsg, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, si, field)\n")
-    rows.push("                        } else {\n                            if (rep == 1) {\n                                p_rule_optional(toks, srcb, t, ef, decls, mc, pending, fr, saves, arule, ai, hints, dmsg, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, si, field)\n                            } else {\n                                p_rule_list(toks, srcb, t, ef, decls, mc, pending, fr, saves, arule, ai, hints, dmsg, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, si, field, rule, step_idx)\n                            }\n")
+    rows.push("\npub fn parse_tokens_with_reuse(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, dmsg List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, greuse List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, budget_depth int, budget_work int, ntoks int, request List<int>) int {\n    var mc = mk_mc(budget_depth, budget_work)\n    mc.set(18, ntoks)\n    mc.set(15, n_tokens())\n    if (request.len() == 2) { mc.set(20, 1) }\n")
+    rows.push("    var pending = paged_new()\n    var fr = List<int>.new()\n    var saves = List<int>.new()\n    var pvals = paged_new()\n    var pops = paged_new()\n    var optriv = paged_new()\n")
+    rows.push("    var arule = List<int>.new()\n    var ai = List<int>.new()\n    var hints = paged_new()\n    var fm = mk_memo()\n    p_push_rule(toks, t, ef, decls, mc, pending, fr, saves, arule, ai, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, start_rule(), no_field())\n    for (mc.get(16) == 1) {\n")
+    rows.push("        if (mc.get(9) == 0) { break }\n        let steps = mc.get(6) + 1\n        mc.set(6, steps)\n        if (steps > 32000000) {\n            p_diag(dmsg, 99, 0, mc.get(0), mc.get(9))\n            return -4\n")
     return 0
 }
 fn par_tpl_c78(rows List<Str>) int {
-    rows.push("                        }\n                    }\n                }\n            }\n        }\n    }\n")
-    rows.push("    let lt_off = mc.get(21)\n    if (lt_off >= 0) {\n        request.set(0, lt_off)\n        request.set(1, mc.get(22))\n        return -1\n    }\n")
-    rows.push("    p_parse_finish(toks, t, ef, mc, pending, dmsg, hints)\n    if (paged_get(ginfo, 0) != 0) {\n        paged_set(ginfo, 4, mc.get(8))\n        paged_set(ginfo, 5, mc.get(23))\n    }\n    return mc.get(7)\n")
-    rows.push("}\n\npub fn parse_tokens_with_requests(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, dmsg List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, budget_depth int, budget_work int, ntoks int, request List<int>) int {\n    return parse_tokens_with_reuse(toks, srcb, t, ef, decls, dmsg, ot, oef, odecls, gcand, paged_new(), gshift, ginfo, budget_depth, budget_work, ntoks, request)\n}\n")
+    rows.push("        }\n        if (steps == 1 || steps % 128 == 0) {\n            let mem = (paged_len(t) / 8) * 32 + paged_len(ef) * 4 + (paged_len(toks) / 5) * 32\n            if (mem > mc.get(11)) { return -3 }\n        }\n        if (mc.get(9) > mc.get(10)) { return -2 }\n")
+    rows.push("        let top = mc.get(9) - 1\n        if (fr.get(top * 40) == 1) {\n            p_step_pratt(toks, t, ef, decls, mc, pending, fr, saves, pvals, pops, optriv, arule, ai, hints, dmsg, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo)\n        } else {\n            let ff = fr.get(top * 40 + 20)\n            if (ff >= 0) {\n")
+    rows.push("                fr.set(top * 40 + 12, ff)\n                fr.set(top * 40 + 20, -1)\n                p_handle_frame_failure(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n            } else {\n                let cur_alt = fr.get(top * 40 + 2)\n                if (cur_alt == -1) {\n")
+    rows.push("                    p_handle_frame_failure(toks, t, ef, mc, pending, fr, saves, hints, dmsg, fm)\n                } else {\n                    let rule = fr.get(top * 40 + 1)\n                    let alt = pr_alt_start(rule) + cur_alt\n                    let step_idx = fr.get(top * 40 + 3)\n                    if (step_idx >= pa_step_count(alt)) {\n")
+    return 0
+}
+fn par_tpl_c79(rows List<Str>) int {
+    rows.push("                        p_handle_frame_success(toks, t, ef, decls, mc, fr, saves)\n                    } else {\n                        let si = pa_step_start(alt) + step_idx\n                        let field = ps_field_p1(si) - 1\n                        let rep = ps_rep(si)\n                        if (rep == 0) {\n")
+    rows.push("                            p_rule_once(toks, srcb, t, ef, decls, mc, pending, fr, saves, arule, ai, hints, dmsg, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, si, field)\n                        } else {\n                            if (rep == 1) {\n                                p_rule_optional(toks, srcb, t, ef, decls, mc, pending, fr, saves, arule, ai, hints, dmsg, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, si, field)\n                            } else {\n                                p_rule_list(toks, srcb, t, ef, decls, mc, pending, fr, saves, arule, ai, hints, dmsg, fm, ot, oef, odecls, gcand, greuse, gshift, ginfo, si, field, rule, step_idx)\n")
+    rows.push("                            }\n                        }\n                    }\n                }\n            }\n        }\n")
+    rows.push("    }\n    let lt_off = mc.get(21)\n    if (lt_off >= 0) {\n        request.set(0, lt_off)\n        request.set(1, mc.get(22))\n        return -1\n")
+    return 0
+}
+fn par_tpl_c80(rows List<Str>) int {
+    rows.push("    }\n    p_parse_finish(toks, t, ef, mc, pending, dmsg, hints)\n    if (paged_get(ginfo, 0) != 0) {\n        paged_set(ginfo, 4, mc.get(8))\n        paged_set(ginfo, 5, mc.get(23))\n    }\n")
+    rows.push("    return mc.get(7)\n}\n\npub fn parse_tokens_with_requests(toks List<List<int>>, srcb List<List<int>>, t List<List<int>>, ef List<List<int>>, decls List<List<int>>, dmsg List<List<int>>, ot List<List<int>>, oef List<List<int>>, odecls List<List<int>>, gcand List<List<int>>, gshift List<List<int>>, ginfo List<List<int>>, budget_depth int, budget_work int, ntoks int, request List<int>) int {\n    return parse_tokens_with_reuse(toks, srcb, t, ef, decls, dmsg, ot, oef, odecls, gcand, paged_new(), gshift, ginfo, budget_depth, budget_work, ntoks, request)\n}\n")
     return 0
 }
 
@@ -651,6 +663,12 @@ fn par_tpl_g4(rows List<Str>) int {
     let _c76 = par_tpl_c76(rows)
     let _c77 = par_tpl_c77(rows)
     let _c78 = par_tpl_c78(rows)
+    let _c79 = par_tpl_c79(rows)
+    return 0
+}
+
+fn par_tpl_g5(rows List<Str>) int {
+    let _c80 = par_tpl_c80(rows)
     return 0
 }
 
@@ -660,5 +678,6 @@ pub fn tpl_push_par(rows List<Str>) int {
     let _g2 = par_tpl_g2(rows)
     let _g3 = par_tpl_g3(rows)
     let _g4 = par_tpl_g4(rows)
+    let _g5 = par_tpl_g5(rows)
     return 0
 }

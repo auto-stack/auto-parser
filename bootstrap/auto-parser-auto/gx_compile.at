@@ -328,6 +328,198 @@ fn intern_field(field_names List<Str>, fname str) int {
     return id
 }
 
+fn resolve_step_target(
+    target int,
+    sname2 str,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_next List<int>,
+    tok_names List<Str>,
+    tok_lit_has List<int>,
+    tok_lit_val List<Str>,
+    full_rule_names List<Str>,
+    compact_of List<int>,
+    pratt_names List<Str>,
+    pratt_compact List<int>,
+    ctx_names List<Str>,
+    rep int,
+    out_pair List<int>
+) Str {
+    var mtag = 0
+    var aref = 0
+    if sname2 == "lit" {
+        let lv = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+        var hit = -1
+        var ti = 0
+        for (ti < tok_lit_has.len()) {
+            if tok_lit_has.get(ti) != 0 && tok_lit_val.get(ti).clone() == lv {
+                hit = ti
+                break
+            }
+            ti = ti + 1
+        }
+        if hit < 0 { return "ERR_UNKNOWN_LIT:" + lv }
+        mtag = 0
+        aref = hit
+    } else if sname2 == "tok" {
+        let tn = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+        let hit = gx_find_str(tok_names, tn)
+        if hit < 0 { return "ERR_UNKNOWN_TOK:" + tn }
+        mtag = 0
+        aref = hit
+    } else if sname2 == "ref" {
+        let rn = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+        let fi = gx_find_str(full_rule_names, rn)
+        if fi < 0 { return "ERR_UNKNOWN_REF:" + rn }
+        let cid = compact_of.get(fi)
+        if cid < 0 { return "ERR_TRIMMED_REF:" + rn }
+        mtag = 1
+        aref = cid
+    } else if sname2 == "pratt" {
+        let pn = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+        let pi = gx_find_str(pratt_names, pn)
+        if pi < 0 || pratt_compact.get(pi) < 0 { return "ERR_UNKNOWN_PRATT:" + pn }
+        mtag = 2
+        aref = pratt_compact.get(pi)
+    } else if sname2 == "name" {
+        let cn = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+        let ci = gx_find_str(ctx_names, cn)
+        if ci < 0 { return "ERR_UNKNOWN_CTX:" + cn }
+        mtag = 3
+        aref = ci
+    } else {
+        let fi = gx_find_str(full_rule_names, sname2)
+        if fi >= 0 {
+            let cid = compact_of.get(fi)
+            if cid < 0 { return "ERR_TRIMMED_RULE:" + sname2.clone() }
+            mtag = 1
+            aref = cid
+        } else {
+            let ti = gx_find_str(tok_names, sname2)
+            if ti >= 0 {
+                mtag = 0
+                aref = ti
+            } else {
+                return "ERR_UNKNOWN_STEP:" + sname2.clone()
+            }
+        }
+    }
+
+    if dom_pbool(target, "adjacent", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) {
+        if mtag != 0 || rep != 0 { return "ERR_BAD_ADJACENT" }
+        mtag = 4
+    }
+    out_pair.set(0, mtag)
+    out_pair.set(1, aref)
+    return ""
+}
+
+fn parse_step_multi_wrap(
+    s int,
+    wrap_rep int,
+    parent_rule_name str,
+    active List<Str>,
+    nd_name List<Str>,
+    nd_fk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>,
+    tok_names List<Str>,
+    tok_lit_has List<int>,
+    tok_lit_val List<Str>,
+    full_rule_names List<Str>,
+    compact_of List<int>,
+    pratt_names List<Str>,
+    pratt_compact List<int>,
+    ctx_names List<Str>,
+    field_names List<Str>,
+    used_rule_names List<Str>,
+    base_rule_count int,
+    synth_rule_names List<Str>,
+    synth_step_start List<int>,
+    synth_step_count List<int>,
+    synth_mtag List<int>,
+    synth_aref List<int>,
+    synth_rep List<int>,
+    synth_sl List<int>,
+    synth_cut List<int>,
+    synth_fp1 List<int>,
+    out_mtag List<int>,
+    out_aref List<int>,
+    out_rep List<int>,
+    out_sl List<int>,
+    out_cut List<int>,
+    out_fp1 List<int>
+) Str {
+    var sub_mtag = List<int>.new()
+    var sub_aref = List<int>.new()
+    var sub_rep = List<int>.new()
+    var sub_sl = List<int>.new()
+    var sub_cut = List<int>.new()
+    var sub_fp1 = List<int>.new()
+    let es = parse_steps_node(
+        s, parent_rule_name, active,
+        nd_name, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
+        tok_names, tok_lit_has, tok_lit_val, full_rule_names, compact_of,
+        pratt_names, pratt_compact, ctx_names, field_names, used_rule_names, base_rule_count,
+        synth_rule_names, synth_step_start, synth_step_count,
+        synth_mtag, synth_aref, synth_rep, synth_sl, synth_cut, synth_fp1,
+        sub_mtag, sub_aref, sub_rep, sub_sl, sub_cut, sub_fp1
+    )
+    if es.len() > 0 { return es }
+
+    var sidx = synth_rule_names.len()
+    var synth_name = ""
+    for (true) {
+        let cand = "__group_" + parent_rule_name.clone() + "_" + gx_int_to_str(sidx)
+        if !gx_list_contains(used_rule_names, cand) {
+            used_rule_names.push(cand.clone())
+            synth_name = cand
+            break
+        }
+        sidx = sidx + 1
+    }
+    let synth_id = base_rule_count + synth_rule_names.len()
+    let st0 = synth_mtag.len()
+    var k = 0
+    for (k < sub_mtag.len()) {
+        synth_mtag.push(sub_mtag.get(k))
+        synth_aref.push(sub_aref.get(k))
+        synth_rep.push(sub_rep.get(k))
+        synth_sl.push(sub_sl.get(k))
+        synth_cut.push(sub_cut.get(k))
+        synth_fp1.push(sub_fp1.get(k))
+        k = k + 1
+    }
+    synth_rule_names.push(synth_name.clone())
+    synth_step_start.push(st0)
+    synth_step_count.push(sub_mtag.len())
+
+    var fp1 = 0
+    let fstr = dom_pstr(s, "field", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+    if fstr.len() > 0 { fp1 = intern_field(field_names, fstr) + 1 }
+    var sl = 0
+    if dom_pbool(s, "same-line", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { sl = 1 }
+    var ct = 0
+    if dom_pbool(s, "cut", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { ct = 1 }
+    out_mtag.push(1)
+    out_aref.push(synth_id)
+    out_rep.push(wrap_rep)
+    out_sl.push(sl)
+    out_cut.push(ct)
+    out_fp1.push(fp1)
+    return ""
+}
+
 fn parse_steps_node(
     container_nid int,
     parent_rule_name str,
@@ -370,6 +562,9 @@ fn parse_steps_node(
     out_cut List<int>,
     out_fp1 List<int>
 ) Str {
+    var pair = List<int>.new()
+    pair.push(0)
+    pair.push(0)
     var s = nd_fk.get(container_nid)
     for (s >= 0) {
         if !gate_allows_node(s, active, nd_fp, pr_key, pr_kind, pr_int, pr_len, pr_next, pr_list) {
@@ -405,64 +600,16 @@ fn parse_steps_node(
                 continue
             }
             if en_kids.len() >= 2 {
-                // Multi-child wrapper desugaring into synthetic rule `__group_<parent>_<idx>`
-                var sub_mtag = List<int>.new()
-                var sub_aref = List<int>.new()
-                var sub_rep = List<int>.new()
-                var sub_sl = List<int>.new()
-                var sub_cut = List<int>.new()
-                var sub_fp1 = List<int>.new()
-                let es = parse_steps_node(
-                    s, parent_rule_name, active,
+                let me = parse_step_multi_wrap(
+                    s, wrap_rep, parent_rule_name, active,
                     nd_name, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
                     tok_names, tok_lit_has, tok_lit_val, full_rule_names, compact_of,
                     pratt_names, pratt_compact, ctx_names, field_names, used_rule_names, base_rule_count,
                     synth_rule_names, synth_step_start, synth_step_count,
                     synth_mtag, synth_aref, synth_rep, synth_sl, synth_cut, synth_fp1,
-                    sub_mtag, sub_aref, sub_rep, sub_sl, sub_cut, sub_fp1
+                    out_mtag, out_aref, out_rep, out_sl, out_cut, out_fp1
                 )
-                if es.len() > 0 { return es }
-
-                var sidx = synth_rule_names.len()
-                var synth_name = ""
-                for (true) {
-                    let cand = "__group_" + parent_rule_name.clone() + "_" + gx_int_to_str(sidx)
-                    if !gx_list_contains(used_rule_names, cand) {
-                        used_rule_names.push(cand.clone())
-                        synth_name = cand
-                        break
-                    }
-                    sidx = sidx + 1
-                }
-                let synth_id = base_rule_count + synth_rule_names.len()
-                let st0 = synth_mtag.len()
-                var k = 0
-                for (k < sub_mtag.len()) {
-                    synth_mtag.push(sub_mtag.get(k))
-                    synth_aref.push(sub_aref.get(k))
-                    synth_rep.push(sub_rep.get(k))
-                    synth_sl.push(sub_sl.get(k))
-                    synth_cut.push(sub_cut.get(k))
-                    synth_fp1.push(sub_fp1.get(k))
-                    k = k + 1
-                }
-                synth_rule_names.push(synth_name.clone())
-                synth_step_start.push(st0)
-                synth_step_count.push(sub_mtag.len())
-
-                var fp1 = 0
-                let fstr = dom_pstr(s, "field", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-                if fstr.len() > 0 { fp1 = intern_field(field_names, fstr) + 1 }
-                var sl = 0
-                if dom_pbool(s, "same-line", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { sl = 1 }
-                var ct = 0
-                if dom_pbool(s, "cut", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { ct = 1 }
-                out_mtag.push(1)
-                out_aref.push(synth_id)
-                out_rep.push(wrap_rep)
-                out_sl.push(sl)
-                out_cut.push(ct)
-                out_fp1.push(fp1)
+                if me.len() > 0 { return me }
                 s = nd_ns.get(s)
                 continue
             }
@@ -491,73 +638,15 @@ fn parse_steps_node(
         var ct = 0
         if dom_pbool(target, "cut", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { ct = 1 }
 
-        var mtag = 0
-        var aref = 0
-        if sname2 == "lit" {
-            let lv = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-            var hit = -1
-            var ti = 0
-            for (ti < tok_lit_has.len()) {
-                if tok_lit_has.get(ti) != 0 && tok_lit_val.get(ti).clone() == lv {
-                    hit = ti
-                    break
-                }
-                ti = ti + 1
-            }
-            if hit < 0 { return "ERR_UNKNOWN_LIT:" + lv }
-            mtag = 0
-            aref = hit
-        } else if sname2 == "tok" {
-            let tn = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-            let hit = gx_find_str(tok_names, tn)
-            if hit < 0 { return "ERR_UNKNOWN_TOK:" + tn }
-            mtag = 0
-            aref = hit
-        } else if sname2 == "ref" {
-            let rn = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-            let fi = gx_find_str(full_rule_names, rn)
-            if fi < 0 { return "ERR_UNKNOWN_REF:" + rn }
-            let cid = compact_of.get(fi)
-            if cid < 0 { return "ERR_TRIMMED_REF:" + rn }
-            mtag = 1
-            aref = cid
-        } else if sname2 == "pratt" {
-            let pn = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-            let pi = gx_find_str(pratt_names, pn)
-            if pi < 0 || pratt_compact.get(pi) < 0 { return "ERR_UNKNOWN_PRATT:" + pn }
-            mtag = 2
-            aref = pratt_compact.get(pi)
-        } else if sname2 == "name" {
-            let cn = dom_pstr(target, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-            let ci = gx_find_str(ctx_names, cn)
-            if ci < 0 { return "ERR_UNKNOWN_CTX:" + cn }
-            mtag = 3
-            aref = ci
-        } else {
-            let fi = gx_find_str(full_rule_names, sname2)
-            if fi >= 0 {
-                let cid = compact_of.get(fi)
-                if cid < 0 { return "ERR_TRIMMED_RULE:" + sname2 }
-                mtag = 1
-                aref = cid
-            } else {
-                let ti = gx_find_str(tok_names, sname2)
-                if ti >= 0 {
-                    mtag = 0
-                    aref = ti
-                } else {
-                    return "ERR_UNKNOWN_STEP:" + sname2
-                }
-            }
-        }
+        let re = resolve_step_target(
+            target, sname2, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_next,
+            tok_names, tok_lit_has, tok_lit_val, full_rule_names, compact_of,
+            pratt_names, pratt_compact, ctx_names, rep, pair
+        )
+        if re.len() > 0 { return re }
 
-        if dom_pbool(target, "adjacent", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) {
-            if mtag != 0 || rep != 0 { return "ERR_BAD_ADJACENT" }
-            mtag = 4
-        }
-
-        out_mtag.push(mtag)
-        out_aref.push(aref)
+        out_mtag.push(pair.get(0))
+        out_aref.push(pair.get(1))
         out_rep.push(rep)
         out_sl.push(sl)
         out_cut.push(ct)
@@ -570,6 +659,306 @@ fn parse_steps_node(
 // ---------------------------------------------------------------------------
 // Section 5: Canonical binary encoder (matches `program_codec.rs::encode_canonical`)
 // ---------------------------------------------------------------------------
+
+fn enc_canon_scanner(
+    scan_mtag List<int>,
+    scan_s1 List<Str>,
+    scan_s2 List<Str>,
+    scan_i1 List<int>,
+    scan_i2 List<int>,
+    scan_i3 List<int>,
+    scan_tok List<int>,
+    scan_trivia List<int>,
+    cs4 List<i64>,
+    w List<List<int>>
+) int {
+    let _m1 = pb_push_u32_le(w, 1)
+    let _m2 = pb_push_len_str(w, "code")
+    let n_scan = scan_mtag.len()
+    let _sr = pb_push_u32_le(w, n_scan)
+    var i = 0
+    for (i < n_scan) {
+        let _mo = pb_push_u32_le(w, 0)
+        let mt = scan_mtag.get(i)
+        let _mt = pb_push(w, mt)
+        if mt == 0 || mt == 2 || mt == 6 {
+            let _s = pb_push_len_str(w, scan_s1.get(i).clone())
+        } else if mt == 1 {
+            let fcs = scan_i1.get(i)
+            let ccs = scan_i2.get(i)
+            let _f0 = pb_push_u32_le_i64(w, cs4.get(fcs * 4))
+            let _f1 = pb_push_u32_le_i64(w, cs4.get(fcs * 4 + 1))
+            let _f2 = pb_push_u32_le_i64(w, cs4.get(fcs * 4 + 2))
+            let _f3 = pb_push_u32_le_i64(w, cs4.get(fcs * 4 + 3))
+            let _fn = pb_push(w, 0)
+            let _k0 = pb_push_u32_le_i64(w, cs4.get(ccs * 4))
+            let _k1 = pb_push_u32_le_i64(w, cs4.get(ccs * 4 + 1))
+            let _k2 = pb_push_u32_le_i64(w, cs4.get(ccs * 4 + 2))
+            let _k3 = pb_push_u32_le_i64(w, cs4.get(ccs * 4 + 3))
+            let _kn = pb_push(w, 0)
+            let _ml = pb_push_u32_le(w, scan_i3.get(i))
+        } else if mt == 3 || mt == 7 {
+            let _s1 = pb_push_len_str(w, scan_s1.get(i).clone())
+            let _s2 = pb_push_len_str(w, scan_s2.get(i).clone())
+            let _fl = pb_push(w, scan_i1.get(i))
+        } else if mt == 4 {
+            let _q = pb_push(w, scan_i1.get(i))
+            let _e = pb_push(w, scan_i2.get(i))
+        } else {
+            let _s1 = pb_push_len_str(w, scan_s1.get(i).clone())
+            let _cl = pb_push(w, scan_i1.get(i))
+        }
+        let _tk = pb_push_u32_le(w, scan_tok.get(i))
+        let _tr = pb_push(w, scan_trivia.get(i))
+        let _nm = pb_push_u32_le(w, 0)
+        i = i + 1
+    }
+    return 0
+}
+
+fn enc_canon_rules(
+    v2 int,
+    tok_names List<Str>,
+    rule_names List<Str>,
+    rule_recover List<int>,
+    rule_reuse List<int>,
+    rule_alt_start List<int>,
+    rule_alt_count List<int>,
+    alt_step_start List<int>,
+    alt_step_count List<int>,
+    step_mtag List<int>,
+    step_aref List<int>,
+    step_rep List<int>,
+    step_sl List<int>,
+    step_cut List<int>,
+    step_fp1 List<int>,
+    rule_has_expect List<int>,
+    rule_expect List<Str>,
+    w List<List<int>>
+) int {
+    let _tn = pb_push_u32_le(w, tok_names.len())
+    var i = 0
+    for (i < tok_names.len()) {
+        let _ts = pb_push_len_str(w, tok_names.get(i).clone())
+        i = i + 1
+    }
+
+    let _rn = pb_push_u32_le(w, rule_names.len())
+    i = 0
+    for (i < rule_names.len()) {
+        let _rs = pb_push_len_str(w, rule_names.get(i).clone())
+        let _rc = pb_push(w, rule_recover.get(i))
+        if v2 != 0 { let _ru = pb_push(w, rule_reuse.get(i)) }
+        let as0 = rule_alt_start.get(i)
+        let ac = rule_alt_count.get(i)
+        let _ac = pb_push_u32_le(w, ac)
+        var ai = 0
+        for (ai < ac) {
+            let aid = as0 + ai
+            let ss0 = alt_step_start.get(aid)
+            let sc = alt_step_count.get(aid)
+            let _sc = pb_push_u32_le(w, sc)
+            var si = 0
+            for (si < sc) {
+                let sid = ss0 + si
+                let _am = pb_push(w, step_mtag.get(sid))
+                let _ar = pb_push_u32_le(w, step_aref.get(sid))
+                let _rp = pb_push(w, step_rep.get(sid))
+                let _sl = pb_push(w, step_sl.get(sid))
+                let _ct = pb_push(w, step_cut.get(sid))
+                let fp1 = step_fp1.get(sid)
+                if fp1 == 0 {
+                    let _f0 = pb_push(w, 0)
+                } else {
+                    let _f1 = pb_push(w, 1)
+                    let _fv = pb_push_u32_le(w, fp1 - 1)
+                }
+                si = si + 1
+            }
+            ai = ai + 1
+        }
+        i = i + 1
+    }
+
+    let _en = pb_push_u32_le(w, rule_has_expect.len())
+    i = 0
+    for (i < rule_has_expect.len()) {
+        if rule_has_expect.get(i) == 0 {
+            let _e0 = pb_push(w, 0)
+        } else {
+            let _e1 = pb_push(w, 1)
+            let _es = pb_push_len_str(w, rule_expect.get(i).clone())
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn enc_canon_pratt(
+    pratt_prim List<int>,
+    pratt_op_start List<int>,
+    pratt_op_count List<int>,
+    pratt_go List<int>,
+    pratt_gc List<int>,
+    pratt_has_cp List<int>,
+    pratt_cpo List<int>,
+    pratt_cpc List<int>,
+    pratt_cp_nlf List<int>,
+    pratt_cp_csl List<int>,
+    pratt_ca List<int>,
+    pratt_pt List<int>,
+    op_tok List<int>,
+    op_bind List<int>,
+    op_assoc List<int>,
+    op_rhs_nl List<int>,
+    w List<List<int>>
+) int {
+    let _pn = pb_push_u32_le(w, pratt_prim.len())
+    var i = 0
+    for (i < pratt_prim.len()) {
+        let _pp = pb_push_u32_le(w, pratt_prim.get(i))
+        let os0 = pratt_op_start.get(i)
+        let oc = pratt_op_count.get(i)
+        let _oc = pb_push_u32_le(w, oc)
+        var oi = 0
+        for (oi < oc) {
+            let oid = os0 + oi
+            let _ot = pb_push_u32_le(w, op_tok.get(oid))
+            let _ob = pb_push(w, op_bind.get(oid))
+            let _oa = pb_push(w, op_assoc.get(oid) + op_rhs_nl.get(oid) * 2)
+            oi = oi + 1
+        }
+        let grp_o = pratt_go.get(i)
+        if grp_o < 0 {
+            let _x = pb_push(w, 0)
+        } else {
+            let _x = pb_push(w, 1)
+            let _y = pb_push_u32_le(w, grp_o)
+        }
+        let gc = pratt_gc.get(i)
+        if gc < 0 {
+            let _x = pb_push(w, 0)
+        } else {
+            let _x = pb_push(w, 1)
+            let _y = pb_push_u32_le(w, gc)
+        }
+        if pratt_has_cp.get(i) == 0 {
+            let _x = pb_push(w, 0)
+        } else {
+            let _x = pb_push(w, 1)
+            let _o = pb_push_u32_le(w, pratt_cpo.get(i))
+            let _c = pb_push_u32_le(w, pratt_cpc.get(i))
+            let _n = pb_push(w, pratt_cp_nlf.get(i))
+            let _s = pb_push(w, pratt_cp_csl.get(i))
+        }
+        let ca = pratt_ca.get(i)
+        if ca < 0 {
+            let _x = pb_push(w, 0)
+        } else {
+            let _x = pb_push(w, 1)
+            let _y = pb_push_u32_le(w, ca)
+        }
+        let pt = pratt_pt.get(i)
+        if pt < 0 {
+            let _x = pb_push(w, 0)
+        } else {
+            let _x = pb_push(w, 1)
+            let _y = pb_push_u32_le(w, pt)
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn enc_canon_tail(
+    v2 int,
+    start_rule int,
+    field_names List<Str>,
+    ctx_names List<Str>,
+    ctx_spell List<Str>,
+    ctx_tok List<int>,
+    ctx_role List<Str>,
+    stmt_end_ids List<int>,
+    sep_ids List<int>,
+    nl_sig int,
+    sync_ids List<int>,
+    has_outline int,
+    outline_decl str,
+    outline_name str,
+    has_outline_params int,
+    outline_params str,
+    indent_cfg List<int>,
+    w List<List<int>>
+) int {
+    let _st = pb_push_u32_le(w, start_rule)
+    let _fn = pb_push_u32_le(w, field_names.len())
+    var i = 0
+    for (i < field_names.len()) {
+        let _fs = pb_push_len_str(w, field_names.get(i).clone())
+        i = i + 1
+    }
+    let _cn = pb_push_u32_le(w, ctx_names.len())
+    i = 0
+    for (i < ctx_names.len()) {
+        let _c0 = pb_push_len_str(w, ctx_names.get(i).clone())
+        let _c1 = pb_push_len_str(w, ctx_spell.get(i).clone())
+        let _c2 = pb_push_u32_le(w, ctx_tok.get(i))
+        let _c3 = pb_push_len_str(w, ctx_role.get(i).clone())
+        i = i + 1
+    }
+    let _se = pb_push_u32_le(w, stmt_end_ids.len())
+    i = 0
+    for (i < stmt_end_ids.len()) {
+        let _x = pb_push_u32_le(w, stmt_end_ids.get(i))
+        i = i + 1
+    }
+    let _sp = pb_push_u32_le(w, sep_ids.len())
+    i = 0
+    for (i < sep_ids.len()) {
+        let _x = pb_push_u32_le(w, sep_ids.get(i))
+        i = i + 1
+    }
+    let _ns = pb_push(w, nl_sig)
+    let _sy = pb_push_u32_le(w, sync_ids.len())
+    i = 0
+    for (i < sync_ids.len()) {
+        let _x = pb_push_u32_le(w, sync_ids.get(i))
+        i = i + 1
+    }
+    if has_outline == 0 {
+        let _o0 = pb_push(w, 0)
+    } else {
+        let _o1 = pb_push(w, 1)
+        let _od = pb_push_len_str(w, outline_decl)
+        let _on = pb_push_len_str(w, outline_name)
+        if has_outline_params == 0 {
+            let _p0 = pb_push(w, 0)
+        } else {
+            let _p1 = pb_push(w, 1)
+            let _ps = pb_push_len_str(w, outline_params)
+        }
+    }
+    if v2 != 0 {
+        if indent_cfg.get(0) == 0 {
+            let _i0 = pb_push(w, 0)
+        } else {
+            let _i1 = pb_push(w, 1)
+            let _in = pb_push_u32_le(w, indent_cfg.get(1))
+            let _ii = pb_push_u32_le(w, indent_cfg.get(2))
+            let _id = pb_push_u32_le(w, indent_cfg.get(3))
+            let _iw = pb_push_u32_le(w, indent_cfg.get(4))
+            let ic = indent_cfg.get(5)
+            if ic < 0 {
+                let _x = pb_push(w, 0)
+            } else {
+                let _x = pb_push(w, 1)
+                let _y = pb_push_u32_le(w, ic)
+            }
+            let _tw = pb_push(w, indent_cfg.get(6))
+        }
+    }
+    return 0
+}
 
 fn encode_canonical_bytes(
     v2 int,
@@ -637,253 +1026,32 @@ fn encode_canonical_bytes(
     var codec_ver = 5
     if v2 != 0 { codec_ver = 6 }
     let _c1 = pb_push_u16_le(w, codec_ver)
-    let _c2 = pb_push_u32_le(w, 2) // GRAMMAR_SCHEMA_VERSION = 2
+    let _c2 = pb_push_u32_le(w, 2)
     let _c3 = pb_push_len_str(w, gname)
     var i = 0
     for (i < 8) {
         let _rb = pb_push(w, rev_bytes.get(i))
         i = i + 1
     }
-
-    // scanner: mode_names = ["code"]
-    let _m1 = pb_push_u32_le(w, 1)
-    let _m2 = pb_push_len_str(w, "code")
-    let n_scan = scan_mtag.len()
-    let _sr = pb_push_u32_le(w, n_scan)
-    i = 0
-    for (i < n_scan) {
-        let _mo = pb_push_u32_le(w, 0)
-        let mt = scan_mtag.get(i)
-        let _mt = pb_push(w, mt)
-        if mt == 0 || mt == 2 || mt == 6 {
-            let _s = pb_push_len_str(w, scan_s1.get(i).clone())
-        } else if mt == 1 {
-            let fcs = scan_i1.get(i)
-            let ccs = scan_i2.get(i)
-            let _f0 = pb_push_u32_le_i64(w, cs4.get(fcs * 4))
-            let _f1 = pb_push_u32_le_i64(w, cs4.get(fcs * 4 + 1))
-            let _f2 = pb_push_u32_le_i64(w, cs4.get(fcs * 4 + 2))
-            let _f3 = pb_push_u32_le_i64(w, cs4.get(fcs * 4 + 3))
-            let _fn = pb_push(w, 0)
-            let _k0 = pb_push_u32_le_i64(w, cs4.get(ccs * 4))
-            let _k1 = pb_push_u32_le_i64(w, cs4.get(ccs * 4 + 1))
-            let _k2 = pb_push_u32_le_i64(w, cs4.get(ccs * 4 + 2))
-            let _k3 = pb_push_u32_le_i64(w, cs4.get(ccs * 4 + 3))
-            let _kn = pb_push(w, 0)
-            let _ml = pb_push_u32_le(w, scan_i3.get(i))
-        } else if mt == 3 || mt == 7 {
-            let _s1 = pb_push_len_str(w, scan_s1.get(i).clone())
-            let _s2 = pb_push_len_str(w, scan_s2.get(i).clone())
-            let _fl = pb_push(w, scan_i1.get(i))
-        } else if mt == 4 {
-            let _q = pb_push(w, scan_i1.get(i))
-            let _e = pb_push(w, scan_i2.get(i))
-        } else {
-            // mt == 5 LineText
-            let _s1 = pb_push_len_str(w, scan_s1.get(i).clone())
-            let _cl = pb_push(w, scan_i1.get(i))
-        }
-        let _tk = pb_push_u32_le(w, scan_tok.get(i))
-        let _tr = pb_push(w, scan_trivia.get(i))
-        let _nm = pb_push_u32_le(w, 0)
-        i = i + 1
-    }
-
-    // tokens
-    let _tn = pb_push_u32_le(w, tok_names.len())
-    i = 0
-    for (i < tok_names.len()) {
-        let _ts = pb_push_len_str(w, tok_names.get(i).clone())
-        i = i + 1
-    }
-
-    // rules
-    let _rn = pb_push_u32_le(w, rule_names.len())
-    i = 0
-    for (i < rule_names.len()) {
-        let _rs = pb_push_len_str(w, rule_names.get(i).clone())
-        let _rc = pb_push(w, rule_recover.get(i))
-        if v2 != 0 { let _ru = pb_push(w, rule_reuse.get(i)) }
-        let as0 = rule_alt_start.get(i)
-        let ac = rule_alt_count.get(i)
-        let _ac = pb_push_u32_le(w, ac)
-        var ai = 0
-        for (ai < ac) {
-            let aid = as0 + ai
-            let ss0 = alt_step_start.get(aid)
-            let sc = alt_step_count.get(aid)
-            let _sc = pb_push_u32_le(w, sc)
-            var si = 0
-            for (si < sc) {
-                let sid = ss0 + si
-                let _am = pb_push(w, step_mtag.get(sid))
-                let _ar = pb_push_u32_le(w, step_aref.get(sid))
-                let _rp = pb_push(w, step_rep.get(sid))
-                let _sl = pb_push(w, step_sl.get(sid))
-                let _ct = pb_push(w, step_cut.get(sid))
-                let fp1 = step_fp1.get(sid)
-                if fp1 == 0 {
-                    let _f0 = pb_push(w, 0)
-                } else {
-                    let _f1 = pb_push(w, 1)
-                    let _fv = pb_push_u32_le(w, fp1 - 1)
-                }
-                si = si + 1
-            }
-            ai = ai + 1
-        }
-        i = i + 1
-    }
-
-    // rule_expects
-    let _en = pb_push_u32_le(w, rule_has_expect.len())
-    i = 0
-    for (i < rule_has_expect.len()) {
-        if rule_has_expect.get(i) == 0 {
-            let _e0 = pb_push(w, 0)
-        } else {
-            let _e1 = pb_push(w, 1)
-            let _es = pb_push_len_str(w, rule_expect.get(i).clone())
-        }
-        i = i + 1
-    }
-
-    // pratt
-    let _pn = pb_push_u32_le(w, pratt_prim.len())
-    i = 0
-    for (i < pratt_prim.len()) {
-        let _pp = pb_push_u32_le(w, pratt_prim.get(i))
-        let os0 = pratt_op_start.get(i)
-        let oc = pratt_op_count.get(i)
-        let _oc = pb_push_u32_le(w, oc)
-        var oi = 0
-        for (oi < oc) {
-            let oid = os0 + oi
-            let _ot = pb_push_u32_le(w, op_tok.get(oid))
-            let _ob = pb_push(w, op_bind.get(oid))
-            let _oa = pb_push(w, op_assoc.get(oid) + op_rhs_nl.get(oid) * 2)
-            oi = oi + 1
-        }
-        let grp_o = pratt_go.get(i)
-        if grp_o < 0 {
-            let _x = pb_push(w, 0)
-        } else {
-            let _x = pb_push(w, 1)
-            let _y = pb_push_u32_le(w, grp_o)
-        }
-        let gc = pratt_gc.get(i)
-        if gc < 0 {
-            let _x = pb_push(w, 0)
-        } else {
-            let _x = pb_push(w, 1)
-            let _y = pb_push_u32_le(w, gc)
-        }
-        if pratt_has_cp.get(i) == 0 {
-            let _x = pb_push(w, 0)
-        } else {
-            let _x = pb_push(w, 1)
-            let _o = pb_push_u32_le(w, pratt_cpo.get(i))
-            let _c = pb_push_u32_le(w, pratt_cpc.get(i))
-            let _n = pb_push(w, pratt_cp_nlf.get(i))
-            let _s = pb_push(w, pratt_cp_csl.get(i))
-        }
-        let ca = pratt_ca.get(i)
-        if ca < 0 {
-            let _x = pb_push(w, 0)
-        } else {
-            let _x = pb_push(w, 1)
-            let _y = pb_push_u32_le(w, ca)
-        }
-        let pt = pratt_pt.get(i)
-        if pt < 0 {
-            let _x = pb_push(w, 0)
-        } else {
-            let _x = pb_push(w, 1)
-            let _y = pb_push_u32_le(w, pt)
-        }
-        i = i + 1
-    }
-
-    // start
-    let _st = pb_push_u32_le(w, start_rule)
-
-    // field_names
-    let _fn = pb_push_u32_le(w, field_names.len())
-    i = 0
-    for (i < field_names.len()) {
-        let _fs = pb_push_len_str(w, field_names.get(i).clone())
-        i = i + 1
-    }
-
-    // ctx_names
-    let _cn = pb_push_u32_le(w, ctx_names.len())
-    i = 0
-    for (i < ctx_names.len()) {
-        let _c0 = pb_push_len_str(w, ctx_names.get(i).clone())
-        let _c1 = pb_push_len_str(w, ctx_spell.get(i).clone())
-        let _c2 = pb_push_u32_le(w, ctx_tok.get(i))
-        let _c3 = pb_push_len_str(w, ctx_role.get(i).clone())
-        i = i + 1
-    }
-
-    // newline
-    let _se = pb_push_u32_le(w, stmt_end_ids.len())
-    i = 0
-    for (i < stmt_end_ids.len()) {
-        let _x = pb_push_u32_le(w, stmt_end_ids.get(i))
-        i = i + 1
-    }
-    let _sp = pb_push_u32_le(w, sep_ids.len())
-    i = 0
-    for (i < sep_ids.len()) {
-        let _x = pb_push_u32_le(w, sep_ids.get(i))
-        i = i + 1
-    }
-    let _ns = pb_push(w, nl_sig)
-
-    // recovery
-    let _sy = pb_push_u32_le(w, sync_ids.len())
-    i = 0
-    for (i < sync_ids.len()) {
-        let _x = pb_push_u32_le(w, sync_ids.get(i))
-        i = i + 1
-    }
-
-    // outline
-    if has_outline == 0 {
-        let _o0 = pb_push(w, 0)
-    } else {
-        let _o1 = pb_push(w, 1)
-        let _od = pb_push_len_str(w, outline_decl)
-        let _on = pb_push_len_str(w, outline_name)
-        if has_outline_params == 0 {
-            let _p0 = pb_push(w, 0)
-        } else {
-            let _p1 = pb_push(w, 1)
-            let _ps = pb_push_len_str(w, outline_params)
-        }
-    }
-
-    // indent (only in v2)
-    if v2 != 0 {
-        if indent_cfg.get(0) == 0 {
-            let _i0 = pb_push(w, 0)
-        } else {
-            let _i1 = pb_push(w, 1)
-            let _in = pb_push_u32_le(w, indent_cfg.get(1))
-            let _ii = pb_push_u32_le(w, indent_cfg.get(2))
-            let _id = pb_push_u32_le(w, indent_cfg.get(3))
-            let _iw = pb_push_u32_le(w, indent_cfg.get(4))
-            let ic = indent_cfg.get(5)
-            if ic < 0 {
-            let _x = pb_push(w, 0)
-        } else {
-            let _x = pb_push(w, 1)
-            let _y = pb_push_u32_le(w, ic)
-        }
-            let _tw = pb_push(w, indent_cfg.get(6))
-        }
-    }
+    let _sc = enc_canon_scanner(
+        scan_mtag, scan_s1, scan_s2, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4, w
+    )
+    let _ru = enc_canon_rules(
+        v2, tok_names, rule_names, rule_recover, rule_reuse, rule_alt_start, rule_alt_count,
+        alt_step_start, alt_step_count, step_mtag, step_aref, step_rep, step_sl, step_cut, step_fp1,
+        rule_has_expect, rule_expect, w
+    )
+    let _pr = enc_canon_pratt(
+        pratt_prim, pratt_op_start, pratt_op_count, pratt_go, pratt_gc, pratt_has_cp,
+        pratt_cpo, pratt_cpc, pratt_cp_nlf, pratt_cp_csl, pratt_ca, pratt_pt,
+        op_tok, op_bind, op_assoc, op_rhs_nl, w
+    )
+    let _tl = enc_canon_tail(
+        v2, start_rule, field_names, ctx_names, ctx_spell, ctx_tok, ctx_role,
+        stmt_end_ids, sep_ids, nl_sig, sync_ids,
+        has_outline, outline_decl, outline_name, has_outline_params, outline_params,
+        indent_cfg, w
+    )
     return 0
 }
 
@@ -1133,51 +1301,32 @@ fn parse_custom_domain_spec(
     return 0
 }
 
-pub fn gx_run_pipeline(request str, emit_modules int) Str {
-    var profile_out = List<Str>.new()
-    var grammar_out = List<Str>.new()
-    var overlays_out = List<Str>.new()
-    var domain_out = List<Str>.new()
-    let sp_err = gx_split_request(request, profile_out, grammar_out, overlays_out, domain_out)
-    if sp_err.len() > 0 { return "ERR " + sp_err + "\n" }
-
-    let req_profile = profile_out.get(0).clone()
-    let base_src = grammar_out.get(0).clone()
-
-    // Shared flat Atom DOM storage for base + overlays
-    var nd_name = List<Str>.new()
-    var nd_pos = List<Str>.new()
-    var nd_fk = List<int>.new()
-    var nd_lk = List<int>.new()
-    var nd_ns = List<int>.new()
-    var nd_fp = List<int>.new()
-    var nd_lp = List<int>.new()
-    var pr_key = List<Str>.new()
-    var pr_kind = List<int>.new()
-    var pr_str = List<Str>.new()
-    var pr_int = List<int>.new()
-    var pr_len = List<int>.new()
-    var pr_next = List<int>.new()
-    var pr_list = List<Str>.new()
-
-    var roots = List<int>.new()
-    let bperr = dom_parse_doc(
-        base_src, roots, nd_name, nd_pos, nd_fk, nd_lk, nd_ns, nd_fp, nd_lp,
-        pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list
-    )
-    if bperr.len() > 0 { return "ERR " + bperr + "\n" }
-    let base_root = roots.get(0)
-    if nd_name.get(base_root).clone() != "grammar" { return "ERR ERR_EXPECTED_GRAMMAR_ROOT\n" }
-    let base_name = dom_pstr(base_root, "name", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-    if base_name.len() == 0 { return "ERR ERR_MISSING_GRAMMAR_NAME\n" }
-    let base_rev = dom_pint(base_root, "revision", 1, nd_fp, pr_key, pr_kind, pr_int, pr_next)
-    var nl_sig = 0
-    if dom_pbool(base_root, "newline", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { nl_sig = 1 }
-
-    // Parse overlays
+fn gx_parse_overlays(
+    base_name str,
+    overlays_out List<Str>,
+    nd_name List<Str>,
+    nd_pos List<Str>,
+    nd_fk List<int>,
+    nd_lk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    nd_lp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>,
+    ov_names List<Str>,
+    ov_revs List<int>,
+    ov_tok_nids List<int>,
+    ov_ctx_nids List<int>,
+    ov_rule_nids List<int>,
+    ov_ext_nids List<int>,
+    pratt_nids List<int>
+) Str {
     var ov_roots = List<int>.new()
-    var ov_names = List<Str>.new()
-    var ov_revs = List<int>.new()
     var oi = 0
     for (oi < overlays_out.len()) {
         var rtmp = List<int>.new()
@@ -1185,34 +1334,61 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
             overlays_out.get(oi).clone(), rtmp, nd_name, nd_pos, nd_fk, nd_lk, nd_ns, nd_fp, nd_lp,
             pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list
         )
-        if oerr.len() > 0 { return "ERR " + oerr + "\n" }
+        if oerr.len() > 0 { return oerr }
         let oroot = rtmp.get(0)
-        if nd_name.get(oroot).clone() != "grammar" { return "ERR ERR_EXPECTED_OVERLAY_GRAMMAR\n" }
+        if nd_name.get(oroot).clone() != "grammar" { return "ERR_EXPECTED_OVERLAY_GRAMMAR" }
         let oname = dom_pstr(oroot, "name", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-        if oname.len() == 0 { return "ERR ERR_MISSING_OVERLAY_NAME\n" }
+        if oname.len() == 0 { return "ERR_MISSING_OVERLAY_NAME" }
         let ext_base = dom_pstr(oroot, "extends", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-        if ext_base != base_name { return "ERR ERR_WRONG_BASE:" + ext_base + "\n" }
-        if oname == base_name || gx_list_contains(ov_names, oname) { return "ERR ERR_DUP_OVERLAY:" + oname + "\n" }
+        if ext_base != base_name { return "ERR_WRONG_BASE:" + ext_base }
+        if oname == base_name || gx_list_contains(ov_names, oname) { return "ERR_DUP_OVERLAY:" + oname }
         ov_roots.push(oroot)
         ov_names.push(oname.clone())
         ov_revs.push(dom_pint(oroot, "revision", 1, nd_fp, pr_key, pr_kind, pr_int, pr_next))
         oi = oi + 1
     }
 
-    // Collect top-level base sections & profiles
+    oi = 0
+    for (oi < ov_roots.len()) {
+        var osec = nd_fk.get(ov_roots.get(oi))
+        for (osec >= 0) {
+            let sn = nd_name.get(osec).clone()
+            if sn == "tokens" { ov_tok_nids.push(osec) }
+            else if sn == "contextual" { ov_ctx_nids.push(osec) }
+            else if sn == "rules" { ov_rule_nids.push(osec) }
+            else if sn == "extend" { ov_ext_nids.push(osec) }
+            else if sn == "pratt" { pratt_nids.push(osec) }
+            else { return "ERR_UNKNOWN_OVERLAY_SECTION:" + sn }
+            osec = nd_ns.get(osec)
+        }
+        oi = oi + 1
+    }
+    return ""
+}
+
+fn gx_collect_base_sections(
+    base_root int,
+    req_profile str,
+    nd_name List<Str>,
+    nd_fk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>,
+    sec_nids List<int>,
+    outline_strs List<Str>,
+    ctx_nids List<int>,
+    pratt_nids List<int>,
+    active List<Str>
+) Str {
     var prof_names = List<Str>.new()
     var inc_owner = List<Str>.new()
     var inc_member = List<Str>.new()
-    var tokens_nid = -1
-    var rules_nid = -1
-    var indent_nid = -1
-    var ctx_nids = List<int>.new()
-    var pratt_nids = List<int>.new()
-    var has_outline = 0
-    var outline_decl = ""
-    var outline_name = ""
-    var has_outline_params = 0
-    var outline_params = ""
 
     var sec = nd_fk.get(base_root)
     for (sec >= 0) {
@@ -1220,10 +1396,10 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         if sn == "profiles" {
             var pn = nd_fk.get(sec)
             for (pn >= 0) {
-                if nd_name.get(pn).clone() != "profile" { return "ERR ERR_UNKNOWN_PROFILES_NODE:" + nd_name.get(pn).clone() + "\n" }
+                if nd_name.get(pn).clone() != "profile" { return "ERR_UNKNOWN_PROFILES_NODE:" + nd_name.get(pn).clone() }
                 let pname = dom_pstr(pn, "name", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-                if pname.len() == 0 { return "ERR ERR_EMPTY_PROFILE_NAME\n" }
-                if gx_list_contains(prof_names, pname) { return "ERR ERR_DUP_PROFILE:" + pname + "\n" }
+                if pname.len() == 0 { return "ERR_EMPTY_PROFILE_NAME" }
+                if gx_list_contains(prof_names, pname) { return "ERR_DUP_PROFILE:" + pname }
                 prof_names.push(pname.clone())
                 var incs = List<Str>.new()
                 if dom_plist(pn, "includes", nd_fp, pr_key, pr_kind, pr_int, pr_len, pr_next, pr_list, incs) {
@@ -1237,34 +1413,32 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
                 pn = nd_ns.get(pn)
             }
         } else if sn == "tokens" {
-            tokens_nid = sec
+            sec_nids.set(0, sec)
         } else if sn == "rules" {
-            rules_nid = sec
+            sec_nids.set(1, sec)
         } else if sn == "contextual" {
             ctx_nids.push(sec)
         } else if sn == "pratt" {
             pratt_nids.push(sec)
         } else if sn == "indent" {
-            indent_nid = sec
+            sec_nids.set(2, sec)
         } else if sn == "outline" {
-            has_outline = 1
-            outline_decl = dom_pstr(sec, "decl-rule", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-            outline_name = dom_pstr(sec, "name-field", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+            sec_nids.set(3, 1)
+            outline_strs.set(0, dom_pstr(sec, "decl-rule", nd_fp, pr_key, pr_kind, pr_str, pr_next))
+            outline_strs.set(1, dom_pstr(sec, "name-field", nd_fp, pr_key, pr_kind, pr_str, pr_next))
             if dom_phas(sec, "params-field", nd_fp, pr_key, pr_next) {
-                has_outline_params = 1
-                outline_params = dom_pstr(sec, "params-field", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+                sec_nids.set(4, 1)
+                outline_strs.set(2, dom_pstr(sec, "params-field", nd_fp, pr_key, pr_kind, pr_str, pr_next))
             }
         } else {
-            return "ERR ERR_UNKNOWN_SECTION:" + sn + "\n"
+            return "ERR_UNKNOWN_SECTION:" + sn
         }
         sec = nd_ns.get(sec)
     }
 
-    // Expand active profile set
-    var active = List<Str>.new()
     if req_profile.len() > 0 {
         if !gx_list_contains(prof_names, req_profile) {
-            return "ERR ERR_UNKNOWN_PROFILE:" + req_profile + "\n"
+            return "ERR_UNKNOWN_PROFILE:" + req_profile.clone()
         }
         active.push(req_profile.clone())
         var qi = 0
@@ -1274,7 +1448,7 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
             for (j < inc_owner.len()) {
                 if inc_owner.get(j).clone() == cur {
                     let mem = inc_member.get(j).clone()
-                    if !gx_list_contains(prof_names, mem) { return "ERR ERR_UNKNOWN_INCLUDED_PROFILE:" + mem + "\n" }
+                    if !gx_list_contains(prof_names, mem) { return "ERR_UNKNOWN_INCLUDED_PROFILE:" + mem }
                     if !gx_list_contains(active, mem) { active.push(mem.clone()) }
                 }
                 j = j + 1
@@ -1282,48 +1456,50 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
             qi = qi + 1
         }
     }
+    return ""
+}
 
-    // Collect overlay sections (and append overlay pratt tables)
-    var ov_tok_nids = List<int>.new()
-    var ov_ctx_nids = List<int>.new()
-    var ov_rule_nids = List<int>.new()
-    var ov_ext_nids = List<int>.new()
-    oi = 0
-    for (oi < ov_roots.len()) {
-        var osec = nd_fk.get(ov_roots.get(oi))
-        for (osec >= 0) {
-            let sn = nd_name.get(osec).clone()
-            if sn == "tokens" { ov_tok_nids.push(osec) }
-            else if sn == "contextual" { ov_ctx_nids.push(osec) }
-            else if sn == "rules" { ov_rule_nids.push(osec) }
-            else if sn == "extend" { ov_ext_nids.push(osec) }
-            else if sn == "pratt" { pratt_nids.push(osec) }
-            else { return "ERR ERR_UNKNOWN_OVERLAY_SECTION:" + sn + "\n" }
-            osec = nd_ns.get(osec)
-        }
-        oi = oi + 1
-    }
-
-    // ---- 1. Tokens & ScanRules ----
-    var tok_names = List<Str>.new()
-    var tok_lit_has = List<int>.new()
-    var tok_lit_val = List<Str>.new()
-    var scan_mtag = List<int>.new()
-    var scan_s1 = List<Str>.new()
-    var scan_s2 = List<Str>.new()
-    var scan_i1 = List<int>.new()
-    var scan_i2 = List<int>.new()
-    var scan_i3 = List<int>.new()
-    var scan_tok = List<int>.new()
-    var scan_trivia = List<int>.new()
-    var cs4 = List<i64>.new()
-
+fn gx_collect_tokens_and_ctx(
+    tokens_nid int,
+    ov_tok_nids List<int>,
+    ctx_nids List<int>,
+    ov_ctx_nids List<int>,
+    active List<Str>,
+    nd_name List<Str>,
+    nd_pos List<Str>,
+    nd_fk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>,
+    tok_names List<Str>,
+    tok_lit_has List<int>,
+    tok_lit_val List<Str>,
+    scan_mtag List<int>,
+    scan_s1 List<Str>,
+    scan_s2 List<Str>,
+    scan_i1 List<int>,
+    scan_i2 List<int>,
+    scan_i3 List<int>,
+    scan_tok List<int>,
+    scan_trivia List<int>,
+    cs4 List<i64>,
+    ctx_names List<Str>,
+    ctx_spell List<Str>,
+    ctx_tok List<int>,
+    ctx_role List<Str>
+) Str {
     if tokens_nid >= 0 {
         let te = collect_tokens_from_node(
             tokens_nid, 0, active, nd_name, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
             tok_names, tok_lit_has, tok_lit_val, scan_mtag, scan_s1, scan_s2, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4
         )
-        if te.len() > 0 { return "ERR " + te + "\n" }
+        if te.len() > 0 { return te }
     }
     var i = 0
     for (i < ov_tok_nids.len()) {
@@ -1331,24 +1507,19 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
             ov_tok_nids.get(i), 1, active, nd_name, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
             tok_names, tok_lit_has, tok_lit_val, scan_mtag, scan_s1, scan_s2, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4
         )
-        if te.len() > 0 { return "ERR " + te + "\n" }
+        if te.len() > 0 { return te }
         i = i + 1
     }
-    if tok_names.len() == 0 { return "ERR ERR_NO_TOKENS\n" }
+    if tok_names.len() == 0 { return "ERR_NO_TOKENS" }
 
-    // ---- 2. Contextual names ----
     var all_ctx_names = List<Str>.new()
-    var ctx_names = List<Str>.new()
-    var ctx_spell = List<Str>.new()
-    var ctx_tok = List<int>.new()
-    var ctx_role = List<Str>.new()
     i = 0
     for (i < ctx_nids.len()) {
         let ce = collect_ctx_from_node(
             ctx_nids.get(i), active, nd_name, nd_pos, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
             tok_names, all_ctx_names, ctx_names, ctx_spell, ctx_tok, ctx_role
         )
-        if ce.len() > 0 { return "ERR " + ce + "\n" }
+        if ce.len() > 0 { return ce }
         i = i + 1
     }
     i = 0
@@ -1357,24 +1528,50 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
             ov_ctx_nids.get(i), active, nd_name, nd_pos, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
             tok_names, all_ctx_names, ctx_names, ctx_spell, ctx_tok, ctx_role
         )
-        if ce.len() > 0 { return "ERR " + ce + "\n" }
+        if ce.len() > 0 { return ce }
         i = i + 1
     }
+    return ""
+}
 
-    // ---- 3. Rules & Slot Mounts (Pass 1: names, gating, slots, extends) ----
-    var full_rule_names = List<Str>.new()
-    var raw_rule_nid = List<int>.new()
-    var raw_rule_recover = List<int>.new()
-    var raw_rule_reuse = List<int>.new()
-    var raw_rule_slot = List<int>.new()
-    var raw_rule_enabled = List<int>.new()
+fn gx_collect_rules_pass1(
+    rules_nid int,
+    ov_rule_nids List<int>,
+    ov_ext_nids List<int>,
+    pratt_nids List<int>,
+    active List<Str>,
+    nd_name List<Str>,
+    nd_pos List<Str>,
+    nd_fk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>,
+    full_rule_names List<Str>,
+    raw_rule_nid List<int>,
+    raw_rule_recover List<int>,
+    raw_rule_reuse List<int>,
+    raw_rule_slot List<int>,
+    raw_rule_enabled List<int>,
+    mount_slot List<Str>,
+    mount_target List<Str>,
+    unmounted_slots List<Str>,
+    compact_of List<int>,
+    pratt_names List<Str>,
+    pratt_compact List<int>,
+    out_base_count List<int>
+) Str {
     var base_slots = List<Str>.new()
-
     if rules_nid >= 0 {
         var rn = nd_fk.get(rules_nid)
         for (rn >= 0) {
             let rname = nd_name.get(rn).clone()
-            if gx_list_contains(full_rule_names, rname) { return "ERR ERR_DUP_RULE:" + rname + "\n" }
+            if gx_list_contains(full_rule_names, rname) { return "ERR_DUP_RULE:" + rname }
             var is_slot = 0
             if dom_pbool(rn, "slot", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { is_slot = 1 }
             var en = 0
@@ -1394,14 +1591,13 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         }
     }
 
-    // Overlay rules
-    i = 0
+    var i = 0
     for (i < ov_rule_nids.len()) {
         var rn = nd_fk.get(ov_rule_nids.get(i))
         for (rn >= 0) {
             let rname = nd_name.get(rn).clone()
-            if gx_list_contains(full_rule_names, rname) { return "ERR ERR_DUP_RULE:" + rname + "\n" }
-            if dom_pbool(rn, "slot", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { return "ERR ERR_NESTED_SLOT:" + rname + "\n" }
+            if gx_list_contains(full_rule_names, rname) { return "ERR_DUP_RULE:" + rname }
+            if dom_pbool(rn, "slot", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { return "ERR_NESTED_SLOT:" + rname }
             var en = 0
             if gate_allows_node(rn, active, nd_fp, pr_key, pr_kind, pr_int, pr_len, pr_next, pr_list) { en = 1 }
             var rec = 0
@@ -1419,15 +1615,12 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         i = i + 1
     }
 
-    // Overlay extend(slot: ...)
-    var mount_slot = List<Str>.new()
-    var mount_target = List<Str>.new()
     i = 0
     for (i < ov_ext_nids.len()) {
         let enid = ov_ext_nids.get(i)
         let sname = dom_pstr(enid, "slot", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-        if sname.len() == 0 { return "ERR ERR_EXTEND_MISSING_SLOT\n" }
-        if !gx_list_contains(base_slots, sname) { return "ERR ERR_UNKNOWN_SLOT:" + sname + "\n" }
+        if sname.len() == 0 { return "ERR_EXTEND_MISSING_SLOT" }
+        if !gx_list_contains(base_slots, sname) { return "ERR_UNKNOWN_SLOT:" + sname }
         var ecnt = 0
         var ent = nd_fk.get(enid)
         for (ent >= 0) {
@@ -1437,10 +1630,10 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
             if enm == "ref" {
                 target_rule = dom_pstr(ent, "of", nd_fp, pr_key, pr_kind, pr_str, pr_next)
                 if target_rule.len() == 0 { target_rule = nd_pos.get(ent).clone() }
-                if target_rule.len() == 0 { return "ERR ERR_EMPTY_EXTEND_REF\n" }
+                if target_rule.len() == 0 { return "ERR_EMPTY_EXTEND_REF" }
             } else {
-                if gx_list_contains(full_rule_names, enm) { return "ERR ERR_DUP_RULE:" + enm + "\n" }
-                if dom_pbool(ent, "slot", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { return "ERR ERR_NESTED_SLOT:" + enm + "\n" }
+                if gx_list_contains(full_rule_names, enm) { return "ERR_DUP_RULE:" + enm }
+                if dom_pbool(ent, "slot", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { return "ERR_NESTED_SLOT:" + enm }
                 var en = 0
                 if gate_allows_node(ent, active, nd_fp, pr_key, pr_kind, pr_int, pr_len, pr_next, pr_list) { en = 1 }
                 var rec = 0
@@ -1459,12 +1652,10 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
             mount_target.push(target_rule.clone())
             ent = nd_ns.get(ent)
         }
-        if ecnt == 0 { return "ERR ERR_EMPTY_EXTEND:" + sname + "\n" }
+        if ecnt == 0 { return "ERR_EMPTY_EXTEND:" + sname }
         i = i + 1
     }
 
-    // Disable unmounted empty base slots
-    var unmounted_slots = List<Str>.new()
     i = 0
     for (i < full_rule_names.len()) {
         if raw_rule_slot.get(i) != 0 && raw_rule_enabled.get(i) != 0 && nd_fk.get(raw_rule_nid.get(i)) < 0 {
@@ -1477,8 +1668,6 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         i = i + 1
     }
 
-    // Compact mapping for rules
-    var compact_of = List<int>.new()
     var base_rule_count = 0
     i = 0
     for (i < full_rule_names.len()) {
@@ -1490,10 +1679,8 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         }
         i = i + 1
     }
+    out_base_count.set(0, base_rule_count)
 
-    // Pratt gating & compact mapping
-    var pratt_names = List<Str>.new()
-    var pratt_compact = List<int>.new()
     var pratt_enabled_count = 0
     i = 0
     for (i < pratt_nids.len()) {
@@ -1507,31 +1694,144 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         }
         i = i + 1
     }
+    return ""
+}
 
-    // ---- 4. Rules Pass 2: lower alts & steps ----
-    var field_names = List<Str>.new()
+fn gx_lower_tokens_like_rule(
+    rnid int,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_next List<int>,
+    tok_names List<Str>,
+    scan_mtag List<int>,
+    scan_s1 List<Str>,
+    scan_i1 List<int>,
+    scan_i2 List<int>,
+    scan_i3 List<int>,
+    scan_tok List<int>,
+    scan_trivia List<int>,
+    cs4 List<i64>,
+    alt_step_start List<int>,
+    alt_step_count List<int>,
+    step_mtag List<int>,
+    step_aref List<int>,
+    step_rep List<int>,
+    step_sl List<int>,
+    step_cut List<int>,
+    step_fp1 List<int>
+) Str {
+    let tlike = dom_pstr(rnid, "tokens-like", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+    let tid = gx_find_str(tok_names, tlike)
+    if tid < 0 || tid >= scan_mtag.len() || scan_mtag.get(tid) != 1 || scan_trivia.get(tid) != 0 {
+        return "ERR_BAD_TOKENS_LIKE:" + tlike
+    }
+    let fcid = scan_i1.get(tid)
+    let ccid = scan_i2.get(tid)
+    let minl = scan_i3.get(tid)
+    var adj_mtag = 0
+    if dom_pbool(rnid, "adjacent", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { adj_mtag = 4 }
+    var si = 0
+    for (si < scan_mtag.len()) {
+        if scan_trivia.get(si) == 0 {
+            var ok = 0
+            if scan_tok.get(si) == tid {
+                ok = 1
+            } else if scan_mtag.get(si) == 0 {
+                let lv = scan_s1.get(si).clone()
+                var lbs = List<int>.new()
+                let _pb = gx_push_str_utf8_flat(lv, lbs)
+                if lbs.len() >= minl && lbs.len() > 0 && cs_contains(cs4, fcid, lbs.get(0)) {
+                    ok = 1
+                    var k = 1
+                    for (k < lbs.len()) {
+                        if !cs_contains(cs4, ccid, lbs.get(k)) {
+                            ok = 0
+                            break
+                        }
+                        k = k + 1
+                    }
+                }
+            }
+            if ok != 0 {
+                alt_step_start.push(step_mtag.len())
+                alt_step_count.push(1)
+                step_mtag.push(adj_mtag)
+                step_aref.push(scan_tok.get(si))
+                step_rep.push(0)
+                step_sl.push(0)
+                step_cut.push(0)
+                step_fp1.push(0)
+            }
+        }
+        si = si + 1
+    }
+    return ""
+}
+
+fn gx_lower_rules_pass2(
+    active List<Str>,
+    nd_name List<Str>,
+    nd_fk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>,
+    tok_names List<Str>,
+    tok_lit_has List<int>,
+    tok_lit_val List<Str>,
+    scan_mtag List<int>,
+    scan_s1 List<Str>,
+    scan_i1 List<int>,
+    scan_i2 List<int>,
+    scan_i3 List<int>,
+    scan_tok List<int>,
+    scan_trivia List<int>,
+    cs4 List<i64>,
+    full_rule_names List<Str>,
+    raw_rule_nid List<int>,
+    raw_rule_recover List<int>,
+    raw_rule_reuse List<int>,
+    raw_rule_slot List<int>,
+    raw_rule_enabled List<int>,
+    mount_slot List<Str>,
+    mount_target List<Str>,
+    unmounted_slots List<Str>,
+    compact_of List<int>,
+    pratt_names List<Str>,
+    pratt_compact List<int>,
+    ctx_names List<Str>,
+    base_rule_count int,
+    field_names List<Str>,
+    rule_names List<Str>,
+    rule_recover List<int>,
+    rule_reuse List<int>,
+    rule_has_expect List<int>,
+    rule_expect List<Str>,
+    rule_alt_start List<int>,
+    rule_alt_count List<int>,
+    alt_step_start List<int>,
+    alt_step_count List<int>,
+    step_mtag List<int>,
+    step_aref List<int>,
+    step_rep List<int>,
+    step_sl List<int>,
+    step_cut List<int>,
+    step_fp1 List<int>
+) Str {
     var used_rule_names = List<Str>.new()
-    i = 0
+    var i = 0
     for (i < full_rule_names.len()) {
         used_rule_names.push(full_rule_names.get(i).clone())
         i = i + 1
     }
-
-    var rule_names = List<Str>.new()
-    var rule_recover = List<int>.new()
-    var rule_reuse = List<int>.new()
-    var rule_has_expect = List<int>.new()
-    var rule_expect = List<Str>.new()
-    var rule_alt_start = List<int>.new()
-    var rule_alt_count = List<int>.new()
-    var alt_step_start = List<int>.new()
-    var alt_step_count = List<int>.new()
-    var step_mtag = List<int>.new()
-    var step_aref = List<int>.new()
-    var step_rep = List<int>.new()
-    var step_sl = List<int>.new()
-    var step_cut = List<int>.new()
-    var step_fp1 = List<int>.new()
 
     var synth_rule_names = List<Str>.new()
     var synth_step_start = List<int>.new()
@@ -1553,53 +1853,13 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         let rnid = raw_rule_nid.get(i)
         let astart = alt_step_start.len()
 
-        // Check `tokens-like`, `alt` children, or direct steps
         if dom_phas(rnid, "tokens-like", nd_fp, pr_key, pr_next) {
-            let tlike = dom_pstr(rnid, "tokens-like", nd_fp, pr_key, pr_kind, pr_str, pr_next)
-            let tid = gx_find_str(tok_names, tlike)
-            if tid < 0 || tid >= scan_mtag.len() || scan_mtag.get(tid) != 1 || scan_trivia.get(tid) != 0 {
-                return "ERR ERR_BAD_TOKENS_LIKE:" + tlike + "\n"
-            }
-            let fcid = scan_i1.get(tid)
-            let ccid = scan_i2.get(tid)
-            let minl = scan_i3.get(tid)
-            var adj_mtag = 0
-            if dom_pbool(rnid, "adjacent", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { adj_mtag = 4 }
-            var si = 0
-            for (si < scan_mtag.len()) {
-                if scan_trivia.get(si) == 0 {
-                    var ok = 0
-                    if scan_tok.get(si) == tid {
-                        ok = 1
-                    } else if scan_mtag.get(si) == 0 {
-                        let lv = scan_s1.get(si).clone()
-                        var lbs = List<int>.new()
-                        let _pb = gx_push_str_utf8_flat(lv, lbs)
-                        if lbs.len() >= minl && lbs.len() > 0 && cs_contains(cs4, fcid, lbs.get(0)) {
-                            ok = 1
-                            var k = 1
-                            for (k < lbs.len()) {
-                                if !cs_contains(cs4, ccid, lbs.get(k)) {
-                                    ok = 0
-                                    break
-                                }
-                                k = k + 1
-                            }
-                        }
-                    }
-                    if ok != 0 {
-                        alt_step_start.push(step_mtag.len())
-                        alt_step_count.push(1)
-                        step_mtag.push(adj_mtag)
-                        step_aref.push(scan_tok.get(si))
-                        step_rep.push(0)
-                        step_sl.push(0)
-                        step_cut.push(0)
-                        step_fp1.push(0)
-                    }
-                }
-                si = si + 1
-            }
+            let tle = gx_lower_tokens_like_rule(
+                rnid, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_next,
+                tok_names, scan_mtag, scan_s1, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4,
+                alt_step_start, alt_step_count, step_mtag, step_aref, step_rep, step_sl, step_cut, step_fp1
+            )
+            if tle.len() > 0 { return tle }
         } else {
             var has_kids = 0
             var has_alt = 0
@@ -1612,7 +1872,7 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
             if has_alt != 0 {
                 var a = nd_fk.get(rnid)
                 for (a >= 0) {
-                    if nd_name.get(a).clone() != "alt" { return "ERR ERR_MIXED_ALT:" + rname + "\n" }
+                    if nd_name.get(a).clone() != "alt" { return "ERR_MIXED_ALT:" + rname }
                     if gate_allows_node(a, active, nd_fp, pr_key, pr_kind, pr_int, pr_len, pr_next, pr_list) {
                         if !alt_refs_unmounted_slot(a, unmounted_slots, nd_name, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_next) {
                             let ss0 = step_mtag.len()
@@ -1625,7 +1885,7 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
                                 synth_mtag, synth_aref, synth_rep, synth_sl, synth_cut, synth_fp1,
                                 step_mtag, step_aref, step_rep, step_sl, step_cut, step_fp1
                             )
-                            if es.len() > 0 { return "ERR " + es + "\n" }
+                            if es.len() > 0 { return es }
                             alt_step_start.push(ss0)
                             alt_step_count.push(step_mtag.len() - ss0)
                         }
@@ -1643,20 +1903,19 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
                     synth_mtag, synth_aref, synth_rep, synth_sl, synth_cut, synth_fp1,
                     step_mtag, step_aref, step_rep, step_sl, step_cut, step_fp1
                 )
-                if es.len() > 0 { return "ERR " + es + "\n" }
+                if es.len() > 0 { return es }
                 alt_step_start.push(ss0)
                 alt_step_count.push(step_mtag.len() - ss0)
             }
         }
 
-        // Append mounted overlay rules for base slot declarations
         if raw_rule_slot.get(i) != 0 {
             var mi = 0
             for (mi < mount_slot.len()) {
                 if mount_slot.get(mi).clone() == rname {
                     let target_r = mount_target.get(mi).clone()
                     let fi = gx_find_str(full_rule_names, target_r)
-                    if fi < 0 || compact_of.get(fi) < 0 { return "ERR ERR_BAD_MOUNT:" + target_r + "\n" }
+                    if fi < 0 || compact_of.get(fi) < 0 { return "ERR_BAD_MOUNT:" + target_r }
                     alt_step_start.push(step_mtag.len())
                     alt_step_count.push(1)
                     step_mtag.push(1)
@@ -1671,7 +1930,7 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         }
 
         let acnt = alt_step_start.len() - astart
-        if acnt == 0 { return "ERR ERR_NO_ALTS:" + rname + "\n" }
+        if acnt == 0 { return "ERR_NO_ALTS:" + rname }
         rule_names.push(rname.clone())
         rule_recover.push(raw_rule_recover.get(i))
         rule_reuse.push(raw_rule_reuse.get(i))
@@ -1687,7 +1946,6 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         i = i + 1
     }
 
-    // Append synthetic multi-child wrapper rules
     i = 0
     for (i < synth_rule_names.len()) {
         let astart = alt_step_start.len()
@@ -1715,26 +1973,46 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         rule_alt_count.push(1)
         i = i + 1
     }
+    return ""
+}
 
-    // ---- 5. Pratt tables ----
-    var pratt_prim = List<int>.new()
-    var pratt_op_start = List<int>.new()
-    var pratt_op_count = List<int>.new()
-    var pratt_go = List<int>.new()
-    var pratt_gc = List<int>.new()
-    var pratt_has_cp = List<int>.new()
-    var pratt_cpo = List<int>.new()
-    var pratt_cpc = List<int>.new()
-    var pratt_cp_nlf = List<int>.new()
-    var pratt_cp_csl = List<int>.new()
-    var pratt_ca = List<int>.new()
-    var pratt_pt = List<int>.new()
-    var op_tok = List<int>.new()
-    var op_bind = List<int>.new()
-    var op_assoc = List<int>.new()
-    var op_rhs_nl = List<int>.new()
-
-    i = 0
+fn gx_lower_pratt_tables(
+    pratt_nids List<int>,
+    pratt_compact List<int>,
+    active List<Str>,
+    nd_name List<Str>,
+    nd_fk List<int>,
+    nd_ns List<int>,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>,
+    tok_lit_has List<int>,
+    tok_lit_val List<Str>,
+    full_rule_names List<Str>,
+    rule_names List<Str>,
+    pratt_prim List<int>,
+    pratt_op_start List<int>,
+    pratt_op_count List<int>,
+    pratt_go List<int>,
+    pratt_gc List<int>,
+    pratt_has_cp List<int>,
+    pratt_cpo List<int>,
+    pratt_cpc List<int>,
+    pratt_cp_nlf List<int>,
+    pratt_cp_csl List<int>,
+    pratt_ca List<int>,
+    pratt_pt List<int>,
+    op_tok List<int>,
+    op_bind List<int>,
+    op_assoc List<int>,
+    op_rhs_nl List<int>
+) Str {
+    var i = 0
     for (i < pratt_nids.len()) {
         if pratt_compact.get(i) < 0 {
             i = i + 1
@@ -1743,7 +2021,7 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         let pn = pratt_nids.get(i)
         let pstr_prim = dom_pstr(pn, "primary", nd_fp, pr_key, pr_kind, pr_str, pr_next)
         let prim_id = gx_find_str(rule_names, pstr_prim)
-        if prim_id < 0 { return "ERR ERR_UNKNOWN_PRATT_PRIMARY:" + pstr_prim + "\n" }
+        if prim_id < 0 { return "ERR_UNKNOWN_PRATT_PRIMARY:" + pstr_prim }
         let os0 = op_tok.len()
         var c_has_cp = 0
         var c_cpo = -1
@@ -1779,7 +2057,7 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
                         }
                         ti = ti + 1
                     }
-                    if hit < 0 { return "ERR ERR_UNKNOWN_OP_LIT:" + olv + "\n" }
+                    if hit < 0 { return "ERR_UNKNOWN_OP_LIT:" + olv }
                     op_tok.push(hit)
                     op_bind.push(b)
                     op_assoc.push(asc)
@@ -1806,7 +2084,7 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
                 let ar = dom_pstr(k, "args", nd_fp, pr_key, pr_kind, pr_str, pr_next)
                 if ar.len() > 0 {
                     c_ca = gx_find_str(rule_names, ar)
-                    if c_ca < 0 { return "ERR ERR_UNKNOWN_CALL_ARGS:" + ar + "\n" }
+                    if c_ca < 0 { return "ERR_UNKNOWN_CALL_ARGS:" + ar }
                 }
             }
             k = nd_ns.get(k)
@@ -1834,7 +2112,7 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
             if hit >= 0 {
                 pt = hit
             } else if !gx_list_contains(full_rule_names, pt_name) {
-                return "ERR ERR_UNKNOWN_POSTFIX:" + pt_name + "\n"
+                return "ERR_UNKNOWN_POSTFIX:" + pt_name
             }
         }
 
@@ -1852,8 +2130,26 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         pratt_pt.push(pt)
         i = i + 1
     }
+    return ""
+}
 
-    // ---- 6. Newline / Recovery / Start / Indent ----
+fn gx_collect_recovery_and_indent(
+    base_root int,
+    indent_nid int,
+    nd_fp List<int>,
+    pr_key List<Str>,
+    pr_kind List<int>,
+    pr_str List<Str>,
+    pr_int List<int>,
+    pr_len List<int>,
+    pr_next List<int>,
+    pr_list List<Str>,
+    tok_names List<Str>,
+    stmt_end_ids List<int>,
+    sep_ids List<int>,
+    sync_ids List<int>,
+    indent_cfg List<int>
+) Str {
     var stmt_end_strs = List<Str>.new()
     var sep_strs = List<Str>.new()
     var sync_strs = List<Str>.new()
@@ -1861,43 +2157,36 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
     let _p2 = dom_plist(base_root, "sep", nd_fp, pr_key, pr_kind, pr_int, pr_len, pr_next, pr_list, sep_strs)
     let _p3 = dom_plist(base_root, "sync", nd_fp, pr_key, pr_kind, pr_int, pr_len, pr_next, pr_list, sync_strs)
 
-    var stmt_end_ids = List<int>.new()
-    i = 0
+    var i = 0
     for (i < stmt_end_strs.len()) {
         let tid = gx_find_str(tok_names, stmt_end_strs.get(i).clone())
-        if tid < 0 { return "ERR ERR_UNKNOWN_STMT_END\n" }
+        if tid < 0 { return "ERR_UNKNOWN_STMT_END" }
         stmt_end_ids.push(tid)
         i = i + 1
     }
-    var sep_ids = List<int>.new()
     if sep_strs.len() == 0 {
         i = 0
         for (i < stmt_end_ids.len()) {
-        sep_ids.push(stmt_end_ids.get(i))
-        i = i + 1
-    }
+            sep_ids.push(stmt_end_ids.get(i))
+            i = i + 1
+        }
     } else {
         i = 0
         for (i < sep_strs.len()) {
             let tid = gx_find_str(tok_names, sep_strs.get(i).clone())
-            if tid < 0 { return "ERR ERR_UNKNOWN_SEP\n" }
+            if tid < 0 { return "ERR_UNKNOWN_SEP" }
             sep_ids.push(tid)
             i = i + 1
         }
     }
-    var sync_ids = List<int>.new()
     i = 0
     for (i < sync_strs.len()) {
         let tid = gx_find_str(tok_names, sync_strs.get(i).clone())
-        if tid < 0 { return "ERR ERR_UNKNOWN_SYNC\n" }
+        if tid < 0 { return "ERR_UNKNOWN_SYNC" }
         sync_ids.push(tid)
         i = i + 1
     }
 
-    let start_rule = gx_find_str(rule_names, "program")
-    if start_rule < 0 { return "ERR ERR_MISSING_START_PROGRAM\n" }
-
-    var indent_cfg = List<int>.new()
     if indent_nid >= 0 {
         indent_cfg.push(1)
         indent_cfg.push(gx_find_str(tok_names, dom_pstr(indent_nid, "newline", nd_fp, pr_key, pr_kind, pr_str, pr_next)))
@@ -1919,76 +2208,20 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         indent_cfg.push(-1)
         indent_cfg.push(4)
     }
+    return ""
+}
 
-    // ---- 7. Compose grammar_name, overlays_csv, v2, canonical_bytes, BLAKE3 GrammarId ----
-    var gname_full = base_name.clone()
-    if req_profile.len() > 0 { gname_full = gname_full + "/" + req_profile }
-    var overlays_csv = "none"
-    if ov_names.len() > 0 {
-        var ocsv_rows = List<Str>.new()
-        oi = 0
-        for (oi < ov_names.len()) {
-            let onm = ov_names.get(oi).clone()
-            gname_full = gname_full + "+" + onm
-            if oi > 0 { ocsv_rows.push(",") }
-            ocsv_rows.push(onm.clone())
-            oi = oi + 1
-        }
-        overlays_csv = gx_join(ocsv_rows, ocsv_rows.len())
-    }
-
-    var v2 = 0
-    if indent_cfg.get(0) != 0 { v2 = 1 }
-    i = 0
-    for (i < rule_reuse.len()) {
-        if rule_reuse.get(i) != 0 { v2 = 1 }
-        i = i + 1
-    }
-    i = 0
-    for (i < scan_mtag.len()) {
-        let mt = scan_mtag.get(i)
-        if mt == 6 || mt == 7 { v2 = 1 }
-        i = i + 1
-    }
-
-    var rev_bytes = List<int>.new()
-    let _rb = compute_prog_rev_bytes(base_rev, ov_names, ov_revs, rev_bytes)
-
-    var canon = pb_new()
-    let _ec = encode_canonical_bytes(
-        v2, gname_full, rev_bytes,
-        scan_mtag, scan_s1, scan_s2, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4,
-        tok_names, rule_names, rule_recover, rule_reuse, rule_alt_start, rule_alt_count,
-        alt_step_start, alt_step_count, step_mtag, step_aref, step_rep, step_sl, step_cut, step_fp1,
-        rule_has_expect, rule_expect,
-        pratt_prim, pratt_op_start, pratt_op_count, pratt_go, pratt_gc, pratt_has_cp,
-        pratt_cpo, pratt_cpc, pratt_cp_nlf, pratt_cp_csl, pratt_ca, pratt_pt,
-        op_tok, op_bind, op_assoc, op_rhs_nl,
-        start_rule, field_names, ctx_names, ctx_spell, ctx_tok, ctx_role,
-        stmt_end_ids, sep_ids, nl_sig, sync_ids,
-        has_outline, outline_decl, outline_name, has_outline_params, outline_params,
-        indent_cfg, canon
-    )
-
-    var grammar_id = ""
-    if v2 != 0 {
-        grammar_id = gx_blake3_package_grammar_id(
-            gname_full, canon,
-            "ac787/grammar-schema/2", "ac-syntax-rt/1", "ac-syntax-scanner/3", "ac-syntax-parser/4"
-        )
-    } else {
-        grammar_id = gx_blake3_package_grammar_id(
-            gname_full, canon,
-            "ac787/grammar-schema/1", "ac-syntax-rt/1", "ac-syntax-scanner/2", "ac-syntax-parser/3"
-        )
-    }
-
-    // ---- 8. Resolve domain roles & compute exact SHA-256 domain_hash and source_hash ----
+fn gx_resolve_domain_roles(
+    domain_out List<Str>,
+    rule_names List<Str>,
+    dom_rule_ids List<int>,
+    dom_rule_role_ids List<int>,
+    role_names List<Str>,
+    out_domain_hash List<Str>
+) Str {
     var allowed_roles = List<Str>.new()
-    var dom_rule_ids = List<int>.new()
     var dom_rule_roles = List<Str>.new()
-    var role_names = List<Str>.new()
-
+    var i = 0
     if domain_out.len() > 0 {
         var mr = List<Str>.new()
         var mo = List<Str>.new()
@@ -1997,14 +2230,13 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         i = 0
         for (i < mr.len()) {
             let rid = gx_find_str(rule_names, mr.get(i).clone())
-            if rid < 0 { return "ERR ERR_UNKNOWN_DOMAIN_RULE:" + mr.get(i).clone() + "\n" }
+            if rid < 0 { return "ERR_UNKNOWN_DOMAIN_RULE:" + mr.get(i).clone() }
             let ro = mo.get(i).clone()
             dom_rule_ids.push(rid)
             dom_rule_roles.push(ro.clone())
             if !gx_list_contains(role_names, ro) { role_names.push(ro.clone()) }
             i = i + 1
         }
-        // Sort dom_rule_ids / dom_rule_roles by rule_id ascending
         var si = 1
         for (si < dom_rule_ids.len()) {
             let cr = dom_rule_ids.get(si)
@@ -2033,7 +2265,6 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
     }
     let _sr = gx_sort_strs(role_names)
 
-    var dom_rule_role_ids = List<int>.new()
     var dhash_rows = List<Str>.new()
     dhash_rows.push("aace-domain-roles/1\n")
     i = 0
@@ -2055,13 +2286,140 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
         dhash_rows.push("\n")
         i = i + 1
     }
-    let domain_hash = gx_sha256_str(gx_join(dhash_rows, dhash_rows.len()))
+    out_domain_hash.push(gx_sha256_str(gx_join(dhash_rows, dhash_rows.len())))
+    return ""
+}
 
-    // Exact source_hash matching `aace_codegen.rs::compute_aace_source_hash_internal`
+fn gx_compute_identity_hashes(
+    base_name str,
+    base_rev int,
+    req_profile str,
+    ov_names List<Str>,
+    ov_revs List<int>,
+    scan_mtag List<int>,
+    scan_s1 List<Str>,
+    scan_s2 List<Str>,
+    scan_i1 List<int>,
+    scan_i2 List<int>,
+    scan_i3 List<int>,
+    scan_tok List<int>,
+    scan_trivia List<int>,
+    cs4 List<i64>,
+    tok_names List<Str>,
+    rule_names List<Str>,
+    rule_recover List<int>,
+    rule_reuse List<int>,
+    rule_alt_start List<int>,
+    rule_alt_count List<int>,
+    alt_step_start List<int>,
+    alt_step_count List<int>,
+    step_mtag List<int>,
+    step_aref List<int>,
+    step_rep List<int>,
+    step_sl List<int>,
+    step_cut List<int>,
+    step_fp1 List<int>,
+    rule_has_expect List<int>,
+    rule_expect List<Str>,
+    pratt_prim List<int>,
+    pratt_op_start List<int>,
+    pratt_op_count List<int>,
+    pratt_go List<int>,
+    pratt_gc List<int>,
+    pratt_has_cp List<int>,
+    pratt_cpo List<int>,
+    pratt_cpc List<int>,
+    pratt_cp_nlf List<int>,
+    pratt_cp_csl List<int>,
+    pratt_ca List<int>,
+    pratt_pt List<int>,
+    op_tok List<int>,
+    op_bind List<int>,
+    op_assoc List<int>,
+    op_rhs_nl List<int>,
+    start_rule int,
+    field_names List<Str>,
+    ctx_names List<Str>,
+    ctx_spell List<Str>,
+    ctx_tok List<int>,
+    ctx_role List<Str>,
+    stmt_end_ids List<int>,
+    sep_ids List<int>,
+    nl_sig int,
+    sync_ids List<int>,
+    sec_nids List<int>,
+    outline_strs List<Str>,
+    indent_cfg List<int>,
+    domain_hash str,
+    id_strs List<Str>
+) int {
+    var gname_full = base_name.clone()
+    if req_profile.len() > 0 { gname_full = gname_full + "/" + req_profile.clone() }
+    var overlays_csv = "none"
+    var oi = 0
+    if ov_names.len() > 0 {
+        var ocsv_rows = List<Str>.new()
+        for (oi < ov_names.len()) {
+            let onm = ov_names.get(oi).clone()
+            gname_full = gname_full + "+" + onm
+            if oi > 0 { ocsv_rows.push(",") }
+            ocsv_rows.push(onm.clone())
+            oi = oi + 1
+        }
+        overlays_csv = gx_join(ocsv_rows, ocsv_rows.len())
+    }
+
+    var v2 = 0
+    if indent_cfg.get(0) != 0 { v2 = 1 }
+    var i = 0
+    for (i < rule_reuse.len()) {
+        if rule_reuse.get(i) != 0 { v2 = 1 }
+        i = i + 1
+    }
+    i = 0
+    for (i < scan_mtag.len()) {
+        let mt = scan_mtag.get(i)
+        if mt == 6 || mt == 7 { v2 = 1 }
+        i = i + 1
+    }
+
+    var rev_bytes = List<int>.new()
+    let _rb = compute_prog_rev_bytes(base_rev, ov_names, ov_revs, rev_bytes)
+
+    var canon = pb_new()
+    let _ec = encode_canonical_bytes(
+        v2, gname_full, rev_bytes,
+        scan_mtag, scan_s1, scan_s2, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4,
+        tok_names, rule_names, rule_recover, rule_reuse, rule_alt_start, rule_alt_count,
+        alt_step_start, alt_step_count, step_mtag, step_aref, step_rep, step_sl, step_cut, step_fp1,
+        rule_has_expect, rule_expect,
+        pratt_prim, pratt_op_start, pratt_op_count, pratt_go, pratt_gc, pratt_has_cp,
+        pratt_cpo, pratt_cpc, pratt_cp_nlf, pratt_cp_csl, pratt_ca, pratt_pt,
+        op_tok, op_bind, op_assoc, op_rhs_nl,
+        start_rule, field_names, ctx_names, ctx_spell, ctx_tok, ctx_role,
+        stmt_end_ids, sep_ids, nl_sig, sync_ids,
+        sec_nids.get(3), outline_strs.get(0).clone(), outline_strs.get(1).clone(),
+        sec_nids.get(4), outline_strs.get(2).clone(),
+        indent_cfg, canon
+    )
+
+    var grammar_id = ""
+    if v2 != 0 {
+        grammar_id = gx_blake3_package_grammar_id(
+            gname_full, canon,
+            "ac787/grammar-schema/2", "ac-syntax-rt/1", "ac-syntax-scanner/3", "ac-syntax-parser/4"
+        )
+    } else {
+        grammar_id = gx_blake3_package_grammar_id(
+            gname_full, canon,
+            "ac787/grammar-schema/1", "ac-syntax-rt/1", "ac-syntax-scanner/2", "ac-syntax-parser/3"
+        )
+    }
+
     var sh_buf = pb_new()
     let _sh1 = pb_push_str_raw(sh_buf, "AACE-FRONTEND-Vv4-m7-eof-ctx-slot")
     let _sh2 = pb_push(sh_buf, 0)
-    let _sh3 = pb_push_u32_le(sh_buf, 2) // AACE_FRONTEND_CONTRACT_VERSION
+    let _sh3 = pb_push_u32_le(sh_buf, 2)
     let _sh4 = pb_push_str_raw(sh_buf, "0.1.0")
     let _sh5 = pb_push(sh_buf, 0)
     let _sh6 = pb_push_str_raw(sh_buf, grammar_id)
@@ -2078,44 +2436,124 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
     let _sh12 = pb_push_paged(sh_buf, canon)
     let source_hash = gx_sha256_paged(sh_buf)
 
-    // Codec version in banner is always 6 because GRAMMAR_SCHEMA_VERSION == 2
-    let codec_ver = 6
+    id_strs.push(gname_full.clone())
+    id_strs.push(overlays_csv.clone())
+    id_strs.push(grammar_id.clone())
+    id_strs.push(source_hash.clone())
+    return 0
+}
 
-    if emit_modules == 0 {
-        var out = List<Str>.new()
-        out.push("OK\nGRAMMAR ")
-        out.push(gname_full.clone())
-        out.push("\nPROFILE ")
-        out.push(req_profile.clone())
-        out.push("\nOVERLAYS ")
-        out.push(overlays_csv.clone())
-        out.push("\nOVERLAY_COUNT ")
-        out.push(gx_int_to_str(ov_names.len()))
-        out.push("\nN_TOKENS ")
-        out.push(gx_int_to_str(tok_names.len()))
-        out.push("\nN_RULES ")
-        out.push(gx_int_to_str(rule_names.len()))
-        out.push("\nN_FIELDS ")
-        out.push(gx_int_to_str(field_names.len()))
-        out.push("\nN_SCAN ")
-        out.push(gx_int_to_str(scan_mtag.len()))
-        out.push("\nN_PRATT ")
-        out.push(gx_int_to_str(pratt_prim.len()))
-        out.push("\nN_CTX ")
-        out.push(gx_int_to_str(ctx_names.len()))
-        out.push("\nN_DOMAIN_ROLES ")
-        out.push(gx_int_to_str(role_names.len()))
-        out.push("\nDOMAIN_HASH ")
-        out.push(domain_hash.clone())
-        out.push("\nGRAMMAR_ID ")
-        out.push(grammar_id.clone())
-        out.push("\nSOURCE_HASH ")
-        out.push(source_hash.clone())
-        out.push("\n")
-        return gx_join(out, out.len())
-    }
+fn gx_format_inspect_output(
+    gname_full str,
+    req_profile str,
+    overlays_csv str,
+    n_ov int,
+    n_tok int,
+    n_rule int,
+    n_field int,
+    n_scan int,
+    n_pratt int,
+    n_ctx int,
+    n_role int,
+    domain_hash str,
+    grammar_id str,
+    source_hash str
+) Str {
+    var out = List<Str>.new()
+    out.push("OK\nGRAMMAR ")
+    out.push(gname_full.clone())
+    out.push("\nPROFILE ")
+    out.push(req_profile.clone())
+    out.push("\nOVERLAYS ")
+    out.push(overlays_csv.clone())
+    out.push("\nOVERLAY_COUNT ")
+    out.push(gx_int_to_str(n_ov))
+    out.push("\nN_TOKENS ")
+    out.push(gx_int_to_str(n_tok))
+    out.push("\nN_RULES ")
+    out.push(gx_int_to_str(n_rule))
+    out.push("\nN_FIELDS ")
+    out.push(gx_int_to_str(n_field))
+    out.push("\nN_SCAN ")
+    out.push(gx_int_to_str(n_scan))
+    out.push("\nN_PRATT ")
+    out.push(gx_int_to_str(n_pratt))
+    out.push("\nN_CTX ")
+    out.push(gx_int_to_str(n_ctx))
+    out.push("\nN_DOMAIN_ROLES ")
+    out.push(gx_int_to_str(n_role))
+    out.push("\nDOMAIN_HASH ")
+    out.push(domain_hash.clone())
+    out.push("\nGRAMMAR_ID ")
+    out.push(grammar_id.clone())
+    out.push("\nSOURCE_HASH ")
+    out.push(source_hash.clone())
+    out.push("\n")
+    return gx_join(out, out.len())
+}
 
-    // ---- 9. Emit all 5 real, full, executable AACE frontend modules ----
+fn gx_emit_all_modules(
+    gname_full str,
+    codec_ver int,
+    grammar_id str,
+    overlays_csv str,
+    n_ov int,
+    domain_hash str,
+    source_hash str,
+    start_rule int,
+    nl_sig int,
+    indent_cfg List<int>,
+    tok_names List<Str>,
+    scan_mtag List<int>,
+    scan_s1 List<Str>,
+    scan_s2 List<Str>,
+    scan_i1 List<int>,
+    scan_i2 List<int>,
+    scan_i3 List<int>,
+    scan_tok List<int>,
+    scan_trivia List<int>,
+    cs4 List<i64>,
+    rule_names List<Str>,
+    rule_recover List<int>,
+    rule_reuse List<int>,
+    rule_has_expect List<int>,
+    rule_expect List<Str>,
+    rule_alt_start List<int>,
+    rule_alt_count List<int>,
+    alt_step_start List<int>,
+    alt_step_count List<int>,
+    step_mtag List<int>,
+    step_aref List<int>,
+    step_rep List<int>,
+    step_sl List<int>,
+    step_cut List<int>,
+    step_fp1 List<int>,
+    field_names List<Str>,
+    pratt_prim List<int>,
+    pratt_op_start List<int>,
+    pratt_op_count List<int>,
+    pratt_go List<int>,
+    pratt_gc List<int>,
+    pratt_has_cp List<int>,
+    pratt_cpo List<int>,
+    pratt_cpc List<int>,
+    pratt_cp_csl List<int>,
+    pratt_ca List<int>,
+    pratt_pt List<int>,
+    op_tok List<int>,
+    op_bind List<int>,
+    op_assoc List<int>,
+    op_rhs_nl List<int>,
+    ctx_spell List<Str>,
+    ctx_role List<Str>,
+    ctx_tok List<int>,
+    role_names List<Str>,
+    dom_rule_ids List<int>,
+    dom_rule_role_ids List<int>,
+    sep_ids List<int>,
+    stmt_end_ids List<int>,
+    sync_ids List<int>
+) Str {
     var bundle = List<Str>.new()
 
     var m1 = List<Str>.new()
@@ -2126,7 +2564,7 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
 
     var m2 = List<Str>.new()
     let _m2 = emit_full_kinds(
-        m2, gname_full, codec_ver, grammar_id, overlays_csv, ov_names.len(), domain_hash, source_hash,
+        m2, gname_full, codec_ver, grammar_id, overlays_csv, n_ov, domain_hash, source_hash,
         start_rule, nl_sig, indent_cfg.get(0), tok_names, scan_mtag.len(),
         rule_names, rule_recover, rule_reuse, rule_has_expect, rule_expect, field_names,
         pratt_prim.len(), ctx_spell, ctx_role, ctx_tok, role_names, dom_rule_ids, dom_rule_role_ids
@@ -2166,4 +2604,237 @@ pub fn gx_run_pipeline(request str, emit_modules int) Str {
     bundle.push("=== END MODULE aace_gen_ast.at ===\n")
 
     return gx_join(bundle, bundle.len())
+}
+
+pub fn gx_run_pipeline(request str, emit_modules int) Str {
+    var profile_out = List<Str>.new()
+    var grammar_out = List<Str>.new()
+    var overlays_out = List<Str>.new()
+    var domain_out = List<Str>.new()
+    let sp_err = gx_split_request(request, profile_out, grammar_out, overlays_out, domain_out)
+    if sp_err.len() > 0 { return "ERR " + sp_err + "\n" }
+
+    let req_profile = profile_out.get(0).clone()
+    let base_src = grammar_out.get(0).clone()
+
+    var nd_name = List<Str>.new()
+    var nd_pos = List<Str>.new()
+    var nd_fk = List<int>.new()
+    var nd_lk = List<int>.new()
+    var nd_ns = List<int>.new()
+    var nd_fp = List<int>.new()
+    var nd_lp = List<int>.new()
+    var pr_key = List<Str>.new()
+    var pr_kind = List<int>.new()
+    var pr_str = List<Str>.new()
+    var pr_int = List<int>.new()
+    var pr_len = List<int>.new()
+    var pr_next = List<int>.new()
+    var pr_list = List<Str>.new()
+
+    var roots = List<int>.new()
+    let bperr = dom_parse_doc(
+        base_src, roots, nd_name, nd_pos, nd_fk, nd_lk, nd_ns, nd_fp, nd_lp,
+        pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list
+    )
+    if bperr.len() > 0 { return "ERR " + bperr + "\n" }
+    let base_root = roots.get(0)
+    if nd_name.get(base_root).clone() != "grammar" { return "ERR ERR_EXPECTED_GRAMMAR_ROOT\n" }
+    let base_name = dom_pstr(base_root, "name", nd_fp, pr_key, pr_kind, pr_str, pr_next)
+    if base_name.len() == 0 { return "ERR ERR_MISSING_GRAMMAR_NAME\n" }
+    let base_rev = dom_pint(base_root, "revision", 1, nd_fp, pr_key, pr_kind, pr_int, pr_next)
+    var nl_sig = 0
+    if dom_pbool(base_root, "newline", false, nd_fp, pr_key, pr_kind, pr_int, pr_next) { nl_sig = 1 }
+
+    var sec_nids = List<int>.new()
+    sec_nids.push(-1)
+    sec_nids.push(-1)
+    sec_nids.push(-1)
+    sec_nids.push(0)
+    sec_nids.push(0)
+    var outline_strs = List<Str>.new()
+    outline_strs.push("")
+    outline_strs.push("")
+    outline_strs.push("")
+    var ctx_nids = List<int>.new()
+    var pratt_nids = List<int>.new()
+    var active = List<Str>.new()
+    let bs_err = gx_collect_base_sections(
+        base_root, req_profile, nd_name, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
+        sec_nids, outline_strs, ctx_nids, pratt_nids, active
+    )
+    if bs_err.len() > 0 { return "ERR " + bs_err + "\n" }
+
+    var ov_names = List<Str>.new()
+    var ov_revs = List<int>.new()
+    var ov_tok_nids = List<int>.new()
+    var ov_ctx_nids = List<int>.new()
+    var ov_rule_nids = List<int>.new()
+    var ov_ext_nids = List<int>.new()
+    let ov_err = gx_parse_overlays(
+        base_name, overlays_out, nd_name, nd_pos, nd_fk, nd_lk, nd_ns, nd_fp, nd_lp,
+        pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
+        ov_names, ov_revs, ov_tok_nids, ov_ctx_nids, ov_rule_nids, ov_ext_nids, pratt_nids
+    )
+    if ov_err.len() > 0 { return "ERR " + ov_err + "\n" }
+
+    var tok_names = List<Str>.new()
+    var tok_lit_has = List<int>.new()
+    var tok_lit_val = List<Str>.new()
+    var scan_mtag = List<int>.new()
+    var scan_s1 = List<Str>.new()
+    var scan_s2 = List<Str>.new()
+    var scan_i1 = List<int>.new()
+    var scan_i2 = List<int>.new()
+    var scan_i3 = List<int>.new()
+    var scan_tok = List<int>.new()
+    var scan_trivia = List<int>.new()
+    var cs4 = List<i64>.new()
+    var ctx_names = List<Str>.new()
+    var ctx_spell = List<Str>.new()
+    var ctx_tok = List<int>.new()
+    var ctx_role = List<Str>.new()
+    let tc_err = gx_collect_tokens_and_ctx(
+        sec_nids.get(0), ov_tok_nids, ctx_nids, ov_ctx_nids, active,
+        nd_name, nd_pos, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
+        tok_names, tok_lit_has, tok_lit_val, scan_mtag, scan_s1, scan_s2, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4,
+        ctx_names, ctx_spell, ctx_tok, ctx_role
+    )
+    if tc_err.len() > 0 { return "ERR " + tc_err + "\n" }
+
+    var full_rule_names = List<Str>.new()
+    var raw_rule_nid = List<int>.new()
+    var raw_rule_recover = List<int>.new()
+    var raw_rule_reuse = List<int>.new()
+    var raw_rule_slot = List<int>.new()
+    var raw_rule_enabled = List<int>.new()
+    var mount_slot = List<Str>.new()
+    var mount_target = List<Str>.new()
+    var unmounted_slots = List<Str>.new()
+    var compact_of = List<int>.new()
+    var pratt_names = List<Str>.new()
+    var pratt_compact = List<int>.new()
+    var out_base_count = List<int>.new()
+    out_base_count.push(0)
+    let r1_err = gx_collect_rules_pass1(
+        sec_nids.get(1), ov_rule_nids, ov_ext_nids, pratt_nids, active,
+        nd_name, nd_pos, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
+        full_rule_names, raw_rule_nid, raw_rule_recover, raw_rule_reuse, raw_rule_slot, raw_rule_enabled,
+        mount_slot, mount_target, unmounted_slots, compact_of, pratt_names, pratt_compact, out_base_count
+    )
+    if r1_err.len() > 0 { return "ERR " + r1_err + "\n" }
+
+    var field_names = List<Str>.new()
+    var rule_names = List<Str>.new()
+    var rule_recover = List<int>.new()
+    var rule_reuse = List<int>.new()
+    var rule_has_expect = List<int>.new()
+    var rule_expect = List<Str>.new()
+    var rule_alt_start = List<int>.new()
+    var rule_alt_count = List<int>.new()
+    var alt_step_start = List<int>.new()
+    var alt_step_count = List<int>.new()
+    var step_mtag = List<int>.new()
+    var step_aref = List<int>.new()
+    var step_rep = List<int>.new()
+    var step_sl = List<int>.new()
+    var step_cut = List<int>.new()
+    var step_fp1 = List<int>.new()
+    let r2_err = gx_lower_rules_pass2(
+        active, nd_name, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
+        tok_names, tok_lit_has, tok_lit_val, scan_mtag, scan_s1, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4,
+        full_rule_names, raw_rule_nid, raw_rule_recover, raw_rule_reuse, raw_rule_slot, raw_rule_enabled,
+        mount_slot, mount_target, unmounted_slots, compact_of, pratt_names, pratt_compact, ctx_names, out_base_count.get(0),
+        field_names, rule_names, rule_recover, rule_reuse, rule_has_expect, rule_expect,
+        rule_alt_start, rule_alt_count, alt_step_start, alt_step_count,
+        step_mtag, step_aref, step_rep, step_sl, step_cut, step_fp1
+    )
+    if r2_err.len() > 0 { return "ERR " + r2_err + "\n" }
+
+    var pratt_prim = List<int>.new()
+    var pratt_op_start = List<int>.new()
+    var pratt_op_count = List<int>.new()
+    var pratt_go = List<int>.new()
+    var pratt_gc = List<int>.new()
+    var pratt_has_cp = List<int>.new()
+    var pratt_cpo = List<int>.new()
+    var pratt_cpc = List<int>.new()
+    var pratt_cp_nlf = List<int>.new()
+    var pratt_cp_csl = List<int>.new()
+    var pratt_ca = List<int>.new()
+    var pratt_pt = List<int>.new()
+    var op_tok = List<int>.new()
+    var op_bind = List<int>.new()
+    var op_assoc = List<int>.new()
+    var op_rhs_nl = List<int>.new()
+    let pr_err = gx_lower_pratt_tables(
+        pratt_nids, pratt_compact, active, nd_name, nd_fk, nd_ns, nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
+        tok_lit_has, tok_lit_val, full_rule_names, rule_names,
+        pratt_prim, pratt_op_start, pratt_op_count, pratt_go, pratt_gc, pratt_has_cp,
+        pratt_cpo, pratt_cpc, pratt_cp_nlf, pratt_cp_csl, pratt_ca, pratt_pt,
+        op_tok, op_bind, op_assoc, op_rhs_nl
+    )
+    if pr_err.len() > 0 { return "ERR " + pr_err + "\n" }
+
+    var stmt_end_ids = List<int>.new()
+    var sep_ids = List<int>.new()
+    var sync_ids = List<int>.new()
+    var indent_cfg = List<int>.new()
+    let ri_err = gx_collect_recovery_and_indent(
+        base_root, sec_nids.get(2), nd_fp, pr_key, pr_kind, pr_str, pr_int, pr_len, pr_next, pr_list,
+        tok_names, stmt_end_ids, sep_ids, sync_ids, indent_cfg
+    )
+    if ri_err.len() > 0 { return "ERR " + ri_err + "\n" }
+
+    let start_rule = gx_find_str(rule_names, "program")
+    if start_rule < 0 { return "ERR ERR_MISSING_START_PROGRAM\n" }
+
+    var dom_rule_ids = List<int>.new()
+    var dom_rule_role_ids = List<int>.new()
+    var role_names = List<Str>.new()
+    var out_domain_hash = List<Str>.new()
+    let dm_err = gx_resolve_domain_roles(domain_out, rule_names, dom_rule_ids, dom_rule_role_ids, role_names, out_domain_hash)
+    if dm_err.len() > 0 { return "ERR " + dm_err + "\n" }
+    let domain_hash = out_domain_hash.get(0).clone()
+
+    var id_strs = List<Str>.new()
+    let _ih = gx_compute_identity_hashes(
+        base_name, base_rev, req_profile, ov_names, ov_revs,
+        scan_mtag, scan_s1, scan_s2, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4,
+        tok_names, rule_names, rule_recover, rule_reuse, rule_alt_start, rule_alt_count,
+        alt_step_start, alt_step_count, step_mtag, step_aref, step_rep, step_sl, step_cut, step_fp1,
+        rule_has_expect, rule_expect,
+        pratt_prim, pratt_op_start, pratt_op_count, pratt_go, pratt_gc, pratt_has_cp,
+        pratt_cpo, pratt_cpc, pratt_cp_nlf, pratt_cp_csl, pratt_ca, pratt_pt,
+        op_tok, op_bind, op_assoc, op_rhs_nl,
+        start_rule, field_names, ctx_names, ctx_spell, ctx_tok, ctx_role,
+        stmt_end_ids, sep_ids, nl_sig, sync_ids, sec_nids, outline_strs, indent_cfg,
+        domain_hash, id_strs
+    )
+    let gname_full = id_strs.get(0).clone()
+    let overlays_csv = id_strs.get(1).clone()
+    let grammar_id = id_strs.get(2).clone()
+    let source_hash = id_strs.get(3).clone()
+
+    if emit_modules == 0 {
+        return gx_format_inspect_output(
+            gname_full, req_profile, overlays_csv, ov_names.len(), tok_names.len(),
+            rule_names.len(), field_names.len(), scan_mtag.len(), pratt_prim.len(),
+            ctx_names.len(), role_names.len(), domain_hash, grammar_id, source_hash
+        )
+    }
+
+    return gx_emit_all_modules(
+        gname_full, 6, grammar_id, overlays_csv, ov_names.len(), domain_hash, source_hash,
+        start_rule, nl_sig, indent_cfg, tok_names,
+        scan_mtag, scan_s1, scan_s2, scan_i1, scan_i2, scan_i3, scan_tok, scan_trivia, cs4,
+        rule_names, rule_recover, rule_reuse, rule_has_expect, rule_expect,
+        rule_alt_start, rule_alt_count, alt_step_start, alt_step_count,
+        step_mtag, step_aref, step_rep, step_sl, step_cut, step_fp1,
+        field_names, pratt_prim, pratt_op_start, pratt_op_count, pratt_go, pratt_gc, pratt_has_cp,
+        pratt_cpo, pratt_cpc, pratt_cp_csl, pratt_ca, pratt_pt,
+        op_tok, op_bind, op_assoc, op_rhs_nl,
+        ctx_spell, ctx_role, ctx_tok, role_names, dom_rule_ids, dom_rule_role_ids,
+        sep_ids, stmt_end_ids, sync_ids
+    )
 }
